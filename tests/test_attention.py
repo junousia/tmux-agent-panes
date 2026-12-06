@@ -27,6 +27,8 @@ report("working")
 for line in sys.stdin:
     if line.strip() == "block":
         report("blocked:kind=permission")
+    elif line.strip() == "auth":
+        report("blocked:kind=auth")
     elif line.strip() == "answer":
         report("working")
     elif line.strip() == "done":
@@ -136,6 +138,52 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: self.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}"))
         return pane
 
+    def wait_for_text(self, text):
+        screen = bytearray()
+
+        def rendered():
+            try:
+                screen.extend(os.read(self.client, 65536))
+            except BlockingIOError:
+                pass
+            return text in screen
+
+        self.wait(rendered)
+
+    def test_live_picker_keeps_selection_when_an_agent_moves_above_it(self):
+        if not runpy.run_path(str(ROOT / "bin/tmux-agent-panes"))["supports_live_picker"]():
+            self.skipTest("live reload requires fzf 0.73+")
+        first = self.start_agent()
+        second = self.start_agent()
+        self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
+        self.key(b"A")
+        self.wait_for_text(b"Agents")
+        os.write(self.client, b"kiro")
+        self.wait_for_text(b"kiro")
+        self.command(second, "block")
+        self.wait_for_text(b"permission")
+        os.write(self.client, b"\r")
+        self.wait(lambda: self.active() == first)
+
+    def test_empty_attention_picker_refills(self):
+        if not runpy.run_path(str(ROOT / "bin/tmux-agent-panes"))["supports_live_picker"]():
+            self.skipTest("live reload requires fzf 0.73+")
+        self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
+        first = self.start_agent()
+        second = self.start_agent()
+        self.command(first, "block")
+        self.command(second, "block")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status") == "2 need input")
+        self.key(b"\x1ba")
+        self.wait_for_text(b"permission")
+        self.command(first, "answer")
+        self.command(second, "answer")
+        self.wait_for_text(b"0/0")
+        self.command(second, "auth")
+        self.wait_for_text(b"auth")
+        os.write(self.client, b"\r")
+        self.wait(lambda: self.active() == second)
+
     def test_picker_order_and_nested_return(self):
         source = self.active()
         self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
@@ -146,16 +194,7 @@ class AttentionTest(unittest.TestCase):
         self.command(first, "block")
         self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status") == "2 need input")
         self.key(b"\x1ba")
-        screen = bytearray()
-
-        def picker_ready():
-            try:
-                screen.extend(os.read(self.client, 65536))
-            except BlockingIOError:
-                pass
-            return b"permission" in screen
-
-        self.wait(picker_ready)
+        self.wait_for_text(b"permission")
         os.write(self.client, b"\r")
         self.wait(lambda: self.active() == second)
         self.command(second, "answer")

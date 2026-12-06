@@ -4,9 +4,11 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess as sp
 import sys
+import tempfile
 import time
 
 
@@ -211,18 +213,78 @@ def queue_row(t, now_ms, color=False):
     return t["address"] + "\t" + label + "  " + "  ".join(clean(part) for part in parts if part)
 
 
-def choose(terms):
+def picker_rows(terms, attention, color):
     now_ms = int(time.time() * 1000)
     waiting = sorted((t for t in terms if blocked(t)), key=lambda t: t.get("status_ms") or now_ms)
-    ordered = waiting + [t for t in terms if not blocked(t)]
-    color = not os.environ.get("NO_COLOR") and os.environ.get("TERM", "dumb") != "dumb"
+    ordered = waiting if attention else waiting + [t for t in terms if not blocked(t)]
+    return "".join(queue_row(t, now_ms, color) + "\n" for t in ordered)
+
+
+def picker_color():
+    return not os.environ.get("NO_COLOR") and os.environ.get("TERM", "dumb") != "dumb"
+
+
+def follow_picker(attention):
+    # fzf starts this background action after each load and cancels its process
+    # group on exit. Each subscription begins with a snapshot, covering changes
+    # between the reload and the next subscription.
+    path = Path(os.environ["AGENT_PANES_ROWS"])
+    previous = path.read_text()
+    color = picker_color()
+    while True:
+        terms = []
+        with sp.Popen(["hc", "events", "--json"], stdout=sp.PIPE, stderr=sp.DEVNULL,
+                      text=True) as stream:
+            try:
+                for line in stream.stdout:
+                    event = json.loads(line)
+                    event = event.get("params", event)
+                    if "terminals" in event:
+                        terms = [t for t in event["terminals"]
+                                 if t["state"] == "live" and "/" not in t["address"]]
+                    elif event.get("type"):
+                        if "/" in (event.get("terminal") or ""):
+                            continue
+                        terms = live()
+                    # Heartbeats also advance the ages of waiting agents.
+                    rows = picker_rows(terms, attention, color)
+                    if rows != previous:
+                        pending = path.with_suffix(".new")
+                        pending.write_text(rows)
+                        pending.replace(path)
+                        print('reload-sync(cat "$AGENT_PANES_ROWS")')
+                        return
+            except (ValueError, sp.CalledProcessError):
+                pass  # Reconnect to a fresh Core snapshot.
+            finally:
+                if stream.poll() is None:
+                    stream.terminate()
+        time.sleep(1)
+
+
+def supports_live_picker():
+    # 0.73 fixes reload actions dropped by bg-transform in earlier versions.
+    version = re.match(r"(\d+)\.(\d+)", output("fzf", "--version"))
+    return bool(version and tuple(map(int, version.groups())) >= (0, 73))
+
+
+def choose(terms, attention, track):
+    color = picker_color()
     style = ["--ansi", "--color=fg+:-1"] if color else ["--color=bw"]
-    rows = [queue_row(t, now_ms, color) for t in ordered]
-    result = sp.run(["fzf", *style, "--delimiter=\t", "--with-nth=2", "--layout=reverse",
-                     "--no-sort", "--prompt=Agents > ", "--preview-window=right,45%,<110(down,40%)",
-                     "--preview=hc read {1} --lines 0"],
-                    input="\n".join(rows), stdout=sp.PIPE, text=True,
-                    env={**os.environ, "FZF_DEFAULT_OPTS": ""})
+    cmd = ["fzf", *style, "--delimiter=\t", "--with-nth=2", "--layout=reverse",
+           "--no-sort", "--prompt=Agents > ", "--preview-window=right,45%,<110(down,40%)",
+           "--preview=hc read {1} --lines 0"]
+    rows = picker_rows(terms, attention, color)
+    env = {**os.environ, "FZF_DEFAULT_OPTS": ""}
+    with tempfile.TemporaryDirectory(prefix="agent-panes-") as directory:
+        if track:
+            path = Path(directory) / "rows"
+            path.write_text(rows)
+            env.update(AGENT_PANES_ROWS=str(path), AGENT_PANES_BIN=str(Path(__file__).resolve()))
+            scope = "attention" if attention else "agents"
+            cmd.extend(["--track", "--id-nth=1", "--bind",
+                        f'load:refresh-preview+bg-transform:"$AGENT_PANES_BIN" follow-picker {scope}'])
+        result = sp.run(cmd, input=rows, stdout=sp.PIPE, text=True, env=env)
     if result.returncode in (1, 130):
         return None
     result.check_returncode()
@@ -248,14 +310,15 @@ def navigate(action, client, client_pid, source):
         tmux("display-popup", "-c", client, "-E", "-w", "85%", "-h", "70%",
              str(Path(__file__).resolve()), "pick-" + action, client, client_pid, source)
         return
-    if not terms:
+    track = action.startswith("pick-") and supports_live_picker()
+    if not terms and not track:
         message = "No agents need input" if attention else "No live local Core terminals"
         tmux("display-message", "-c", client, message)
         return
     if action == "attention":
         term = terms[0]
     else:
-        address = choose(terms)
+        address = choose(terms, attention, track)
         if not address:
             return
         term = next((t for t in live() if t["address"] == address), None)
@@ -283,6 +346,8 @@ def navigate(action, client, client_pid, source):
 
 
 def main(args):
+    if args in (["follow-picker", "agents"], ["follow-picker", "attention"]):
+        return follow_picker(args[1] == "attention")
     if args == ["watch"]:
         return watch()
     if args == ["status"]:

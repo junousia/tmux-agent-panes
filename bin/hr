@@ -1,0 +1,6 @@
+#!/bin/sh
+if [ "$#" -eq 0 ]; then
+    printf 'Usage: hr PROGRAM [ARG ...]\n' >&2
+    exit 2
+fi
+exec "$(dirname "$0")/tmux-agent-panes" run "$@"

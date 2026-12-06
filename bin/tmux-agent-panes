@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Persistent agent terminals for tmux."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess as sp
+import sys
+import time
+
+
+def output(*args):
+    return sp.check_output(args, text=True).rstrip("\n")
+
+
+def tmux(*args):
+    sp.run(["tmux", *args], check=True)
+
+
+def terminal_command(program):
+    # Core keeps its server's environment. Apply this pane's color settings
+    # inside the new terminal, including removal of inherited color overrides.
+    variables = ("TERM", "COLORTERM", "NO_COLOR", "FORCE_COLOR", "CLICOLOR", "CLICOLOR_FORCE")
+    command = ["env"]
+    for variable in variables:
+        command.extend(["-u", variable])
+    for variable in variables:
+        if variable in os.environ:
+            command.append(f"{variable}={os.environ[variable]}")
+    return [*command, *program]
+
+
+def program_label(terminal):
+    labels = terminal.get("labels") or {}
+    return labels.get("tmux-agent-panes-program") or labels.get("tmux-herdr-program")
+
+
+def attach(address, name=None):
+    pane = os.environ["TMUX_PANE"]
+    if name is None:
+        terminal = json.loads(output("hc", "get", address, "--json"))
+        name = (program_label(terminal)
+                or terminal.get("name") or (terminal.get("status") or {}).get("app")
+                or (terminal.get("foreground") or {}).get("name") or address)
+    tmux("set-option", "-p", "-t", pane, "@agent-panes-program", name)
+    tmux("set-option", "-p", "-t", pane, "@agent-panes-terminal", address)
+    try:
+        return sp.call(["hc", "attach", address])
+    finally:
+        tmux("set-option", "-pu", "-t", pane, "@agent-panes-terminal")
+        tmux("set-option", "-pu", "-t", pane, "@agent-panes-program")
+
+
+def live():
+    return [t for t in json.loads(output("hc", "ls", "--json"))["terminals"]
+            if "/" not in t["address"]]
+
+
+def blocked(t):
+    return t.get("status") == "blocked"
+
+
+def toasts_enabled():
+    result = sp.run(["tmux", "show-option", "-gqv", "@agent-panes-toasts"],
+                    capture_output=True, text=True)
+    return result.returncode == 0 and result.stdout.strip() != "off"
+
+
+def toast(terminal, message):
+    name = terminal.get("name") or program_label(terminal) or terminal.get("agent")
+    if not name:
+        return
+    address = terminal["address"]
+    # tmux expands formats in messages. Keep program names as plain text.
+    name = "".join(c for c in name if c.isprintable() and c != "#")[:60]
+    for client in output("tmux", "list-clients", "-F", "#{client_name}").splitlines():
+        sp.run(["tmux", "display-message", "-c", client, "-d", "4000",
+                f"Agents · {name} ({address}) {message}"], stderr=sp.DEVNULL)
+
+
+def watch_events():
+    with sp.Popen(["hc", "events", "--json"], stdout=sp.PIPE,
+                  stderr=sp.DEVNULL, text=True) as stream:
+        terminals = {}
+        seq = -1
+        try:
+            for line in stream.stdout:
+                event = json.loads(line)
+                event = event.get("params", event)
+                if "terminals" in event:
+                    terminals = {t["address"]: t for t in event["terminals"]}
+                    seq = event["seq"]
+                    continue
+                kind = event.get("type")
+                if kind is None and not toasts_enabled():
+                    return
+                address = event.get("terminal")
+                if not address or "/" in address or event["seq"] <= seq:
+                    continue
+                seq = event["seq"]
+                data = event.get("data") or {}
+                if kind in ("created", "restarted"):
+                    terminals[address] = data
+                    continue
+                terminal = terminals.get(address)
+                if terminal is None:
+                    continue
+                message = None
+                if kind == "status":
+                    old = terminal.get("status") or {}
+                    status = data.get("status") or {}
+                    terminal["agent"] = status.get("app") or old.get("app") or terminal.get("agent")
+                    terminal["status"] = status
+                    if status.get("state") == "blocked" and old.get("state") != "blocked":
+                        message = "needs input"
+                elif kind == "turn" and data.get("state") in ("idle", "done"):
+                    message = "finished a turn"
+                elif kind == "labels":
+                    terminal["labels"] = data["labels"]
+                elif kind in ("finished", "removed"):
+                    terminals.pop(address)
+                    if kind == "finished":
+                        code = data.get("exit_code")
+                        message = f"exited (code {code})" if code else "exited"
+                if message:
+                    if not toasts_enabled():
+                        return
+                    toast(terminal, message)
+        finally:
+            if stream.poll() is None:
+                stream.terminate()
+
+
+def watch():
+    socket = output("tmux", "display-message", "-p", "#{socket_path}")
+    # Re-sourcing the plugin can launch another job before the first starts.
+    with open(socket + ".agent-panes-watch", "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        while toasts_enabled():
+            watch_events()
+            time.sleep(2)
+
+
+def choose(terms):
+    rows = []
+    for t in sorted(terms, key=lambda t: not blocked(t)):
+        name = t.get("name") or t.get("agent") or t["address"]
+        parts = [t.get("status") or "live", name, t["cwd"], t.get("title")]
+        label = "  ".join(" ".join(part.split()) for part in parts if part)
+        rows.append(t["address"] + "\t" + label)
+    result = sp.run(["fzf", "--delimiter=\t", "--with-nth=2", "--layout=reverse",
+                     "--no-sort", "--prompt=Agents > ", "--preview=hc read {1} --lines 0"],
+                    input="\n".join(rows), stdout=sp.PIPE, text=True,
+                    env={**os.environ, "FZF_DEFAULT_OPTS": ""})
+    if result.returncode in (1, 130):
+        return None
+    result.check_returncode()
+    return result.stdout.split("\t", 1)[0]
+
+
+def navigate(action, client, client_pid, source):
+    previous = "@agent-panes-return-" + client_pid
+    if action == "back":
+        target = output("tmux", "show-option", "-gqv", previous)
+        if target:
+            tmux("switch-client", "-c", client, "-t", target)
+        return
+    terms = live()
+    if action == "attention":
+        terms = [t for t in terms if blocked(t)]
+    if not terms:
+        message = "No agents need input" if action == "attention" else "No live local Core terminals"
+        tmux("display-message", "-c", client, message)
+        return
+    address = terms[0]["address"] if action == "attention" and len(terms) == 1 else choose(terms)
+    if not address:
+        return
+    # Attachments made before the rename still clear their original pane option on detach.
+    address_format = "#{?@agent-panes-terminal,#{@agent-panes-terminal},#{@herdr-terminal}}"
+    panes = output("tmux", "list-panes", "-a", "-F",
+                   f"#{{pane_id}} {address_format} #{{pane_dead}}").splitlines()
+    for line in panes:
+        fields = line.split()
+        if fields[1:] == [address, "0"]:
+            target = fields[0]
+            break
+    else:
+        term = next(t for t in terms if t["address"] == address)
+        cwd = term["cwd"] if os.path.isdir(term["cwd"]) else os.path.expanduser("~")
+        session = output("tmux", "display-message", "-p", "-t", source, "#{session_id}")
+        target = output("tmux", "new-window", "-dP", "-F", "#{pane_id}", "-t", session + ":",
+                        "-c", cwd, "-n", address, str(Path(__file__).resolve()), "attach", address)
+    if target != source:
+        tmux("switch-client", "-c", client, "-t", target)
+        tmux("set-option", "-g", previous, source)
+
+
+def main(args):
+    if args == ["watch"]:
+        return watch()
+    if args == ["status"]:
+        count = sum(map(blocked, live()))
+        if count:
+            print(f"{count} need{'s' if count == 1 else ''} input")
+        return
+    if not os.environ.get("TMUX"):
+        sys.exit("Run tmux-agent-panes inside tmux.")
+    if args[:1] == ["run"] and len(args) > 1:
+        program = args[1:]
+        if Path(program[0]).name == "codex" and "--no-daemon" not in program:
+            program.insert(1, "--no-daemon")
+        name = Path(program[0]).name
+        term = json.loads(output("hc", "run", "--bg", "--json", "--cwd", os.getcwd(),
+                                 "--label", f"tmux-agent-panes-program={name}",
+                                 "--", *terminal_command(program)))
+        return attach(term["address"], name)
+    if args[:1] == ["attach"] and len(args) == 2:
+        return attach(args[1])
+    if len(args) == 4 and args[0] in ("agents", "attention", "back"):
+        return navigate(*args)
+    sys.exit("Usage: tmux-agent-panes run PROGRAM [ARG ...] | attach ADDRESS | status")
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (OSError, ValueError, sp.CalledProcessError) as error:
+        sys.exit(str(error))

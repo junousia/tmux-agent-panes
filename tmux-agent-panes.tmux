@@ -12,8 +12,6 @@ for pair in 'agents A' 'attention M-a' 'back M-b'; do
   key=$(tmux show-options -gqv "@agent-panes-$action-key")
   [[ $key == off ]] && continue
   tmux bind-key "${key:-$default}" run-shell -b \
-    "tmux display-popup -c #{q:client_name} -E -w 85% -h 70% $launcher $action #{q:client_name} #{client_pid} #{q:pane_id}"
+    "$launcher $action #{q:client_name} #{client_pid} #{q:pane_id}"
 done
-if [[ $(tmux show-options -gqv @agent-panes-toasts) != off ]]; then
-  tmux run-shell -b "$launcher watch"
-fi
+tmux run-shell -b "$launcher watch"

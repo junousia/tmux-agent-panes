@@ -10,7 +10,7 @@ Requires tmux 3.6+, [Herdr Core](https://github.com/herdrdev/herdr-core#install)
 (`hc`), Python 3, Bash, and fzf on PATH. Tested with Herdr Core 0.1.21.
 
 ```sh
-git clone --branch v0.1.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.2.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add `~/.local/share/tmux-agent-panes/bin` to your shell PATH. Add the following
@@ -22,7 +22,7 @@ run-shell '~/.local/share/tmux-agent-panes/tmux-agent-panes.tmux'
 
 ## Launch an agent
 
-From a tmux pane in the desired checkout, run `hr codex` or `hr claude`.
+From a tmux pane in the desired checkout, run `hr codex`, `hr claude`, or `hr kiro`.
 Arguments go to the program. The launcher adds
 `--no-daemon` for Codex. Ctrl-\\ detaches and returns to your shell.
 To make a plain interactive `codex` launch use Core, this optional Bash/Zsh
@@ -36,6 +36,13 @@ function forwards other invocations to the installed CLI:
       fi
     }
 
+With Kiro CLI installed, `hr kiro` launches `kiro-cli chat` in the foreground.
+For example, `hr kiro --agent reviewer` selects your reviewer profile.
+Interactive Kiro versions with OSC 7501 support report permission requests,
+questions, and turn state directly to Core. If you have disabled program
+status with `KIRO_NO_PROGRAM_STATUS=1`, unset it in the launching shell to
+receive these updates. [Kiro terminal UI documentation](https://kiro.dev/docs/cli/terminal-ui/#program-status-for-supporting-terminals)
+
 Windows with automatic naming show the attached program's name. After detach,
 tmux resumes its usual naming for the active pane.
 
@@ -45,24 +52,41 @@ tmux resumes its usual naming for the active pane.
 | --- | --- | --- |
 | A | Browse terminals with a screen preview. Enter focuses the attached pane or opens a new attachment. | @agent-panes-agents-key |
 | Alt-a | Jump to the only blocked terminal or pick among several. | @agent-panes-attention-key |
-| Alt-b | Return to the pane you jumped from. | @agent-panes-back-key |
+| Alt-b | Retrace jumps to your previous splits, skipping closed panes. | @agent-panes-back-key |
 
 Set binding options before loading the plugin. Use `off` to skip a binding.
 Only attachments made through this plugin register their pane. The original
 launch directory identifies the checkout in the picker. Each opening reads the
-latest Core status. Programs without a status report display as live.
+latest Core status. Waiting agents come first, oldest request first. The row
+shows how long each agent has waited and includes the reason or message the
+agent supplied. Programs without a status report display as live.
 
-Tmux shows a four-second message when a local agent needs input, completes a
-turn, or exits. These messages use the Core event stream and leave the current
-pane selected. Use `prefix + Alt-a` to jump to an agent that needs input.
-Set `set -g @agent-panes-toasts off` in tmux to mute the messages. Set it to `on`
-and reload the plugin to resume.
+A single waiting agent is a direct jump. The picker opens when several agents
+need input. Back keeps up to 32 jumps per tmux client.
 
-For an optional count in your current status bar, include
-`#(/path/to/tmux-agent-panes/bin/tmux-agent-panes status)` in your tmux status format.
-The count updates on tmux status redraw and stays empty when no terminal reports
-blocked. This version reads agent state from Core and works independently of
-tmux-workspaces.
+## Notifications and status
+
+Four-second toasts include the checkout and agent. Clients already displaying
+the agent pane skip its toast. Other clients keep their focus and receive it.
+All categories default to on. Set any of these tmux options to `off`:
+
+| Option | Messages |
+| --- | --- |
+| `@agent-panes-toasts` | All toasts |
+| `@agent-panes-toast-input` | Agent needs input |
+| `@agent-panes-toast-turn` | Turn finished |
+| `@agent-panes-toast-error` | Agent exited with an error or signal |
+| `@agent-panes-toast-exit` | Agent exited normally |
+
+Include `#{@agent-panes-status}` in your tmux status format for a count such as
+`2 need input`. The watcher rebuilds it from Core on connection and updates it
+when agents block, resume, or exit, including while toasts are muted. The old
+`#(/path/to/tmux-agent-panes/bin/tmux-agent-panes status)` format also works.
+
+When upgrading a running server from v0.1.0, mute the old watcher with
+`tmux set -g @agent-panes-toasts off`. It exits at the next Core heartbeat.
+Reload the updated plugin once it exits and restore your toast preference.
+Fresh tmux servers start the new watcher automatically.
 
 ## License
 

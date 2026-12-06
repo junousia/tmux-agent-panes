@@ -10,7 +10,7 @@ Requires tmux 3.6+, [Herdr Core](https://github.com/herdrdev/herdr-core#install)
 (`hc`), Python 3, Bash, and fzf on PATH. Tested with Herdr Core 0.1.21.
 
 ```sh
-git clone --branch v0.2.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.2.1 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add `~/.local/share/tmux-agent-panes/bin` to your shell PATH. Add the following
@@ -59,7 +59,10 @@ Only attachments made through this plugin register their pane. The original
 launch directory identifies the checkout in the picker. Each opening reads the
 latest Core status. Waiting agents come first, oldest request first. The row
 shows how long each agent has waited and includes the reason or message the
-agent supplied. Programs without a status report display as live.
+agent supplied. In both pickers, yellow marks blocked agents, cyan marks working
+agents, green marks done, and red marks errors. Idle agents and programs without
+a status report (live) use the default text color. The labels also work in
+monochrome with `NO_COLOR=1` in the tmux environment.
 
 A single waiting agent is a direct jump. The picker opens when several agents
 need input. Back keeps up to 32 jumps per tmux client.

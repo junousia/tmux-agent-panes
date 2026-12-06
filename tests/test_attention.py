@@ -37,6 +37,20 @@ for line in sys.stdin:
 
 
 class SnapshotTest(unittest.TestCase):
+    def test_state_colors_preserve_addresses_and_plain_text(self):
+        picker = runpy.run_path(str(ROOT / "bin/tmux-agent-panes"))["queue_row"]
+        for state, sgr in (("blocked", "1;33"), ("working", "36"), ("error", "1;31"),
+                           ("done", "32"), ("idle", None), ("live", None)):
+            term = {"address": "t3", "cwd": "/work/plugin", "name": "\x1b[2Jprobe",
+                    "status": {"state": state} if state != "live" else {}}
+            plain = picker(term, 0)
+            colored = picker(term, 0, color=True)
+            self.assertTrue(plain.startswith("t3\t" + state))
+            self.assertNotIn("\x1b", plain)
+            expected = (plain.replace(state.ljust(7), f"\x1b[{sgr}m{state:<7}\x1b[0m", 1)
+                        if sgr else plain)
+            self.assertEqual(colored, expected)
+
     def test_reconnect_recovers_waiters_without_replaying_toasts(self):
         plugin = runpy.run_path(str(ROOT / "bin/tmux-agent-panes"))
         follow = plugin["follow_events"]

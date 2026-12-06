@@ -1,0 +1,204 @@
+"""Integration test using private tmux and Core servers and a real terminal client."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import runpy
+import shlex
+import struct
+import subprocess as sp
+import termios
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
+# Use Kiro's OSC 7501 wire format. Reading stdin also exercises hc attach.
+PROBE = r'''#!/usr/bin/env python3
+import sys
+def report(state):
+    print("\033]7501;state=" + state + ":app=kiro-cli\007", flush=True)
+if sys.argv[1:] != ["chat", "--agent", "two words"]:
+    sys.exit(22)
+report("working")
+for line in sys.stdin:
+    if line.strip() == "block":
+        report("blocked:kind=permission")
+    elif line.strip() == "answer":
+        report("working")
+    elif line.strip() == "done":
+        report("done")
+    elif line.strip() == "fail":
+        sys.exit(5)
+'''
+
+
+class SnapshotTest(unittest.TestCase):
+    def test_reconnect_recovers_waiters_without_replaying_toasts(self):
+        plugin = runpy.run_path(str(ROOT / "bin/tmux-agent-panes"))
+        follow = plugin["follow_events"]
+        status = {"state": "blocked", "msg": "Approve deployment?", "kind": "permission"}
+        waiting = {"address": "t1", "state": "live", "status": status, "status_ms": 1000,
+                   "cwd": "/work/example", "name": "reviewer"}
+        events = [
+            {"seq": 7, "terminals": [waiting, dict(waiting, address="remote/t2"),
+                                     dict(waiting, address="t3", state="finished")]},
+            {"seq": 7, "type": "removed", "terminal": "t1"},
+            {"seq": 8, "type": "status", "terminal": "t1", "data": {"status": {"state": "working"}}},
+        ]
+        row = plugin["queue_row"](waiting, 65000)
+        for part in ("waiting 1m", "Approve deployment?", "permission", "reviewer", "example"):
+            self.assertIn(part, row)
+        counts = []
+        with patch.dict(follow.__globals__, update_status=counts.append, toast=self.fail):
+            follow(map(json.dumps, events), "1")
+        self.assertEqual(counts, [1, 0])
+
+
+class AttentionTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.env = {k: v for k, v in os.environ.items()
+                    if not k.startswith(("HC_", "TMUX"))}
+        for key in ("RUNTIME_DIR", "STATE_HOME", "CACHE_HOME", "CONFIG_HOME", "DATA_HOME"):
+            self.env["XDG_" + key] = tmp.name
+        self.env.update(TERM="xterm-256color", HC_SESSION="test", SHELL="/bin/sh",
+                        PATH=os.pathsep.join([tmp.name, str(ROOT / "bin"), self.env["PATH"]]))
+        self.cmd = ["tmux", "-S", str(self.root / "tmux.sock")]
+        probe = self.root / "kiro-cli"
+        probe.write_text(PROBE)
+        probe.chmod(0o755)
+        self.addCleanup(sp.run, ["hc", "server", "stop"], env=self.env, capture_output=True)
+        self.tmux("-f", "/dev/null", "new-session", "-ds", "work", "-c", str(ROOT), "/bin/sh")
+        self.addCleanup(sp.run, self.cmd + ["kill-server"], env=self.env, capture_output=True)
+        self.client = self.attach_client("work")
+        self.wait(lambda: self.tmux("list-clients"))
+        self.tmux("run-shell", shlex.quote(str(ROOT / "tmux-agent-panes.tmux")))
+        self.tmux("set-option", "-g", "display-time", "50")
+
+    def attach_client(self, session):
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
+        os.set_blocking(master, False)
+        self.addCleanup(os.close, master)
+        try:
+            client = sp.Popen(self.cmd + ["attach", "-t", session], stdin=slave, stdout=slave,
+                              stderr=slave, env=self.env, start_new_session=True)
+        finally:
+            os.close(slave)
+        self.addCleanup(client.wait, 4)
+        self.addCleanup(client.kill)
+        return master
+
+    def tmux(self, *args):
+        return sp.check_output(self.cmd + list(args), env=self.env, text=True, timeout=6).rstrip("\n")
+
+    def wait(self, check):
+        until = time.monotonic() + 6
+        while time.monotonic() < until:
+            if check():
+                return
+            time.sleep(.04)
+        self.fail("Timed out. tmux messages:\n" + self.tmux("show-messages"))
+
+    def active(self):
+        return self.tmux("display", "-p", "-t", "work:", "#{pane_id}")
+
+    def command(self, pane, line):
+        self.tmux("send-keys", "-t", pane, "-l", line)
+        self.tmux("send-keys", "-t", pane, "Enter")
+
+    def key(self, key):
+        os.write(self.client, b"\x02" + key)
+
+    def start_agent(self):
+        pane = self.tmux("new-window", "-dP", "-F", "#{pane_id}", "-t", "work:", "/bin/sh")
+        self.command(pane, "hr kiro --agent 'two words'")
+        self.wait(lambda: self.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}"))
+        return pane
+
+    def test_picker_order_and_nested_return(self):
+        source = self.active()
+        self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
+        first = self.start_agent()
+        second = self.start_agent()
+        self.command(second, "block")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status") == "1 needs input")
+        self.command(first, "block")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status") == "2 need input")
+        self.key(b"\x1ba")
+        screen = bytearray()
+
+        def picker_ready():
+            try:
+                screen.extend(os.read(self.client, 65536))
+            except BlockingIOError:
+                pass
+            return b"permission" in screen
+
+        self.wait(picker_ready)
+        os.write(self.client, b"\r")
+        self.wait(lambda: self.active() == second)
+        self.command(second, "answer")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status") == "1 needs input")
+        self.key(b"\x1ba")
+        self.wait(lambda: self.active() == first)
+        self.key(b"\x1bb")
+        self.wait(lambda: self.active() == second)
+        self.key(b"\x1bb")
+        self.wait(lambda: self.active() == source)
+
+    def test_visible_client(self):
+        agent = self.start_agent()
+        # A second client watches the agent through a linked window.
+        self.tmux("new-session", "-ds", "monitor", "/bin/sh")
+        self.tmux("link-window", "-s", agent, "-t", "monitor:")
+        self.attach_client("monitor")
+        self.wait(lambda: len(self.tmux("list-clients").splitlines()) == 2)
+        clients = dict(row.split(" ", 1) for row in
+                       self.tmux("list-clients", "-F", "#{session_name} #{client_name}").splitlines())
+        self.command(agent, "block")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status") == "1 needs input")
+        messages = self.tmux("show-messages")
+        notice = " message: " + ROOT.name + " · kiro-cli needs input"
+        self.assertIn(clients["work"] + notice, messages)
+        self.assertNotIn(clients["monitor"] + notice, messages)
+
+    def test_attention_round_trip(self):
+        source = self.active()
+        self.tmux("split-window", "-t", source, "/bin/sh")
+        source = self.active()  # The exact split we want back.
+        agent = self.start_agent()
+        self.command(agent, "block")
+        status = lambda: self.tmux("show-option", "-gqv", "@agent-panes-status")
+        self.wait(lambda: status() == "1 needs input")
+        self.wait(lambda: "kiro-cli needs input" in self.tmux("show-messages"))
+        self.assertEqual(self.active(), source)
+        self.key(b"\x1ba")
+        self.wait(lambda: self.active() == agent)
+        self.command(agent, "answer")
+        self.wait(lambda: status() == "")
+
+        # A visible agent can become blocked again without notifying this client.
+        self.command(agent, "block")
+        self.wait(lambda: status() == "1 needs input")
+        self.assertEqual(self.tmux("show-messages").count("message: " + ROOT.name
+                         + " · kiro-cli needs input"), 1)
+        self.command(agent, "answer")
+        self.wait(lambda: status() == "")
+        self.key(b"\x1bb")
+        self.wait(lambda: self.active() == source)
+        self.tmux("set-option", "-g", "@agent-panes-toast-turn", "off")
+        self.command(agent, "done")
+        self.command(agent, "fail")
+        self.wait(lambda: "kiro-cli exited (code 5)" in self.tmux("show-messages"))
+        self.assertNotIn("finished a turn", self.tmux("show-messages"))
+
+
+if __name__ == "__main__":
+    unittest.main()

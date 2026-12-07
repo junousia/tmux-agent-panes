@@ -10,7 +10,7 @@ Requires tmux 3.6+, [Herdr Core](https://github.com/herdrdev/herdr-core#install)
 (`hc`), Python 3, Bash, and fzf on PATH. Tested with Herdr Core 0.1.20 and 0.1.21.
 
 ```sh
-git clone --branch v0.3.1 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.3.2 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add `~/.local/share/tmux-agent-panes/bin` to your shell PATH. Add the following
@@ -67,6 +67,10 @@ agent supplied. In both pickers, yellow marks blocked agents, cyan marks working
 agents, green marks done, and red marks errors. Idle agents and programs without
 a status report (live) use the default text color. The labels also work in
 monochrome with `NO_COLOR=1` in the tmux environment.
+
+The picker matches tmux-git-workspaces with a rounded popup, a `Search ›` prompt,
+and a terminal preview that moves below the list when space is tight. Ctrl-/
+toggles the preview. The picker inherits the Axolotl palette when available.
 
 A single waiting agent is a direct jump. The picker opens when several agents
 need input. Back keeps up to 32 jumps per tmux client.

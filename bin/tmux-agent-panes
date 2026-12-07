@@ -205,19 +205,41 @@ def watch():
 STATE_COLORS = {"blocked": "1;33", "working": "36", "done": "32", "error": "1;31"}
 
 
+def styled(text, sgr, color):
+    text = clean(text)
+    return f"\x1b[{sgr}m{text}\x1b[0m" if color and text else text
+
+
+def short_path(path):
+    home = str(Path.home())
+    return "~" + path[len(home):] if path.startswith(home + "/") else path
+
+
 def queue_row(t, now_ms, color=False):
     status = t.get("status") or {}
     state = clean(status.get("state") or "live")
-    label = state.ljust(7)
+    label = state.ljust(8)
     if color and state in STATE_COLORS:
         label = f"\x1b[{STATE_COLORS[state]}m{label}\x1b[0m"
-    parts = [Path(t["cwd"]).name or "/", agent_name(t)]
+    checkout = Path(t["cwd"]).name or "/"
+    parts = [checkout]
     if blocked(t) and t.get("status_ms") is not None:
         seconds = max(0, (now_ms - t["status_ms"]) // 1000)
         age = f"{seconds}s" if seconds < 60 else f"{seconds // 60}m"
         parts.append(f"waiting {age}")
-    parts.extend([status.get("kind"), status.get("msg"), status.get("title") or t.get("title"), t["cwd"]])
-    return t["address"] + "\t" + label + "  " + "  ".join(clean(part) for part in parts if part)
+    parts.extend([status.get("kind"), status.get("msg"), status.get("title") or t.get("title"),
+                  short_path(t["cwd"])])
+    details = " · ".join(part for part in parts if part)
+    return f"{t['address']}\t{label}  {clean(agent_name(t))}  {styled(details, '2', color)}"
+
+
+def preview_agent(address):
+    terminal = json.loads(output("hc", "get", address, "--json"))
+    color = picker_color()
+    cwd = short_path(terminal["cwd"])
+    print(styled(f"{agent_name(terminal)} · {cwd}", "1;36", color))
+    print("\n" + styled("Terminal", "1", color), flush=True)
+    return sp.call(["hc", "read", address, "--lines", "0"])
 
 
 def picker_rows(terms, attention, color):
@@ -275,19 +297,47 @@ def supports_live_picker():
     return bool(version and tuple(map(int, version.groups())) >= (0, 73))
 
 
-def choose(terms, attention, track):
+def picker_palette(client):
+    features = output("tmux", "display-message", "-p", "-c", client,
+                      "#{client_termfeatures}|#{client_termname}")
+    tier = "rgb" if "RGB" in features else "256" if "256" in features else "ansi"
+    names = ("accent", "muted", "surface")
+    fields = "|".join(f"#{{@axolotl-pal-{tier}-{name}}}" for name in names)
+    accent, muted, surface = output("tmux", "display-message", "-p", "-c", client, fields).split("|")
+    ansi = ("black", "red", "green", "yellow", "blue", "magenta", "cyan", "white")
+    def fzf_color(value, fallback):
+        if value in ansi:
+            return str(ansi.index(value))
+        if value.startswith("bright") and value[6:] in ansi:
+            return str(8 + ansi.index(value[6:]))
+        if re.fullmatch(r"#[a-fA-F0-9]{6}", value):
+            return value
+        index = re.fullmatch(r"colou?r([0-9]{1,3})", value)
+        return index[1] if index else fallback
+
+    accent = fzf_color(accent, "3")
+    muted = fzf_color(muted, "8")
+    surface = fzf_color(surface, "-1")
+    return (f"bg+:{surface},fg+:-1,hl:{accent},hl+:{accent},pointer:{accent},prompt:{accent},"
+            f"header:{muted},info:{muted},border:{muted}")
+
+
+def choose(terms, attention, track, client):
     color = picker_color()
-    style = ["--ansi", "--color=fg+:-1"] if color else ["--color=bw"]
-    cmd = ["fzf", *style, "--delimiter=\t", "--with-nth=2", "--layout=reverse",
-           "--no-sort", "--prompt=Agents > ", "--preview-window=right,45%,<110(down,40%)",
-           "--preview=hc read {1} --lines 0"]
+    palette = picker_palette(client) if color else "bw"
+    cmd = ["fzf", "--ansi", f"--color={palette}", "--delimiter=\t", "--with-nth=2",
+           "--no-sort", "--layout=reverse", "--no-border", "--pointer=▌", "--prompt=Search › ",
+           "--header=Enter open · Esc close · Ctrl-/ preview", "--bind=ctrl-/:toggle-preview",
+           "--preview-window=right,45%,border-left,wrap,<44(down,45%,border-top,wrap)",
+           '--preview="$AGENT_PANES_BIN" preview-agent {1}']
     rows = picker_rows(terms, attention, color)
-    env = {**os.environ, "FZF_DEFAULT_OPTS": ""}
+    env = {**os.environ, "SHELL": "/bin/sh", "FZF_DEFAULT_OPTS": "", "FZF_DEFAULT_OPTS_FILE": "",
+           "AGENT_PANES_BIN": str(Path(__file__).resolve())}
     with tempfile.TemporaryDirectory(prefix="agent-panes-") as directory:
         if track:
             path = Path(directory) / "rows"
             path.write_text(rows)
-            env.update(AGENT_PANES_ROWS=str(path), AGENT_PANES_BIN=str(Path(__file__).resolve()))
+            env["AGENT_PANES_ROWS"] = str(path)
             scope = "attention" if attention else "agents"
             cmd.extend(["--track", "--id-nth=1", "--bind",
                         f'load:refresh-preview+bg-transform:"$AGENT_PANES_BIN" follow-picker {scope}'])
@@ -314,7 +364,9 @@ def navigate(action, client, client_pid, source):
     if attention:
         terms = [t for t in terms if blocked(t)]
     if action == "agents" or (action == "attention" and len(terms) > 1):
+        title = " Attention " if attention else " Agents "
         tmux("display-popup", "-c", client, "-EE", "-w", "85%", "-h", "70%",
+             "-b", "rounded", "-T", title,
              str(Path(__file__).resolve()), "pick-" + action, client, client_pid, source)
         return
     track = action.startswith("pick-") and supports_live_picker()
@@ -325,7 +377,7 @@ def navigate(action, client, client_pid, source):
     if action == "attention":
         term = terms[0]
     else:
-        address = choose(terms, attention, track)
+        address = choose(terms, attention, track, client)
         if not address:
             return
         term = next((t for t in live() if t["address"] == address), None)
@@ -368,6 +420,8 @@ def main(args):
     local_bin = Path.home() / ".local" / "bin"
     if not shutil.which("hc") and os.access(local_bin / "hc", os.X_OK):
         os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", os.defpath), str(local_bin)])
+    if len(args) == 2 and args[0] == "preview-agent":
+        return preview_agent(args[1])
     if args in (["follow-picker", "agents"], ["follow-picker", "attention"]):
         return follow_picker(args[1] == "attention")
     if args == ["watch"]:

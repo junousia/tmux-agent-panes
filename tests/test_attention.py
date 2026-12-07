@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import runpy
 import shlex
 import shutil
@@ -50,9 +51,10 @@ class SnapshotTest(unittest.TestCase):
             colored = picker(term, 0, color=True)
             self.assertTrue(plain.startswith("t3\t" + state))
             self.assertNotIn("\x1b", plain)
-            expected = (plain.replace(state.ljust(7), f"\x1b[{sgr}m{state:<7}\x1b[0m", 1)
-                        if sgr else plain)
-            self.assertEqual(colored, expected)
+            self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", colored), plain)
+            self.assertIn("\x1b[2mplugin · /work/plugin\x1b[0m", colored)
+            if sgr:
+                self.assertIn(f"\x1b[{sgr}m{state:<8}\x1b[0m", colored)
 
     def test_reconnect_recovers_waiters_without_replaying_toasts(self):
         plugin = runpy.run_path(str(ROOT / "bin/tmux-agent-panes"))
@@ -188,7 +190,7 @@ class AttentionTest(unittest.TestCase):
         second = self.start_agent()
         self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
         self.key(b"A")
-        self.wait_for_text(b"Agents")
+        self.wait_for_text(b"Search")
         os.write(self.client, b"kiro")
         self.wait_for_text(b"kiro")
         self.command(second, "block")

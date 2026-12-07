@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bin"))
 
 from agent_panes.bridge import Bridge
+from agent_panes.control import has_floating_panes
 from agent_panes.picker import queue_row, supports_live_picker
 
 # Use Kiro's OSC 7501 wire format. Reading stdin also exercises hc attach.
@@ -112,6 +113,7 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: self.tmux("list-clients"))
         self.tmux("run-shell", shlex.quote(str(ROOT / "tmux-agent-panes.tmux")))
         self.tmux("set-option", "-g", "display-time", "50")
+        self.tmux("set-option", "-g", "@agent-panes-toast-style", "status")
 
     def attach_client(self, session):
         master, slave = pty.openpty()
@@ -303,6 +305,60 @@ class AttentionTest(unittest.TestCase):
                          self.tmux("display", "-p", "-t", source, "#{window_id}"))
         self.key(b"\x1bb")
         self.wait(lambda: self.active() == source)
+
+    def test_corner_toast_delivers_keys_to_the_original_pane(self):
+        if not has_floating_panes(self.tmux("list-commands").splitlines()):
+            self.skipTest("floating panes require tmux 3.8")
+        self.tmux("set-option", "-gu", "@agent-panes-toast-style")
+        source = self.active()
+        agent = self.start_agent()
+        self.command(agent, "block")
+
+        def toast_pane():
+            return self.tmux("list-panes", "-f", "#{@agent-panes-toast}", "-F", "#{pane_id}")
+
+        self.wait(toast_pane)
+        toast = toast_pane()
+        self.assertEqual(self.active(), source)
+        self.wait(lambda: "needs input" in self.tmux("capture-pane", "-p", "-t", toast))
+        right, top, window_width = map(int, self.tmux(
+            "display", "-p", "-t", toast, "#{pane_right} #{pane_top} #{window_width}").split())
+        self.assertGreater(right, window_width - 5)
+        self.assertLessEqual(top, 2)
+        os.write(self.client, b"echo TOAST-KEPT-FOCUS\r")
+        self.wait(lambda: "\nTOAST-KEPT-FOCUS" in self.tmux("capture-pane", "-p", "-t", source))
+        self.wait(lambda: not toast_pane())
+        self.assertEqual(self.active(), source)
+
+    def test_clicking_a_toast_opens_the_agent_and_saves_the_source(self):
+        if not has_floating_panes(self.tmux("list-commands").splitlines()):
+            self.skipTest("floating panes require tmux 3.8")
+        self.tmux("set-option", "-g", "mouse", "on")
+        self.tmux("set-option", "-gu", "@agent-panes-toast-style")
+        left = self.active()
+        self.tmux("split-window", "-h", "-t", left, "/bin/sh")
+        source = self.active()
+        agent = self.start_agent()
+        self.command(agent, "block")
+
+        def clickable_toast():
+            return self.tmux("list-panes", "-f", "#{@agent-panes-toast-agent}", "-F", "#{pane_id}")
+
+        self.wait(clickable_toast)
+        toast = clickable_toast()
+        self.wait(lambda: "Click to open" in self.tmux("capture-pane", "-p", "-t", toast))
+
+        def click(pane):
+            x, y = map(int, self.tmux("display", "-p", "-t", pane, "#{pane_left} #{pane_top}").split())
+            os.write(self.client, f"\x1b[<0;{x+2};{y+2}M\x1b[<0;{x+2};{y+2}m".encode())
+
+        click(toast)
+        self.wait(lambda: self.active() == agent)
+        self.wait(lambda: toast not in self.tmux("list-panes", "-a", "-F", "#{pane_id}").splitlines())
+        self.key(b"\x1bb")
+        self.wait(lambda: self.active() == source)
+        click(left)
+        self.wait(lambda: self.active() == left)
 
     def test_attention_round_trip(self):
         source = self.active()

@@ -10,7 +10,7 @@ Requires tmux 3.6+, [Herdr Core](https://github.com/herdrdev/herdr-core#install)
 (`hc`), Python 3, Bash, and fzf on PATH. Tested with Herdr Core 0.1.20 and 0.1.21.
 
 ```sh
-git clone --branch v0.4.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.4.1 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add `~/.local/share/tmux-agent-panes/bin` to your shell PATH. Add the following
@@ -95,8 +95,13 @@ the same terminal in a new split to the right.
 
 ## Notifications and status
 
-Four-second toasts include the checkout and agent. Clients already displaying
-the agent pane skip its toast. Other clients keep their focus and receive it.
+Four-second notifications include the checkout and agent. On tmux versions
+with floating panes, a toast appears in the upper-right of the window while the
+focused split keeps receiving keys. With tmux mouse mode enabled, click a toast
+for a live agent to open its pane. `prefix Alt-b` returns to your previous split.
+Clients already displaying the agent pane
+skip its toast. Older versions and very small windows use a status message.
+Set `@agent-panes-toast-style` to `status` to always use the status line.
 All categories default to on. Set any of these tmux options to `off`:
 
 | Option | Messages |

@@ -15,4 +15,5 @@ for pair in 'agents A' 'attention M-a' 'back M-b'; do
     "$launcher $action #{q:client_name} #{client_pid} #{q:pane_id}"
 done
 tmux set-option -g @agent-panes-launcher "$dir/bin/tmux-agent-panes"
+"$dir/bin/tmux-agent-panes" bind-toast-clicks
 tmux run-shell -b "$launcher watch"

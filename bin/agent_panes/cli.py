@@ -12,7 +12,9 @@ from .process import output
 from .core import agent_name, blocked
 from .ipc import bridge_request
 from .launch import attach, run_agent
+from .mouse import bind_toast_clicks
 from .navigation import navigate
+from .notifications import render_toast
 from .formatting import clean
 from .picker import follow_picker
 from .preview import preview_agent
@@ -30,6 +32,14 @@ def error_message(error):
 
 
 def main(args):
+    if args == ["bind-toast-clicks"]:
+        return bind_toast_clicks()
+    if len(args) == 4 and args[0] == "open-toast":
+        client, pid, toast = args[1:]
+        bridge_request("open-toast", client=client, pid=pid, toast=toast)
+        return
+    if len(args) == 4 and args[0] == "render-toast":
+        return render_toast(*args[1:])
     # A running tmux server may predate the shell PATH entry for the Core installer.
     local_bin = Path.home() / ".local" / "bin"
     if not shutil.which("hc") and os.access(local_bin / "hc", os.X_OK):

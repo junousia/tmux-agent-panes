@@ -9,11 +9,8 @@ import tempfile
 from . import LAUNCHER, LINE_LIMIT
 from .control import PANES, connect
 from .process import stop_process
-from .core import TerminalState, agent_name, blocked, subscribe
-from .formatting import clean
-
-
-TOAST_OPTIONS = ("toasts", "toast-input", "toast-turn", "toast-exit", "toast-error")
+from .core import TerminalState, blocked, subscribe
+from .notifications import Notifications
 
 
 class Bridge:
@@ -25,6 +22,7 @@ class Bridge:
         self.count = None
         self.panes = []
         self.navigation = asyncio.Lock()
+        self.notifications = Notifications(control)
 
     async def refresh_panes(self):
         self.panes = [line.split(" ", 5) for line in
@@ -47,27 +45,8 @@ class Bridge:
             self.count = count
 
     async def toast(self, terminal, category, message):
-        fields = "|".join(f"#{{@agent-panes-{name}}}" for name in TOAST_OPTIONS)
-        settings = await self.tmux.command("display-message", "-p", fields)
-        if settings:
-            options = dict(zip(TOAST_OPTIONS, settings[0].split("|")))
-            if "off" in (options.get("toasts"), options.get("toast-" + category)):
-                return
         await self.refresh_panes()
-        visible = {window for _, window, zoomed, active, dead, address in self.panes
-                   if address == terminal["address"] and dead == "0" and (zoomed == "0" or active == "1")}
-        clients = await self.tmux.command("list-clients", "-F",
-                                          "#{client_control_mode} #{window_id} #{client_name}")
-        checkout = Path(terminal.get("cwd") or "/").name
-        label = clean(f"{checkout} · {agent_name(terminal)}")[:100]
-        for row in clients:
-            control, window, client = row.split(" ", 2)
-            if control == "0" and window not in visible:
-                try:
-                    await self.tmux.command("display-message", "-l", "-c", client, "-d", "4000",
-                                            f"{label} {message}")
-                except ValueError:
-                    pass  # The real client can detach between listing and notifying.
+        await self.notifications.show(terminal, category, message, self.panes)
 
     async def event(self, event):
         changed, notice = self.core.apply(event)
@@ -121,6 +100,16 @@ class Bridge:
                 await self.tmux.command("set-option", "-g", previous, " ".join(history[-31:] + [source]))
             return True
 
+    async def open_toast(self, args):
+        client, toast = args["client"], args["toast"]
+        address = await self.notifications.clicked_agent(toast)
+        if address not in self.core.terminals:
+            return False
+        source, = await self.tmux.command("display-message", "-p", "-c", client, "#{pane_id}")
+        await self.focus({**args, "source": source, "address": address})
+        await self.notifications.dismiss(toast)
+        return True
+
     async def handle(self, reader, writer):
         try:
             data = json.loads(await asyncio.wait_for(reader.readline(), 3))
@@ -135,6 +124,8 @@ class Bridge:
             if method in ("snapshot", "wait"):
                 result = {"ready": self.core.ready, "revision": self.revision,
                           "terminals": list(self.core.terminals.values())}
+            elif method == "open-toast":
+                result = await self.open_toast(data)
             elif method in ("focus", "back"):
                 result = await self.focus(data)
             else:

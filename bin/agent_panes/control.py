@@ -61,6 +61,10 @@ class Control:
             return await self.pending
 
 
+def has_floating_panes(commands):
+    return any(line.startswith("new-pane ") and "[-X x-position]" in line for line in commands)
+
+
 async def connect(tmux_socket):
     process = await asyncio.create_subprocess_exec(
         "tmux", "-S", tmux_socket, "-C", "attach-session", "-f", "no-output,ignore-size",

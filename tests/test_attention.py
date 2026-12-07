@@ -6,6 +6,7 @@ from pathlib import Path
 import pty
 import runpy
 import shlex
+import shutil
 import struct
 import subprocess as sp
 import termios
@@ -149,6 +150,36 @@ class AttentionTest(unittest.TestCase):
             return text in screen
 
         self.wait(rendered)
+
+    def test_core_error_stays_visible_until_dismissed(self):
+        checker = self.root / "hc"
+        checker.write_text("#!/bin/sh\necho 'test Core socket is unavailable' >&2\nexit 1\n")
+        checker.chmod(0o755)
+        self.addCleanup(checker.unlink)
+        source = self.active()
+        self.key(b"\x1ba")
+        self.wait(lambda: "test Core socket is unavailable" in self.tmux("show-messages"))
+        self.key(b"A")
+        self.wait_for_text(b"Press Enter to return to tmux.")
+        os.write(self.client, b"\r")
+        self.assertEqual(self.active(), source)
+        self.assertEqual(self.tmux("display", "-p", "#{pane_in_mode}"), "0")
+
+    def test_popup_finds_core_in_user_bin_missing_from_tmux_path(self):
+        local = self.root / "home" / ".local" / "bin"
+        local.mkdir(parents=True)
+        core = local / "hc"
+        core.write_text("#!/bin/sh\necho 'reached the user-local hc' >&2\nexit 1\n")
+        core.chmod(0o755)
+        bins = self.root / "path"
+        bins.mkdir()
+        for cmd in ("tmux", "python3"):
+            (bins / cmd).symlink_to(shutil.which(cmd))
+        self.tmux("setenv", "-t", "work", "HOME", str(local.parents[1]))
+        self.tmux("setenv", "-t", "work", "PATH", str(bins))
+        self.key(b"A")
+        self.wait_for_text(b"reached the user-local hc")
+        os.write(self.client, b"\r")
 
     def test_live_picker_keeps_selection_when_an_agent_moves_above_it(self):
         if not runpy.run_path(str(ROOT / "bin/tmux-agent-panes"))["supports_live_picker"]():

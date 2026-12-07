@@ -1,0 +1,133 @@
+"""fzf rows, preview, and live updates for agent terminals."""
+import os
+from pathlib import Path
+import re
+import subprocess as sp
+import tempfile
+import time
+
+from . import LAUNCHER
+from .process import output
+from .core import agent_name, blocked
+from .formatting import clean, picker_color, short_path, styled
+from .ipc import request, socket_path
+
+
+def in_checkout(terminal, cwd):
+    return not cwd or (os.path.normpath(terminal["cwd"]).rstrip("/") + "/").startswith(cwd.rstrip("/") + "/")
+
+STATE_COLORS = {"blocked": "1;33", "working": "36", "done": "32", "error": "1;31"}
+
+
+def queue_row(t, now_ms, color=False):
+    status = t.get("status") or {}
+    state = clean(status.get("state") or "live")
+    label = state.ljust(8)
+    if color and state in STATE_COLORS:
+        label = f"\x1b[{STATE_COLORS[state]}m{label}\x1b[0m"
+    checkout = Path(t["cwd"]).name or "/"
+    parts = [checkout]
+    if blocked(t) and t.get("status_ms") is not None:
+        seconds = max(0, (now_ms - t["status_ms"]) // 1000)
+        age = f"{seconds}s" if seconds < 60 else f"{seconds // 60}m"
+        parts.append(f"waiting {age}")
+    parts.extend([status.get("kind"), status.get("msg"), status.get("title") or t.get("title"),
+                  short_path(t["cwd"])])
+    details = " · ".join(part for part in parts if part)
+    return f"{t['address']}\t{label}  {clean(agent_name(t))}  {styled(details, '2', color)}"
+
+
+def picker_rows(terms, attention, color):
+    now_ms = int(time.time() * 1000)
+    waiting = sorted((t for t in terms if blocked(t)), key=lambda t: t.get("status_ms") or now_ms)
+    ordered = waiting if attention else waiting + [t for t in terms if not blocked(t)]
+    return "".join(queue_row(t, now_ms, color) + "\n" for t in ordered)
+
+
+def follow_picker(attention):
+    path = Path(os.environ["AGENT_PANES_ROWS"])
+    previous = path.read_text()
+    cwd = os.environ.get("AGENT_PANES_CHECKOUT")
+    color = picker_color()
+    revision = None
+    address = socket_path()
+    while address:
+        try:
+            snapshot = request(address, "wait", revision=revision)
+        except (OSError, ValueError):
+            time.sleep(1)
+            address = socket_path()
+            revision = None
+            continue
+        revision = snapshot["revision"]
+        terms = [t for t in snapshot["terminals"] if in_checkout(t, cwd)]
+        rows = picker_rows(terms, attention, color)
+        if rows != previous:
+            pending = path.with_suffix(".new")
+            pending.write_text(rows)
+            pending.replace(path)
+            print('reload-sync(cat "$AGENT_PANES_ROWS")')
+            return
+
+
+def supports_live_picker():
+    # 0.73 fixes reload actions dropped by bg-transform in earlier versions.
+    version = re.match(r"(\d+)\.(\d+)", output("fzf", "--version"))
+    return bool(version and tuple(map(int, version.groups())) >= (0, 73))
+
+
+def picker_palette(client):
+    features = output("tmux", "display-message", "-p", "-c", client,
+                      "#{client_termfeatures}|#{client_termname}")
+    tier = "rgb" if "RGB" in features else "256" if "256" in features else "ansi"
+    names = ("accent", "muted", "surface")
+    fields = "|".join(f"#{{@axolotl-pal-{tier}-{name}}}" for name in names)
+    accent, muted, surface = output("tmux", "display-message", "-p", "-c", client, fields).split("|")
+    ansi = ("black", "red", "green", "yellow", "blue", "magenta", "cyan", "white")
+    def fzf_color(value, fallback):
+        if value in ansi:
+            return str(ansi.index(value))
+        if value.startswith("bright") and value[6:] in ansi:
+            return str(8 + ansi.index(value[6:]))
+        if re.fullmatch(r"#[a-fA-F0-9]{6}", value):
+            return value
+        index = re.fullmatch(r"colou?r([0-9]{1,3})", value)
+        return index[1] if index else fallback
+
+    accent = fzf_color(accent, "3")
+    muted = fzf_color(muted, "8")
+    surface = fzf_color(surface, "-1")
+    return (f"bg+:{surface},fg+:-1,hl:{accent},hl+:{accent},pointer:{accent},prompt:{accent},"
+            f"header:{muted},info:{muted},border:{muted}")
+
+
+def choose(terms, attention, track, client, cwd):
+    color = picker_color()
+    palette = picker_palette(client) if color else "bw"
+    connected = bool(socket_path())
+    cmd = ["fzf", "--ansi", f"--color={palette}", "--delimiter=\t", "--with-nth=2",
+           "--no-sort", "--layout=reverse", "--no-border", "--pointer=▌", "--prompt=Search › ",
+           "--header=" + ((clean(short_path(cwd)) + " · ") if cwd else "")
+           + "Enter open · " + ("Ctrl-S split · " if connected else "") + "Ctrl-/ preview",
+           "--bind=ctrl-/:toggle-preview",
+           "--preview-window=right,45%,border-left,nowrap,<44(down,45%,border-top,nowrap)",
+           '--preview="$AGENT_PANES_BIN" preview-agent {1}']
+    if connected:
+        cmd.append("--expect=ctrl-s")
+    rows = picker_rows(terms, attention, color)
+    env = {**os.environ, "SHELL": "/bin/sh", "FZF_DEFAULT_OPTS": "", "FZF_DEFAULT_OPTS_FILE": "",
+           "AGENT_PANES_BIN": LAUNCHER, "AGENT_PANES_CHECKOUT": cwd or ""}
+    with tempfile.TemporaryDirectory(prefix="agent-panes-") as directory:
+        if track:
+            path = Path(directory) / "rows"
+            path.write_text(rows)
+            env["AGENT_PANES_ROWS"] = str(path)
+            scope = "attention" if attention else "agents"
+            cmd.extend(["--track", "--id-nth=1", "--bind",
+                        f'load:refresh-preview+bg-transform:"$AGENT_PANES_BIN" follow-picker {scope}'])
+        result = sp.run(cmd, input=rows, stdout=sp.PIPE, text=True, env=env)
+    if result.returncode in (1, 130):
+        return None
+    result.check_returncode()
+    key, _, row = result.stdout.partition("\n") if connected else ("", "", result.stdout)
+    return row.split("\t", 1)[0], key == "ctrl-s"

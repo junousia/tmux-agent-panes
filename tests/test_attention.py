@@ -1,23 +1,28 @@
 """Integration test using private tmux and Core servers and a real terminal client."""
+import asyncio
 import fcntl
-import json
 import os
 from pathlib import Path
 import pty
 import re
-import runpy
 import shlex
 import shutil
 import struct
 import subprocess as sp
+import sys
 import termios
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "bin"))
+
+from agent_panes.bridge import Bridge
+from agent_panes.picker import queue_row, supports_live_picker
+
 # Use Kiro's OSC 7501 wire format. Reading stdin also exercises hc attach.
 PROBE = r'''#!/usr/bin/env python3
 import sys
@@ -29,6 +34,8 @@ report("working")
 for line in sys.stdin:
     if line.strip() == "block":
         report("blocked:kind=permission")
+    elif line.strip() == "paint":
+        print("\033[31mCOLOR-LINE" + "." * 180 + "END-OF-LINE\033[0m", flush=True)
     elif line.strip() == "auth":
         report("blocked:kind=auth")
     elif line.strip() == "answer":
@@ -42,13 +49,12 @@ for line in sys.stdin:
 
 class SnapshotTest(unittest.TestCase):
     def test_state_colors_preserve_addresses_and_plain_text(self):
-        picker = runpy.run_path(str(ROOT / "bin/tmux-agent-panes"))["queue_row"]
         for state, sgr in (("blocked", "1;33"), ("working", "36"), ("error", "1;31"),
                            ("done", "32"), ("idle", None), ("live", None)):
             term = {"address": "t3", "cwd": "/work/plugin", "name": "\x1b[2Jprobe",
                     "status": {"state": state} if state != "live" else {}}
-            plain = picker(term, 0)
-            colored = picker(term, 0, color=True)
+            plain = queue_row(term, 0)
+            colored = queue_row(term, 0, color=True)
             self.assertTrue(plain.startswith("t3\t" + state))
             self.assertNotIn("\x1b", plain)
             self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", colored), plain)
@@ -57,8 +63,6 @@ class SnapshotTest(unittest.TestCase):
                 self.assertIn(f"\x1b[{sgr}m{state:<8}\x1b[0m", colored)
 
     def test_reconnect_recovers_waiters_without_replaying_toasts(self):
-        plugin = runpy.run_path(str(ROOT / "bin/tmux-agent-panes"))
-        follow = plugin["follow_events"]
         status = {"state": "blocked", "msg": "Approve deployment?", "kind": "permission"}
         waiting = {"address": "t1", "state": "live", "status": status, "status_ms": 1000,
                    "cwd": "/work/example", "name": "reviewer"}
@@ -68,13 +72,22 @@ class SnapshotTest(unittest.TestCase):
             {"seq": 7, "type": "removed", "terminal": "t1"},
             {"seq": 8, "type": "status", "terminal": "t1", "data": {"status": {"state": "working"}}},
         ]
-        row = plugin["queue_row"](waiting, 65000)
+        row = queue_row(waiting, 65000)
         for part in ("waiting 1m", "Approve deployment?", "permission", "reviewer", "example"):
             self.assertIn(part, row)
-        counts = []
-        with patch.dict(follow.__globals__, update_status=counts.append, toast=self.fail):
-            follow(map(json.dumps, events), "1")
-        self.assertEqual(counts, [1, 0])
+        async def replay():
+            control = AsyncMock()
+            state = Bridge(control)
+            state.toast = AsyncMock()
+            for event in events:
+                await state.event(event)
+            state.toast.assert_not_called()
+            self.assertEqual(list(state.core.terminals), ["t1"])
+            self.assertEqual(state.count, 0)
+            self.assertEqual(state.revision, 2)
+            self.assertIsNotNone(state.core.terminals["t1"]["status_ms"])
+        asyncio.run(replay())
+
 
 
 class AttentionTest(unittest.TestCase):
@@ -158,6 +171,8 @@ class AttentionTest(unittest.TestCase):
         checker.write_text("#!/bin/sh\necho 'test Core socket is unavailable' >&2\nexit 1\n")
         checker.chmod(0o755)
         self.addCleanup(checker.unlink)
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge"))
+        self.tmux("set-option", "-gu", "@agent-panes-bridge")
         source = self.active()
         self.key(b"\x1ba")
         self.wait(lambda: "test Core socket is unavailable" in self.tmux("show-messages"))
@@ -177,6 +192,8 @@ class AttentionTest(unittest.TestCase):
         bins.mkdir()
         for cmd in ("tmux", "python3"):
             (bins / cmd).symlink_to(shutil.which(cmd))
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge"))
+        self.tmux("set-option", "-gu", "@agent-panes-bridge")
         self.tmux("setenv", "-t", "work", "HOME", str(local.parents[1]))
         self.tmux("setenv", "-t", "work", "PATH", str(bins))
         self.key(b"A")
@@ -184,7 +201,7 @@ class AttentionTest(unittest.TestCase):
         os.write(self.client, b"\r")
 
     def test_live_picker_keeps_selection_when_an_agent_moves_above_it(self):
-        if not runpy.run_path(str(ROOT / "bin/tmux-agent-panes"))["supports_live_picker"]():
+        if not supports_live_picker():
             self.skipTest("live reload requires fzf 0.73+")
         first = self.start_agent()
         second = self.start_agent()
@@ -199,7 +216,7 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: self.active() == first)
 
     def test_empty_attention_picker_refills(self):
-        if not runpy.run_path(str(ROOT / "bin/tmux-agent-panes"))["supports_live_picker"]():
+        if not supports_live_picker():
             self.skipTest("live reload requires fzf 0.73+")
         self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
         first = self.start_agent()
@@ -245,15 +262,47 @@ class AttentionTest(unittest.TestCase):
         self.tmux("new-session", "-ds", "monitor", "/bin/sh")
         self.tmux("link-window", "-s", agent, "-t", "monitor:")
         self.attach_client("monitor")
-        self.wait(lambda: len(self.tmux("list-clients").splitlines()) == 2)
+        self.wait(lambda: len(self.tmux("list-clients", "-f", "#{!=:#{client_control_mode},1}").splitlines()) == 2)
         clients = dict(row.split(" ", 1) for row in
-                       self.tmux("list-clients", "-F", "#{session_name} #{client_name}").splitlines())
+                       self.tmux("list-clients", "-f", "#{!=:#{client_control_mode},1}",
+                                 "-F", "#{session_name} #{client_name}").splitlines())
         self.command(agent, "block")
         self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status") == "1 needs input")
         messages = self.tmux("show-messages")
         notice = " message: " + ROOT.name + " · kiro-cli needs input"
         self.assertIn(clients["work"] + notice, messages)
         self.assertNotIn(clients["monitor"] + notice, messages)
+
+    def test_preview_keeps_colors_from_an_attached_pane(self):
+        agent = self.start_agent()
+        address = self.tmux("display", "-p", "-t", agent, "#{@agent-panes-terminal}")
+        self.command(agent, "paint")
+        self.wait(lambda: "COLOR-LINE" in self.tmux("capture-pane", "-p", "-t", agent))
+        env = {**self.env, "TMUX": self.tmux("display", "-p", "#{socket_path},#{pid},0")}
+        env.pop("NO_COLOR", None)
+        args = [ROOT / "bin/tmux-agent-panes", "preview-agent", address]
+        color = sp.check_output(args, env=env, text=True, timeout=5)
+        plain = sp.check_output(args, env={**env, "NO_COLOR": "1"}, text=True, timeout=5)
+        self.assertRegex(color, r"\x1b\[31mCOLOR-LINE")
+        self.assertIn("COLOR-LINE" + "." * 180 + "END-OF-LINE", plain)
+        self.assertNotIn("\x1b", plain)
+
+    def test_picker_opens_same_terminal_in_new_split(self):
+        source = self.active()
+        agent = self.start_agent()
+        address = self.tmux("display", "-p", "-t", agent, "#{@agent-panes-terminal}")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge"))
+        self.key(b"A")
+        self.wait_for_text(b"Ctrl-S split")
+        os.write(self.client, b"\x13")
+        self.wait(lambda: self.active() not in (source, agent))
+        target = self.active()
+        for pane in (agent, target):
+            self.assertEqual(self.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}"), address)
+        self.assertEqual(self.tmux("display", "-p", "-t", target, "#{window_id}"),
+                         self.tmux("display", "-p", "-t", source, "#{window_id}"))
+        self.key(b"\x1bb")
+        self.wait(lambda: self.active() == source)
 
     def test_attention_round_trip(self):
         source = self.active()

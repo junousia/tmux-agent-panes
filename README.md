@@ -10,7 +10,7 @@ Requires tmux 3.6+, [Herdr Core](https://github.com/herdrdev/herdr-core#install)
 (`hc`), Python 3, Bash, and fzf on PATH. Tested with Herdr Core 0.1.20 and 0.1.21.
 
 ```sh
-git clone --branch v0.3.2 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.4.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add `~/.local/share/tmux-agent-panes/bin` to your shell PATH. Add the following
@@ -70,7 +70,9 @@ monochrome with `NO_COLOR=1` in the tmux environment.
 
 The picker matches tmux-git-workspaces with a rounded popup, a `Search ›` prompt,
 and a terminal preview that moves below the list when space is tight. Ctrl-/
-toggles the preview. The picker inherits the Axolotl palette when available.
+toggles the preview. An attached agent's preview preserves tmux pane colours
+and clips long lines to the preview width. Detached agents use Core's
+plain-text snapshot. The picker inherits the Axolotl palette when available.
 
 A single waiting agent is a direct jump. The picker opens when several agents
 need input. Back keeps up to 32 jumps per tmux client.
@@ -78,6 +80,18 @@ need input. Back keeps up to 32 jumps per tmux client.
 If the picker fails to open, its error stays visible until you press Enter.
 If tmux cannot find `hc` on PATH, the plugin also checks `~/.local/bin/hc`.
 For a Core connection error, run `hc server status` in the affected pane.
+
+## Workspaces integration
+
+The plugin keeps one background bridge per tmux server. It follows Herdr Core
+through JSON-RPC and focuses or creates panes through tmux control mode.
+`hr` continues to attach directly to the Core terminal.
+
+With tmux-git-workspaces v0.11.0 or newer installed, `prefix w` shows live-agent
+and waiting counts as of the time the picker opens. `Ctrl-O` opens Agents
+filtered to the selected checkout. In Agents, Enter focuses the existing
+attachment or opens a window. With the bridge running, `Ctrl-S` attaches
+the same terminal in a new split to the right.
 
 ## Notifications and status
 
@@ -98,10 +112,9 @@ Include `#{@agent-panes-status}` in your tmux status format for a count such as
 when agents block, resume, or exit, including while toasts are muted. The old
 `#(/path/to/tmux-agent-panes/bin/tmux-agent-panes status)` format also works.
 
-When upgrading a running server from v0.1.0, mute the old watcher with
-`tmux set -g @agent-panes-toasts off`. It exits at the next Core heartbeat.
-Reload the updated plugin once it exits and restore your toast preference.
-Fresh tmux servers start the new watcher automatically.
+When upgrading from v0.3.x or earlier, a fresh tmux server starts the bridge.
+An existing watcher from an earlier release can hold the per-server lock until
+that watcher exits. Reloads with the bridge already running reuse it.
 
 ## License
 

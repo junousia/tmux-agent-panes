@@ -1,0 +1,82 @@
+"""Agent picker entry points and tmux pane navigation."""
+import os
+import subprocess as sp
+
+from . import LAUNCHER
+from .control import ADDRESS, tmux
+from .process import output
+from .core import blocked, core_terminals
+from .ipc import bridge_request
+from .picker import choose, in_checkout, supports_live_picker
+
+
+def live():
+    snapshot = bridge_request("snapshot")
+    return snapshot["terminals"] if snapshot and snapshot["ready"] else core_terminals()
+
+
+def navigate(action, client, client_pid, source, cwd=None):
+    previous = "@agent-panes-return-" + client_pid
+    if action == "back":
+        if bridge_request("back", client=client, pid=client_pid, source=source):
+            return
+        history = output("tmux", "show-option", "-gqv", previous).split()
+        while history:
+            target = history.pop()
+            if target != source and sp.run(["tmux", "switch-client", "-c", client, "-t", target],
+                                           stderr=sp.DEVNULL).returncode == 0:
+                break
+        tmux("set-option", "-g", previous, " ".join(history))
+        return
+    attention = action.endswith("attention")
+    terms = [] if action == "agents" else [term for term in live() if in_checkout(term, cwd)]
+    if attention:
+        terms = [t for t in terms if blocked(t)]
+    if action == "agents" or (action == "attention" and len(terms) > 1):
+        title = " Attention " if attention else " Agents "
+        tmux("display-popup", "-c", client, "-EE", "-w", "85%", "-h", "70%",
+             "-b", "rounded", "-T", title,
+             LAUNCHER, "pick-" + action, client, client_pid, source)
+        return
+    track = action.startswith("pick-") and supports_live_picker()
+    if not terms and not track:
+        message = "No agents need input" if attention else "No live local Core terminals"
+        tmux("display-message", "-c", client, message)
+        return
+    if action == "attention":
+        term = terms[0]
+    else:
+        selected = choose(terms, attention, track, client, cwd)
+        if not selected or not selected[0]:
+            return
+        address, split = selected
+        if bridge_request("focus", client=client, pid=client_pid, source=source,
+                          address=address, attention=attention, split=split):
+            return
+        if split:
+            raise ValueError("Agent Panes bridge is unavailable")
+        term = next((t for t in live() if t["address"] == address), None)
+        if term is None or (attention and not blocked(term)):
+            message = "Agent is no longer waiting" if term else "Agent has exited"
+            tmux("display-message", "-c", client, message)
+            return
+    address = term["address"]
+    if action == "attention" and bridge_request("focus", client=client, pid=client_pid, source=source,
+                                                address=address, attention=True):
+        return
+    panes = output("tmux", "list-panes", "-a", "-F",
+                   "#{pane_id} " + ADDRESS + " #{pane_dead}").splitlines()
+    for line in panes:
+        fields = line.split()
+        if fields[1:] == [address, "0"]:
+            target = fields[0]
+            break
+    else:
+        cwd = term["cwd"] if os.path.isdir(term["cwd"]) else os.path.expanduser("~")
+        session = output("tmux", "display-message", "-p", "-t", source, "#{session_id}")
+        target = output("tmux", "new-window", "-dP", "-F", "#{pane_id}", "-t", session + ":",
+                        "-c", cwd, "-n", address, LAUNCHER, "attach", address)
+    if target != source:
+        tmux("switch-client", "-c", client, "-t", target)
+        history = output("tmux", "show-option", "-gqv", previous).split()
+        tmux("set-option", "-g", previous, " ".join(history[-31:] + [source]))

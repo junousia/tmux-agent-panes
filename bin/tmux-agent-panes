@@ -17,7 +17,7 @@ def output(*args):
 
 
 def tmux(*args):
-    sp.run(["tmux", *args], check=True)
+    sp.run(["tmux", *args], check=True, stderr=sp.PIPE, text=True)
 
 
 def terminal_command(program):
@@ -61,10 +61,17 @@ def live():
     request = '{"jsonrpc":"2.0","id":1,"method":"terminal.list","params":{}}'
     reply = sp.run(["hc", "connect"], input=request + "\n", capture_output=True,
                    text=True, check=True)
-    response = json.loads(reply.stdout)
-    if "error" in response:
-        raise ValueError(response["error"]["message"])
-    return [t for t in response["result"]["terminals"] if "/" not in t["address"]]
+    try:
+        response = json.loads(reply.stdout)
+    except json.JSONDecodeError as error:
+        raise ValueError("hc connect returned no valid reply. Check hc --version and hc server status.") from error
+    if isinstance(response, dict) and isinstance(response.get("error"), dict):
+        raise ValueError("hc connect: " + str(response["error"].get("message") or "request failed"))
+    result = response.get("result") if isinstance(response, dict) else None
+    terminals = result.get("terminals") if isinstance(result, dict) else None
+    if not isinstance(terminals, list):
+        raise ValueError("hc connect returned an unexpected terminal list. Check hc --version.")
+    return [t for t in terminals if "/" not in t["address"]]
 
 
 def blocked(t):
@@ -307,7 +314,7 @@ def navigate(action, client, client_pid, source):
     if attention:
         terms = [t for t in terms if blocked(t)]
     if action == "agents" or (action == "attention" and len(terms) > 1):
-        tmux("display-popup", "-c", client, "-E", "-w", "85%", "-h", "70%",
+        tmux("display-popup", "-c", client, "-EE", "-w", "85%", "-h", "70%",
              str(Path(__file__).resolve()), "pick-" + action, client, client_pid, source)
         return
     track = action.startswith("pick-") and supports_live_picker()
@@ -345,7 +352,22 @@ def navigate(action, client, client_pid, source):
         tmux("set-option", "-g", previous, " ".join(history[-31:] + [source]))
 
 
+def error_message(error):
+    if isinstance(error, FileNotFoundError) and error.filename in ("fzf", "hc"):
+        name = "Herdr Core (hc)" if error.filename == "hc" else "fzf"
+        return f"Install {name} or add its bin directory to tmux's PATH."
+    if isinstance(error, sp.CalledProcessError):
+        command = " ".join(error.cmd[:2])
+        detail = clean(error.stderr or "")
+        return f"{command} failed (exit {error.returncode}). {detail}".rstrip()
+    return clean(str(error))
+
+
 def main(args):
+    # A running tmux server may predate the shell PATH entry for the Core installer.
+    local_bin = Path.home() / ".local" / "bin"
+    if not shutil.which("hc") and os.access(local_bin / "hc", os.X_OK):
+        os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", os.defpath), str(local_bin)])
     if args in (["follow-picker", "agents"], ["follow-picker", "attention"]):
         return follow_picker(args[1] == "attention")
     if args == ["watch"]:
@@ -374,7 +396,21 @@ def main(args):
     if args[:1] == ["attach"] and len(args) == 2:
         return attach(args[1])
     if len(args) == 4 and args[0] in ("agents", "attention", "back", "pick-agents", "pick-attention"):
-        return navigate(*args)
+        try:
+            return navigate(*args)
+        except (OSError, ValueError, sp.CalledProcessError) as error:
+            message = "Agent panes: " + error_message(error)
+            if args[0].startswith("pick-"):
+                print(message, file=sys.stderr, flush=True)
+                print("Press Enter to return to tmux.", file=sys.stderr, flush=True)
+                try:
+                    input()
+                except (EOFError, KeyboardInterrupt):
+                    pass
+            else:
+                tmux("display-message", "-c", args[1], "-d", "8000", "-l", message)
+            return
+
     sys.exit("Usage: tmux-agent-panes run PROGRAM [ARG ...] | attach ADDRESS | status")
 
 
@@ -382,4 +418,4 @@ if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
     except (OSError, ValueError, sp.CalledProcessError) as error:
-        sys.exit(str(error))
+        sys.exit(error_message(error))

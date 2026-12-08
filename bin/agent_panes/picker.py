@@ -7,14 +7,12 @@ import tempfile
 import time
 
 from . import LAUNCHER
+from .checkouts import in_checkout
 from .process import output
 from .core import agent_name, blocked
 from .formatting import clean, picker_color, short_path, styled
 from .ipc import request, socket_path
 
-
-def in_checkout(terminal, cwd):
-    return not cwd or (os.path.normpath(terminal["cwd"]).rstrip("/") + "/").startswith(cwd.rstrip("/") + "/")
 
 STATE_COLORS = {"blocked": "1;33", "working": "36", "done": "32", "error": "1;31"}
 

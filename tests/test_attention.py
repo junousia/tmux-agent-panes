@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bin"))
 
 from agent_panes.bridge import Bridge
+from agent_panes.checkouts import CheckoutIndex, checkout_id, in_checkout
 from agent_panes.control import has_floating_panes
 from agent_panes.ipc import request
 from agent_panes.picker import queue_row, supports_live_picker
@@ -34,6 +35,7 @@ def report(state):
 if sys.argv[1:] != ["chat", "--agent", "two words"]:
     sys.exit(22)
 report("working")
+print("AGENT-READY", flush=True)
 for line in sys.stdin:
     if line.strip() == "block":
         report("blocked:kind=permission")
@@ -51,6 +53,19 @@ for line in sys.stdin:
 
 
 class SnapshotTest(unittest.TestCase):
+    def test_nested_repository_uses_exact_checkout_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            outer = Path(directory)
+            inner = outer / "nested"
+            for path in (outer, inner):
+                sp.run(["git", "init", "-q", str(path)], check=True)
+            alias = outer / "alias"
+            alias.symlink_to(inner, target_is_directory=True)
+            term, = CheckoutIndex().decorate([{"cwd": str(alias)}])
+            self.assertFalse(in_checkout(term, str(outer)))
+            self.assertTrue(in_checkout(term, str(inner)))
+            self.assertEqual(checkout_id(str(alias)), str(inner))
+
     def test_state_colors_preserve_addresses_and_plain_text(self):
         for state, sgr in (("blocked", "1;33"), ("working", "36"), ("error", "1;31"),
                            ("done", "32"), ("idle", None), ("live", None)):
@@ -91,6 +106,24 @@ class SnapshotTest(unittest.TestCase):
             self.assertIsNotNone(state.core.terminals["t1"]["status_ms"])
         asyncio.run(replay())
 
+    def test_toast_failure_keeps_published_agent_state(self):
+        async def run():
+            state = Bridge(AsyncMock())
+            state.toast = AsyncMock(side_effect=ValueError("toast window closed"))
+            worker = asyncio.create_task(state.deliver_notifications())
+            try:
+                await state.event({"seq": 1, "terminals": [{"address": "t1", "state": "live"}]})
+                await state.event({"seq": 2, "type": "status", "terminal": "t1",
+                                   "data": {"status": {"state": "blocked"}}})
+                await asyncio.sleep(0)
+                state.toast.assert_awaited_once()
+                self.assertFalse(worker.done())
+                self.assertEqual(state.count, 1)
+                self.assertEqual(state.revision, 2)
+            finally:
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
+        asyncio.run(run())
 
 
 class AttentionTest(unittest.TestCase):
@@ -185,6 +218,126 @@ class AttentionTest(unittest.TestCase):
         os.write(self.client, b"\r")
         self.assertEqual(self.active(), source)
         self.assertEqual(self.tmux("display", "-p", "#{pane_in_mode}"), "0")
+
+    def test_launch_uses_bridge_and_native_attachment(self):
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge"))
+        core = self.root / "hc"
+        real_core = shlex.quote(shutil.which("hc"))
+        core.write_text("#!/bin/sh\n"
+                        'if [ "$1" = run ]; then exit 42; fi\n'
+                        f'exec {real_core} "$@"\n')
+        core.chmod(0o755)
+        pane = self.start_agent()
+        tty = self.tmux("display", "-p", "-t", pane, "#{pane_tty}")[len("/dev/"):]
+
+        def processes():
+            return sp.check_output(["ps", "-o", "args=", "-t", tty], text=True)
+
+        self.wait(lambda: " attach t" in processes())
+        self.assertIn("attach-agent", processes())
+        self.assertNotIn("python", processes())
+
+    def test_launch_and_cleanup_work_without_bridge(self):
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge"))
+        self.tmux("set-option", "-gu", "@agent-panes-bridge")
+        pane = self.start_agent()
+        self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
+        flags = "#{@agent-panes-view} #{@agent-panes-terminal}"
+        self.assertRegex(self.tmux("display", "-p", "-t", pane, flags), r"^[a-f0-9]{32} t")
+        self.tmux("send-keys", "-t", pane, "-H", "1c")
+        self.wait(lambda: self.tmux("display", "-p", "-t", pane, flags) == " ")
+
+    def test_old_attachment_cleanup_cannot_clear_a_new_view(self):
+        pane = self.start_agent()
+        address = self.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}")
+
+        def token():
+            return self.tmux("display", "-p", "-t", pane, "#{@agent-panes-view}")
+
+        first = token()
+        self.assertRegex(first, r"^[a-f0-9]{32}$")
+        self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
+        self.tmux("send-keys", "-t", pane, "-H", "1c")
+        self.wait(lambda: not token())
+        self.command(pane, "tmux-agent-panes attach " + shlex.quote(address))
+        self.wait(token)
+        second = token()
+        self.assertNotEqual(first, second)
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        request(endpoint, "detach-view", pane=pane, token=first)
+        self.assertEqual(token(), second)
+        self.assertEqual(self.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}"), address)
+
+    def test_bridge_restart_keeps_existing_attachment(self):
+        pane = self.start_agent()
+        self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
+        view_format = "#{@agent-panes-view} #{@agent-panes-terminal}"
+        view = self.tmux("display", "-p", "-t", pane, view_format)
+        core_terminal = view.split()[1]
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        previous_cursor = request(endpoint, "workspace-feed")["cursor"]
+        control = self.tmux("list-clients", "-f", "#{client_control_mode}", "-F", "#{client_name}")
+        self.tmux("detach-client", "-t", control)
+        self.wait(lambda: not Path(endpoint).exists())
+        self.tmux("run-shell", shlex.quote(str(ROOT / "tmux-agent-panes.tmux")))
+        current = lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        self.wait(lambda: current() != endpoint)
+        self.wait(lambda: any(t["address"] == core_terminal
+                              for t in request(current(), "snapshot")["terminals"]))
+        self.assertNotEqual(request(current(), "workspace-feed", cursor=previous_cursor)["cursor"],
+                            previous_cursor)
+        self.assertEqual(self.tmux("display", "-p", "-t", pane, view_format), view)
+        self.tmux("send-keys", "-t", pane, "-H", "1c")
+        self.wait(lambda: self.tmux("display", "-p", "-t", pane, view_format) == " ")
+
+    @unittest.skipUnless(os.environ.get("TEST_TMUX_WORKSPACES"), "set TEST_TMUX_WORKSPACES to its checkout")
+    def test_workspaces_launches_follows_and_resumes_an_agent(self):
+        workspaces = Path(os.environ["TEST_TMUX_WORKSPACES"]).resolve()
+        self.tmux("setenv", "-g", "TMPDIR", str(self.root))
+        self.tmux("run-shell", shlex.quote(str(workspaces / "tmux-git-workspaces.tmux")))
+        self.tmux("set-option", "-g", "@workspaces-agent-program", "kiro --agent 'two words'")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge"))
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        self.wait(lambda: request(endpoint, "workspace-feed")["state"] == "live")
+        source = self.active()
+        window = self.tmux("display", "-p", "-t", source, "#{window_id}")
+        self.key(b"w")
+        self.wait_for_text(b"Ctrl-L launch kiro")
+        os.write(self.client, b"\x0c")
+        self.wait(lambda: self.active() != source)
+        agent = self.active()
+        self.assertEqual(self.tmux("display", "-p", "-t", agent, "#{window_id}"), window)
+        self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", agent))
+        feed = request(endpoint, "workspace-feed")
+        self.assertEqual(feed["agents"][0]["checkout"], str(ROOT))
+        self.key(b"\x1bb")
+        self.wait(lambda: self.active() == source)
+        self.key(b"w")
+        self.wait_for_text(b"working")
+        self.command(agent, "block")
+
+        def live_rows():
+            return any("1 waiting" in path.read_text() for path in self.root.glob("tmux-workspaces-*/*/base"))
+
+        self.wait(live_rows)
+        os.write(self.client, b"\x0f")
+        self.wait(lambda: any("permission" in path.read_text()
+                              for path in self.root.glob("agent-panes-*/rows")))
+        self.wait(lambda: any("capture-pane -J" in line for line in self.tmux("show-messages").splitlines()))
+        os.write(self.client, b"\r")
+        self.wait(lambda: self.active() == agent)
+
+        # A remembered checkout may have lost its window since the picker opened.
+        checkout = self.root / "other-checkout"
+        sp.run(["git", "init", "-q", str(checkout)], check=True)
+        client, pid = self.tmux("list-clients", "-f", "#{!=:#{client_control_mode},1}",
+                                "-F", "#{client_name} #{client_pid}").split()
+        request(endpoint, "workspace-launch", client=client, pid=pid, window="@999999",
+                cwd=str(checkout), program=["kiro", "--agent", "two words"])
+        other = self.active()
+        self.assertNotEqual(self.tmux("display", "-p", "-t", other, "#{window_id}"), window)
+        self.wait(lambda: any(t["checkout"] == str(checkout)
+                              for t in request(endpoint, "workspace-feed")["agents"]))
 
     def test_popup_finds_core_in_user_bin_missing_from_tmux_path(self):
         local = self.root / "home" / ".local" / "bin"

@@ -7,16 +7,16 @@ import os
 from pathlib import Path
 import re
 import tempfile
-import time
 from uuid import uuid4
 
 from . import LAUNCHER, LINE_LIMIT
 from .checkouts import CheckoutIndex, WORKSPACE_API, workspace_agents
-from .control import PANES, connect
+from .control import connect
 from .process import stop_process
 from .core import TerminalState, attachment_name, blocked, subscribe
 from .notifications import Notifications
 from .ipc import VIEW_API, core_route
+from .panes import CLIENT_FIELDS, PANE_FIELDS, TARGET, PaneTarget, PaneView, client_location, preferred_view
 from .rpc import CoreRPC
 from .views import ViewRegistry, validate
 
@@ -30,7 +30,7 @@ class Bridge:
         self.changed = asyncio.Condition()
         self.count = None
         self.panes = []
-        self.opening = {}
+        self.attached = set()
         self.navigation = asyncio.Lock()
         self.notifications = Notifications(control)
         self.notices = asyncio.Queue(maxsize=64)
@@ -39,19 +39,28 @@ class Bridge:
         self.views = ViewRegistry(control)
 
     async def refresh_panes(self):
-        self.panes = [line.split(" ", 5) for line in
-                      await self.tmux.command("list-panes", "-a", "-F", PANES)]
+        panes = [PaneView.from_tmux(line) for line in
+                 await self.tmux.command("list-panes", "-a", "-F", PANE_FIELDS)]
+        attached = {p.address for p in panes if p.address and not p.dead}
+        changed = attached != self.attached
+        self.panes, self.attached = panes, attached
+        if changed:
+            await self.advance_revision()
 
     async def track_panes(self):
+        await self.refresh_panes()
         while True:
             await self.tmux.pane_events.wait()
             self.tmux.pane_events.clear()
             await self.refresh_panes()
 
-    async def publish(self):
+    async def advance_revision(self):
         async with self.changed:
             self.revision += 1
             self.changed.notify_all()
+
+    async def publish(self):
+        await self.advance_revision()
         count = sum(blocked(t) for t in self.core.terminals.values())
         if self.count != count:
             summary = f"{count} need{'s' if count == 1 else ''} input" if count else ""
@@ -73,8 +82,6 @@ class Bridge:
     async def event(self, event):
         changed, notice = self.core.apply(event)
         if changed:
-            if event.get("type") in ("finished", "removed"):
-                self.opening.pop(event.get("terminal"), None)
             await self.publish()
         if notice:
             if self.notices.full():
@@ -83,7 +90,6 @@ class Bridge:
 
     async def disconnected(self):
         self.core.disconnect()
-        self.opening.clear()
         self.checkouts.resolve.cache_clear()
         while not self.notices.empty():
             self.notices.get_nowait()
@@ -96,42 +102,23 @@ class Bridge:
     async def snapshot(self):
         # Capture state and its revision together before resolving checkout paths.
         state = {"ready": self.core.ready, "revision": self.revision, "cursor": self.cursor}
-        terminals = [dict(t) for t in self.core.terminals.values()]
+        terminals = [dict(t, attached=t["address"] in self.attached) for t in self.core.terminals.values()]
         state["terminals"] = await asyncio.get_running_loop().run_in_executor(
             None, self.checkouts.decorate, terminals)
         return state
 
-    async def create_view(self, client, source, address, terminal, split):
+    async def create_view(self, source, address, terminal, split):
         cwd = terminal["cwd"] if os.path.isdir(terminal["cwd"]) else str(Path.home())
         if split:
-            create = ("split-window", "-hdP", "-t", source, "-F", "#{pane_id}")
+            create = ("split-window", "-hdP", "-t", source.target)
         else:
-            sessions = await self.tmux.command("display-message", "-p", "-t", source, "#{session_id}")
-            if not sessions or not sessions[0]:
-                sessions = await self.tmux.command("display-message", "-p", "-c", client, "#{session_id}")
-            if not sessions or not sessions[0]:
-                raise ValueError("The originating tmux session was closed")
-            create = ("new-window", "-dP", "-t", sessions[0] + ":", "-F", "#{pane_id}", "-n", address)
-        target, = await self.tmux.command(*create, "-c", cwd, LAUNCHER, "attach-view", address)
-        # Reuse a view if a second selection arrives before its launcher registers.
-        self.opening[address] = (target, time.monotonic() + 3)
-        return target
+            create = ("new-window", "-dP", "-t", source.session + ":", "-n", address)
+        return await self.views.open(create, cwd, address)
 
-    def visible_view(self, address):
-        current = {pane: value for pane, _, _, _, dead, value in self.panes if dead == "0"}
-        opening = self.opening.get(address)
-        if opening:
-            pane, expiry = opening
-            if current.get(pane) == "" and time.monotonic() < expiry:
-                return pane
-            self.opening.pop(address, None)
-        return next((pane for pane, value in current.items() if value == address), None)
-
-    async def current_source(self, client):
-        panes = await self.tmux.command("display-message", "-p", "-c", client, "#{pane_id}")
-        if not panes or not panes[0]:
-            raise ValueError("The originating tmux client was closed")
-        return panes[0]
+    async def client_origin(self, client, pid=None):
+        # list-clients resolves session/window/pane in each client's context.
+        lines = await self.tmux.command("list-clients", "-F", CLIENT_FIELDS)
+        return client_location(lines, client, pid)
 
     async def workspace_launch(self, args):
         if not self.core.ready:
@@ -141,30 +128,24 @@ class Bridge:
         if not os.path.isdir(cwd):
             raise ValueError("The checkout is no longer available")
         async with self.navigation:
-            targets = await self.tmux.command(
-                "display-message", "-p", "-c", client, "#{client_pid} #{session_id} #{pane_id}")
-            if not targets or len(targets[0].split()) != 3:
-                raise ValueError("The originating tmux client was closed")
-            pid, session, source = targets[0].split()
-            if pid != args["pid"]:
-                raise ValueError("The originating tmux client changed")
-            create = ("new-window", "-dP", "-t", session + ":")
+            source = await self.client_origin(client, args["pid"])
+            create = ("new-window", "-dP", "-t", source.session + ":")
             if re.fullmatch(r"@[0-9]+", window):
                 try:
                     requested = await self.tmux.command(
-                        "display-message", "-p", "-t", f"{session}:{window}",
+                        "display-message", "-p", "-t", f"{source.session}:{window}",
                         "#{session_id} #{window_id} #{pane_id} #{@worktree}")
                 except ValueError:
                     requested = []  # The window may have closed while the picker was open.
                 if requested:
                     found = requested[0].split(" ", 3)
-                    if (len(found) == 4 and found[:2] == [session, window]
+                    if (len(found) == 4 and found[:2] == [source.session, window]
                             and str(Path(found[3]).resolve()) == cwd):
-                        create = ("split-window", "-hdP", "-t", found[2])
-            target, = await self.tmux.command(*create, "-F", "#{pane_id}", "-c", cwd,
+                        create = ("split-window", "-hdP", "-t", PaneTarget(*found[:3]).target)
+            target, = await self.tmux.command(*create, "-F", TARGET, "-c", cwd,
                                               LAUNCHER, "run-view", *args["program"])
             await self.tmux.command("switch-client", "-c", client, "-t", target)
-            await self.remember_source(pid, source)
+            await self.remember_source(args["pid"], source.target)
         return True
 
     async def remember_source(self, pid, source, history=None):
@@ -174,14 +155,15 @@ class Bridge:
         await self.tmux.command("set-option", "-g", previous, " ".join(history[-31:] + [source]))
 
     async def focus(self, args):
-        client, source, pid = args["client"], args["source"], int(args["pid"])
+        client, pid = args["client"], args["pid"]
         previous = f"@agent-panes-return-{pid}"
         async with self.navigation:
+            origin = await self.client_origin(client, pid)
             history = " ".join(await self.tmux.command("show-option", "-gqv", previous)).split()
             if args["method"] == "back":
                 while history:
                     target = history.pop()
-                    if target != source:
+                    if target not in (origin.pane, origin.target):
                         try:
                             await self.tmux.command("switch-client", "-c", client, "-t", target)
                             break
@@ -197,46 +179,54 @@ class Bridge:
                 raise ValueError("Agent is no longer waiting")
             await self.refresh_panes()
             split = args.get("split")
-            if not any(pane == source and dead == "0" for pane, _, _, _, dead, _ in self.panes):
-                source = await self.current_source(client)
-            target = None if split else self.visible_view(address)
-            if target == source:
+            source = next((p.location for p in self.panes if not p.dead and p.location.session == origin.session
+                           and p.location.pane == args.get("source")), origin)
+            target = None if split else preferred_view(self.panes, address, origin, include_opening=True)
+            if target == origin:
                 return True
             if target:
                 try:
-                    await self.tmux.command("switch-client", "-c", client, "-t", target)
+                    await self.tmux.command("switch-client", "-c", client, "-t", target.target)
                 except ValueError:
                     # An attachment can close after its pane was listed.
                     await self.refresh_panes()
-                    if any(pane == target and dead == "0" for pane, _, _, _, dead, _ in self.panes):
+                    if any(p.location == target and not p.dead for p in self.panes):
                         raise
                     target = None
             if not target:
                 try:
-                    target = await self.create_view(client, source, address, terminal, split)
+                    destination = await self.create_view(source, address, terminal, split)
                 except ValueError:
-                    current = await self.current_source(client)
+                    current = await self.client_origin(client, pid)
                     if current == source:
                         raise
                     source = current
-                    target = await self.create_view(client, source, address, terminal, split)
+                    destination = await self.create_view(source, address, terminal, split)
                 try:
-                    await self.tmux.command("switch-client", "-c", client, "-t", target)
+                    await self.tmux.command("switch-client", "-c", client, "-t", destination)
                 except ValueError:
                     await self.refresh_panes()
-                    if any(pane == target and dead == "0" for pane, _, _, _, dead, _ in self.panes):
+                    if any(p.location.target == destination and not p.dead for p in self.panes):
                         raise
                     raise ValueError("The attachment closed before tmux could focus it") from None
-            await self.remember_source(pid, source, history)
+            await self.remember_source(pid, source.target, history)
             return True
+
+    async def resolve_view(self, address, client):
+        terminal = self.core.terminals.get(address)
+        if terminal is None:
+            return None
+        origin = await self.client_origin(client) if client else None
+        await self.refresh_panes()
+        preferred = preferred_view(self.panes, address, origin)
+        return {"terminal": terminal, "pane": preferred.pane if preferred else None}
 
     async def open_toast(self, args):
         client, toast = args["client"], args["toast"]
         address = await self.notifications.clicked_agent(toast)
         if address not in self.core.terminals:
             return False
-        source, = await self.tmux.command("display-message", "-p", "-c", client, "#{pane_id}")
-        await self.focus({**args, "source": source, "address": address})
+        await self.focus({**args, "address": address})
         await self.notifications.dismiss(toast)
         return True
 
@@ -284,15 +274,23 @@ class Bridge:
                 snapshot = await self.snapshot()
                 result = {"version": WORKSPACE_API, "cursor": snapshot["cursor"],
                           "state": "live" if snapshot["ready"] else "reconnecting",
+                          "view_actions": True,
                           "agents": workspace_agents(snapshot["terminals"])}
             elif method == "launch":
                 result = await self.launch(data)
+                await self.refresh_panes()
             elif method == "workspace-launch":
                 result = await self.workspace_launch(data)
             elif method == "register-view":
                 result = await self.register_view(data["pane"], data["address"])
+                await self.refresh_panes()
             elif method == "detach-view":
                 result = await self.views.detach(data["pane"], data["token"])
+                await self.refresh_panes()
+            elif method == "fail-view":
+                result = await self.views.abandon(data["pane"], data["token"])
+            elif method == "resolve-view":
+                result = await self.resolve_view(data["address"], data.get("client"))
             elif method == "open-toast":
                 result = await self.open_toast(data)
             elif method in ("focus", "back"):

@@ -109,12 +109,12 @@ def choose(terms, attention, track, client, cwd):
            + "Enter open · " + ("Ctrl-S split · " if connected else "") + "Ctrl-/ preview",
            "--bind=ctrl-/:toggle-preview",
            "--preview-window=right,45%,border-left,nowrap,<44(down,45%,border-top,nowrap)",
-           '--preview="$AGENT_PANES_BIN" preview-agent {1}']
+           '--preview="$AGENT_PANES_BIN" preview-agent {1} "$AGENT_PANES_CLIENT"']
     if connected:
         cmd.append("--expect=ctrl-s")
     rows = picker_rows(terms, attention, color)
     env = {**os.environ, "SHELL": "/bin/sh", "FZF_DEFAULT_OPTS": "", "FZF_DEFAULT_OPTS_FILE": "",
-           "AGENT_PANES_BIN": LAUNCHER, "AGENT_PANES_CHECKOUT": cwd or ""}
+           "AGENT_PANES_BIN": LAUNCHER, "AGENT_PANES_CHECKOUT": cwd or "", "AGENT_PANES_CLIENT": client}
     with tempfile.TemporaryDirectory(prefix="agent-panes-") as directory:
         if track:
             path = Path(directory) / "rows"

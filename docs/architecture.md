@@ -41,6 +41,14 @@ Agents can focus an existing pane, open a new window for a detached terminal,
 or open another view in a split. New views register against the original Core
 address. The pane metadata also drives automatic naming and attached previews.
 
+`panes.py` ranks views for both focus and preview. It prefers the invoking
+session, then an attached view, and favors the current pane or window.
+Session-qualified tmux targets preserve the intended destination even when
+a window is linked into multiple sessions. The Back stack stores the same
+qualified targets. The bridge records a pending attachment on the new pane
+until the launcher registers or reports failure. A closed pane disappears
+from the mapping. A replacement bridge can recover pending views from tmux.
+
 When the bridge is absent or older, the launcher uses the direct `hc` commands
 and registers the pane through tmux. A pane with different Core endpoint
 settings also keeps its own direct CLI launch path. The bridge monitors the
@@ -65,7 +73,8 @@ Agents to attach it elsewhere.
   initial snapshot. Keeping the two connections independent lets launch and
   lookup continue while the bridge listens for events.
 - `views.py` records `@agent-panes-terminal`, `@agent-panes-program`, and
-  `@agent-panes-view` on each pane. A replacement bridge reads tmux's view
+  `@agent-panes-view` on each pane, or `@agent-panes-opening` during startup.
+  A replacement bridge reads tmux's view
   mappings. An exiting wrapper can perform the same guarded cleanup directly
   through tmux if the bridge is unavailable.
 - `notifications.py` and `mouse.py` deliver alerts. They use a floating pane
@@ -88,7 +97,8 @@ or `error`. The socket is an internal, same-user interface.
 | `workspace-feed` | Read or long-poll the versioned checkout-scoped agent projection. |
 | `workspace-launch` | Open a tmux pane in the selected checkout and start the regular foreground launch flow in it. |
 | `launch` | Start a Core terminal and register its initial view. |
-| `register-view`, `detach-view` | Add or remove one attachment using its ID. |
+| `register-view`, `detach-view`, `fail-view` | Register a view or clear a matching attachment or pending launch. |
+| `resolve-view` | Find the preferred attached pane and Core metadata for a preview. |
 | `focus`, `back`, `open-toast` | Navigate between tmux views for one client. |
 
 Add new Core actions at the bridge boundary and leave interactive I/O with
@@ -100,7 +110,10 @@ non-Git workspaces use the nearest `.tmux-workspace` marker. The feed carries
 the same IDs that Agents uses to filter its picker.
 
 The version 1 feed provides `state` (`live`, `reconnecting`, or `unavailable`),
-an opaque cursor, and agent summaries with address, checkout, name, and status.
+an opaque cursor, and agent summaries with address, checkout, name, status,
+and attachment availability. The `view_actions` capability enables directly
+selectable agent rows in Workspaces. Row IDs use Core addresses so fzf can
+track the selection while status changes.
 An empty live feed is a valid result. A cursor combines bridge generation
 and revision, allowing a picker to resume after a bridge restart. A separate
 `workspace-agents` CLI summary supports older Workspaces releases.

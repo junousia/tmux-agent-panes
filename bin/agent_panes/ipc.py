@@ -59,7 +59,7 @@ def view_request(method, **params):
         return None
     if not capabilities or capabilities.get("view_api") != VIEW_API:
         return None
-    if method != "detach-view" and capabilities.get("core_route") != core_route():
+    if method in ("launch", "register-view") and capabilities.get("core_route") != core_route():
         return None
     try:
         return request(path, method, **params)

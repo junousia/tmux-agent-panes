@@ -4,10 +4,11 @@ import subprocess as sp
 
 from . import LAUNCHER
 from .checkouts import checkout_id, in_checkout
-from .control import ADDRESS, tmux
+from .control import tmux
 from .process import output
 from .core import blocked, core_terminals
 from .ipc import bridge_request
+from .panes import TARGET, local_origin, local_views, preferred_view
 from .picker import choose, supports_live_picker
 
 
@@ -26,7 +27,7 @@ def navigate(action, client, client_pid, source, cwd=None):
         history = output("tmux", "show-option", "-gqv", previous).split()
         while history:
             target = history.pop()
-            if target != source and sp.run(["tmux", "switch-client", "-c", client, "-t", target],
+            if target.rsplit(".", 1)[-1] != source and sp.run(["tmux", "switch-client", "-c", client, "-t", target],
                                            stderr=sp.DEVNULL).returncode == 0:
                 break
         tmux("set-option", "-g", previous, " ".join(history))
@@ -67,22 +68,15 @@ def navigate(action, client, client_pid, source, cwd=None):
     if action == "attention" and bridge_request("focus", client=client, pid=client_pid, source=source,
                                                 address=address, attention=True):
         return
-    panes = output("tmux", "list-panes", "-a", "-F",
-                   "#{pane_id} " + ADDRESS + " #{pane_dead}").splitlines()
-    for line in panes:
-        fields = line.split()
-        if fields[1:] == [address, "0"]:
-            target = fields[0]
-            break
+    origin = local_origin(client)
+    preferred = preferred_view(local_views(), address, origin)
+    if preferred:
+        target = preferred.target
     else:
         cwd = term["cwd"] if os.path.isdir(term["cwd"]) else os.path.expanduser("~")
-        session = output("tmux", "display-message", "-p", "-t", source, "#{session_id}")
-        if not session:
-            source, session = output("tmux", "display-message", "-p", "-c", client,
-                                     "#{pane_id} #{session_id}").split()
-        target = output("tmux", "new-window", "-dP", "-F", "#{pane_id}", "-t", session + ":",
+        target = output("tmux", "new-window", "-dP", "-F", TARGET, "-t", origin.session + ":",
                         "-c", cwd, "-n", address, LAUNCHER, "attach-view", address)
-    if target != source:
+    if target != origin.target:
         tmux("switch-client", "-c", client, "-t", target)
         history = output("tmux", "show-option", "-gqv", previous).split()
-        tmux("set-option", "-g", previous, " ".join(history[-31:] + [source]))
+        tmux("set-option", "-g", previous, " ".join(history[-31:] + [origin.target]))

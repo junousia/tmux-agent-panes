@@ -290,6 +290,56 @@ class AttentionTest(unittest.TestCase):
         self.tmux("send-keys", "-t", pane, "-H", "1c")
         self.wait(lambda: self.tmux("display", "-p", "-t", pane, view_format) == " ")
 
+    def test_preview_and_focus_prefer_the_invoking_session(self):
+        first = self.start_agent()
+        address = self.tmux("display", "-p", "-t", first, "#{@agent-panes-terminal}")
+        source = self.active()
+        self.tmux("new-session", "-ds", "other", "/bin/sh")
+        self.attach_client("other")
+        second = self.tmux("new-window", "-dP", "-F", "#{pane_id}", "-t", "other:",
+                           str(ROOT / "bin/tmux-agent-panes"), "attach", address)
+        self.wait(lambda: self.tmux("display", "-p", "-t", second, "#{@agent-panes-terminal}") == address)
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        rows = self.tmux("list-clients", "-f", "#{!=:#{client_control_mode},1}",
+                         "-F", "#{session_name} #{client_name} #{client_pid} #{pane_id}").splitlines()
+        clients = {session: (name, pid, pane) for session, name, pid, pane in map(str.split, rows)}
+        for session, pane in (("other", second), ("work", first)):
+            client, pid, origin = clients[session]
+            self.assertEqual(request(endpoint, "resolve-view", client=client, address=address)["pane"], pane)
+            self.assertTrue(request(endpoint, "focus", client=client, pid=pid, source=origin, address=address))
+            self.assertIn(f"{client} {session} {pane}",
+                          self.tmux("list-clients", "-F", "#{client_name} #{session_name} #{pane_id}").splitlines())
+        client, pid, _ = clients["work"]
+        request(endpoint, "back", client=client, pid=pid, source=first)
+        self.assertEqual(self.active(), source)
+
+    def test_a_slow_opening_view_is_reused_until_it_registers(self):
+        address = self.start_detached_agent()
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge"))
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        self.wait(lambda: any(t["address"] == address for t in request(endpoint, "snapshot")["terminals"]))
+        gate = self.root / "allow-attach"
+        shim = self.root / "python3"
+        shim.write_text("#!/bin/sh\n"
+                        f'if [ "$2" = attach-view ]; then until [ -e {shlex.quote(str(gate))} ]; '
+                        'do sleep .05; done; fi\n'
+                        f'exec {shlex.quote(sys.executable)} "$@"\n')
+        shim.chmod(0o755)
+        client, pid = self.tmux("list-clients", "-f", "#{!=:#{client_control_mode},1}",
+                                "-F", "#{client_name} #{client_pid}").split()
+        request(endpoint, "focus", client=client, pid=pid, source=self.active(), address=address)
+        pane = self.active()
+        marker = lambda: self.tmux("display", "-p", "-t", pane, "#{@agent-panes-opening}")
+        self.assertTrue(marker().startswith(address + ":"))
+        request(endpoint, "fail-view", pane=pane, token="0" * 32)
+        self.assertTrue(marker())
+        time.sleep(3.1)  # The old three-second opening heuristic would create a duplicate.
+        request(endpoint, "focus", client=client, pid=pid, source=pane, address=address)
+        self.assertEqual(self.active(), pane)
+        gate.touch()
+        self.wait(lambda: not marker())
+        self.assertEqual(self.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}"), address)
+
     @unittest.skipUnless(os.environ.get("TEST_TMUX_WORKSPACES"), "set TEST_TMUX_WORKSPACES to its checkout")
     def test_workspaces_launches_follows_and_resumes_an_agent(self):
         workspaces = Path(os.environ["TEST_TMUX_WORKSPACES"]).resolve()
@@ -338,6 +388,30 @@ class AttentionTest(unittest.TestCase):
         self.assertNotEqual(self.tmux("display", "-p", "-t", other, "#{window_id}"), window)
         self.wait(lambda: any(t["checkout"] == str(checkout)
                               for t in request(endpoint, "workspace-feed")["agents"]))
+
+    @unittest.skipUnless(os.environ.get("TEST_TMUX_WORKSPACES"), "set TEST_TMUX_WORKSPACES to its checkout")
+    def test_selecting_a_detached_agent_from_workspace_details(self):
+        workspaces = Path(os.environ["TEST_TMUX_WORKSPACES"]).resolve()
+        self.tmux("run-shell", shlex.quote(str(workspaces / "tmux-git-workspaces.tmux")))
+        source = self.active()
+        agent = self.start_agent()
+        address = self.tmux("display", "-p", "-t", agent, "#{@agent-panes-terminal}")
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        self.tmux("kill-pane", "-t", agent)
+        self.wait(lambda: any(t["address"] == address and not t["attached"]
+                              for t in request(endpoint, "workspace-feed")["agents"]))
+        self.key(b"w")
+        self.wait_for_text(b"Tab details")
+        os.write(self.client, b"\t")
+        self.wait_for_text(b"detached")
+        os.write(self.client, b"\x1b[B")
+        self.wait_for_text(b"Terminal")
+        os.write(self.client, b"\r")
+        self.wait(lambda: self.tmux("display", "-p", "-t", self.active(), "#{@agent-panes-terminal}") == address)
+        client, pid = self.tmux("list-clients", "-f", "#{!=:#{client_control_mode},1}",
+                                "-F", "#{client_name} #{client_pid}").split()
+        request(endpoint, "back", client=client, pid=pid, source=self.active())
+        self.assertEqual(self.active(), source)
 
     def test_popup_finds_core_in_user_bin_missing_from_tmux_path(self):
         local = self.root / "home" / ".local" / "bin"

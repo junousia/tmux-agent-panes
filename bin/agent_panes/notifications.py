@@ -45,8 +45,8 @@ class Notifications:
             return
         corner = options.get("toast-style") != "status" and await self.supports_floating()
         address = terminal["address"]
-        visible = {window for _, window, zoomed, active, dead, value in panes
-                   if value == address and dead == "0" and (zoomed == "0" or active == "1")}
+        visible = {view.location.window for view in panes if view.address == address
+                   and not view.dead and (not view.zoomed or view.active)}
         clients = await self.tmux.command(
             "list-clients", "-F",
             "#{client_control_mode} #{window_id} #{pane_id} #{window_width} #{window_height} #{mouse} #{client_name}")

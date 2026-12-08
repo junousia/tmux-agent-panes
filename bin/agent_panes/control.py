@@ -7,10 +7,6 @@ from . import LINE_LIMIT
 from .process import stop_process
 
 
-ADDRESS = "#{?@agent-panes-terminal,#{@agent-panes-terminal},#{@herdr-terminal}}"
-PANES = "#{pane_id} #{window_id} #{window_zoomed_flag} #{pane_active} #{pane_dead} " + ADDRESS
-
-
 def tmux(*args):
     sp.run(["tmux", *args], check=True, stderr=sp.PIPE, text=True)
 

@@ -42,5 +42,6 @@ def in_checkout(terminal, cwd):
 
 def workspace_agents(terminals):
     return [{"checkout": t["checkout"], "address": t["address"], "name": agent_name(t),
-             "blocked": blocked(t), "state": (t.get("status") or {}).get("state") or "live"}
+             "blocked": blocked(t), "state": (t.get("status") or {}).get("state") or "live",
+             "attached": t["attached"]}
             for t in terminals]

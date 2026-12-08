@@ -22,6 +22,9 @@ defines the user-facing commands and key bindings.
 - Treat pane closure and bridge or Core reconnects as normal. Rebuild state from
   tmux and Core. Preserve existing attachments and avoid replaying notifications
   after a snapshot.
+- Use the shared pane policy for focus and previews. Include the invoking
+  session in pane addresses so linked windows stay in the right session.
+  Keep pending attachment state on the pane until registration or failure.
 - Keep Agents and Workspaces visually consistent. Preserve ANSI colors and
   clipped previews. Toasts must leave keyboard focus in the current pane and
   degrade to a status message on tmux versions without floating panes.

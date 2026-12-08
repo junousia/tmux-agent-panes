@@ -9,7 +9,7 @@ from . import LAUNCHER
 from .core import attachment_name
 from .ipc import view_request
 from .process import output
-from .views import detach_locally, register_locally
+from .views import abandon_locally, detach_locally, register_locally
 
 
 def terminal_command(program):
@@ -41,6 +41,15 @@ def detach_view(pane, token):
         detached = None
     if detached is None:
         detach_locally(pane, token)
+
+
+def fail_view(pane, token):
+    try:
+        if view_request("fail-view", pane=pane, token=token):
+            return
+    except (OSError, ValueError):
+        pass
+    abandon_locally(pane, token)
 
 
 def show_view(core, pane, view, hold=False):

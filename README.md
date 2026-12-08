@@ -10,7 +10,7 @@ Requires tmux 3.6+, [Herdr Core](https://github.com/herdrdev/herdr-core#install)
 (`hc`), Python 3, Bash, and fzf on PATH. Tested with Herdr Core 0.1.20 and 0.1.21.
 
 ```sh
-git clone --branch v0.5.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.6.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add `~/.local/share/tmux-agent-panes/bin` to your shell PATH. Add the following
@@ -93,9 +93,11 @@ the foreground and handles terminal input, output, and resizing.
 With tmux-git-workspaces v0.12.0 or newer, `Ctrl-O` opens Agents for the selected
 checkout and `Ctrl-L` launches a new agent there. Both views use the same
 checkout identity. Counts and agent statuses update while Workspaces is open
-with fzf 0.73 or newer. In Agents, Enter focuses an existing attachment or
-opens a window. With the bridge running, `Ctrl-S` attaches that terminal in
-a new split to the right.
+with fzf 0.73 or newer. With Workspaces v0.13.0 or newer, Tab expands a
+workspace and lets you select an agent directly. Selecting an agent prefers
+an attachment in your current tmux session and opens a window for a detached
+agent. The preview follows the same selection policy. In Agents, `Ctrl-S`
+attaches that terminal in a new split to the right.
 
 ## Notifications and status
 

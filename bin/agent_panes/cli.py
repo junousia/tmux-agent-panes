@@ -12,7 +12,7 @@ from .control import tmux
 from .process import output
 from .core import agent_name, blocked
 from .ipc import bridge_request
-from .launch import attach, detach_view, run_agent
+from .launch import attach, detach_view, fail_view, run_agent
 from .mouse import bind_toast_clicks
 from .navigation import navigate
 from .notifications import render_toast
@@ -32,11 +32,13 @@ def error_message(error):
     return clean(str(error))
 
 
-def run_in_new_view(action, *args):
+def run_in_new_view(action, *args, opening=None):
     try:
         action(*args, hold=True)
     except (OSError, ValueError, sp.CalledProcessError) as error:
         print("Agent panes: " + error_message(error), file=sys.stderr, flush=True)
+        if opening:
+            fail_view(os.environ["TMUX_PANE"], opening)
     if sys.stdin.isatty():
         try:
             input("Press Enter to close this pane.")
@@ -58,8 +60,8 @@ def main(args):
     local_bin = Path.home() / ".local" / "bin"
     if not shutil.which("hc") and os.access(local_bin / "hc", os.X_OK):
         os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", os.defpath), str(local_bin)])
-    if len(args) == 2 and args[0] == "preview-agent":
-        return preview_agent(args[1])
+    if len(args) in (2, 3) and args[0] == "preview-agent":
+        return preview_agent(*args[1:])
     if args in (["follow-picker", "agents"], ["follow-picker", "attention"]):
         return follow_picker(args[1] == "attention")
     if args == ["watch"]:
@@ -96,10 +98,17 @@ def main(args):
         if not opened:
             raise ValueError("The Agent Panes bridge is unavailable.")
         return
+    if args[:1] == ["workspace-focus"] and len(args) == 5:
+        client, pid, source, address = args[1:]
+        if not bridge_request("focus", client=client, pid=pid, source=source, address=address):
+            raise ValueError("The Agent Panes bridge is unavailable.")
+        return
     if len(args) == 3 and args[0] == "detach-view":
         return detach_view(*args[1:])
-    if len(args) == 2 and args[0] in ("attach", "attach-view"):
-        return run_in_new_view(attach, args[1]) if args[0] == "attach-view" else attach(args[1])
+    if len(args) == 2 and args[0] == "attach":
+        return attach(args[1])
+    if len(args) in (2, 3) and args[0] == "attach-view":
+        return run_in_new_view(attach, args[1], opening=args[2] if len(args) == 3 else None)
     actions = ("agents", "attention", "back", "pick-agents", "pick-attention")
     if (len(args) == 4 and args[0] in actions) or (len(args) == 5 and args[0] == "pick-agents"):
         try:

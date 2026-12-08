@@ -74,8 +74,11 @@ def navigate(action, client, client_pid, source, cwd=None):
     else:
         cwd = term["cwd"] if os.path.isdir(term["cwd"]) else os.path.expanduser("~")
         session = output("tmux", "display-message", "-p", "-t", source, "#{session_id}")
+        if not session:
+            source, session = output("tmux", "display-message", "-p", "-c", client,
+                                     "#{pane_id} #{session_id}").split()
         target = output("tmux", "new-window", "-dP", "-F", "#{pane_id}", "-t", session + ":",
-                        "-c", cwd, "-n", address, LAUNCHER, "attach", address)
+                        "-c", cwd, "-n", address, LAUNCHER, "attach-view", address)
     if target != source:
         tmux("switch-client", "-c", client, "-t", target)
         history = output("tmux", "show-option", "-gqv", previous).split()

@@ -31,6 +31,22 @@ def error_message(error):
     return clean(str(error))
 
 
+def attach_view(address):
+    try:
+        result = attach(address)
+        if result == 0:
+            return 0
+        print(f"Agent panes: hc attach exited with status {result}.", file=sys.stderr, flush=True)
+    except (OSError, ValueError, sp.CalledProcessError) as error:
+        print("Agent panes: " + error_message(error), file=sys.stderr, flush=True)
+    if sys.stdin.isatty():
+        try:
+            input("Press Enter to close this pane.")
+        except (EOFError, KeyboardInterrupt):
+            pass
+    return 1
+
+
 def main(args):
     if args == ["bind-toast-clicks"]:
         return bind_toast_clicks()
@@ -65,8 +81,8 @@ def main(args):
         sys.exit("Run tmux-agent-panes inside tmux.")
     if args[:1] == ["run"] and len(args) > 1:
         return run_agent(args[1:])
-    if args[:1] == ["attach"] and len(args) == 2:
-        return attach(args[1])
+    if len(args) == 2 and args[0] in ("attach", "attach-view"):
+        return attach_view(args[1]) if args[0] == "attach-view" else attach(args[1])
     actions = ("agents", "attention", "back", "pick-agents", "pick-attention")
     if (len(args) == 4 and args[0] in actions) or (len(args) == 5 and args[0] == "pick-agents"):
         try:

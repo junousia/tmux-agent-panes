@@ -1,6 +1,7 @@
 """Integration test using private tmux and Core servers and a real terminal client."""
 import asyncio
 import fcntl
+import json
 import os
 from pathlib import Path
 import pty
@@ -22,6 +23,7 @@ sys.path.insert(0, str(ROOT / "bin"))
 
 from agent_panes.bridge import Bridge
 from agent_panes.control import has_floating_panes
+from agent_panes.ipc import request
 from agent_panes.picker import queue_row, supports_live_picker
 
 # Use Kiro's OSC 7501 wire format. Reading stdin also exercises hc attach.
@@ -299,6 +301,8 @@ class AttentionTest(unittest.TestCase):
         os.write(self.client, b"\x13")
         self.wait(lambda: self.active() not in (source, agent))
         target = self.active()
+        self.wait(lambda: self.tmux("display", "-p", "-t", target,
+                                    "#{@agent-panes-terminal}") == address)
         for pane in (agent, target):
             self.assertEqual(self.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}"), address)
         self.assertEqual(self.tmux("display", "-p", "-t", target, "#{window_id}"),
@@ -359,6 +363,47 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: self.active() == source)
         click(left)
         self.wait(lambda: self.active() == left)
+
+    def start_detached_agent(self):
+        result = sp.check_output(["hc", "run", "--bg", "--json", "--", "/bin/sh", "-c",
+                                  "sleep 30"], env=self.env, cwd=ROOT, text=True, timeout=5)
+        return json.loads(result)["address"]
+
+    def test_attachment_error_stays_in_the_new_pane(self):
+        source = self.active()
+        self.start_detached_agent()
+        core = self.root / "hc"
+        real_core = shlex.quote(shutil.which("hc"))
+        core.write_text("#!/bin/sh\n"
+                        'if [ "$1" = attach ]; then echo "test attachment failed" >&2; exit 42; fi\n'
+                        f'exec {real_core} "$@"\n')
+        core.chmod(0o755)
+        self.addCleanup(core.unlink)
+        self.key(b"A")
+        self.wait_for_text(b"Search")
+        os.write(self.client, b"\r")
+        self.wait(lambda: self.active() != source)
+        destination = self.active()
+        self.wait(lambda: "Press Enter to close this pane" in self.tmux("capture-pane", "-p", "-t", destination))
+        self.assertIn("test attachment failed", self.tmux("capture-pane", "-p", "-t", destination))
+        os.write(self.client, b"\r")
+        self.wait(lambda: self.active() == source)
+
+    def test_open_recovers_when_the_original_picker_pane_is_closed(self):
+        source = self.active()
+        remaining = self.tmux("split-window", "-hdP", "-F", "#{pane_id}", "-t", source, "/bin/sh")
+        address = self.start_detached_agent()
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge"))
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        client, pid = self.tmux("list-clients", "-f", "#{!=:#{client_control_mode},1}",
+                                 "-F", "#{client_name} #{client_pid}").split()
+        self.wait(lambda: any(t["address"] == address for t in request(endpoint, "snapshot")["terminals"]))
+        self.tmux("kill-pane", "-t", source)
+        self.assertEqual(self.active(), remaining)
+        self.assertTrue(request(endpoint, "focus", client=client, pid=pid, source=source, address=address))
+        self.wait(lambda: self.tmux("display", "-p", "-t", self.active(), "#{@agent-panes-terminal}") == address)
+        self.key(b"\x1bb")
+        self.wait(lambda: self.active() == remaining)
 
     def test_attention_round_trip(self):
         source = self.active()

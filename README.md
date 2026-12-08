@@ -10,7 +10,7 @@ Requires tmux 3.6+, [Herdr Core](https://github.com/herdrdev/herdr-core#install)
 (`hc`), Python 3, Bash, and fzf on PATH. Tested with Herdr Core 0.1.20 and 0.1.21.
 
 ```sh
-git clone --branch v0.4.1 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.4.2 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add `~/.local/share/tmux-agent-panes/bin` to your shell PATH. Add the following
@@ -78,6 +78,8 @@ A single waiting agent is a direct jump. The picker opens when several agents
 need input. Back keeps up to 32 jumps per tmux client.
 
 If the picker fails to open, its error stays visible until you press Enter.
+A failed attachment opened from the picker keeps its error visible in the new
+pane until you press Enter.
 If tmux cannot find `hc` on PATH, the plugin also checks `~/.local/bin/hc`.
 For a Core connection error, run `hc server status` in the affected pane.
 

@@ -96,7 +96,7 @@ agents, green marks done, and red marks errors. Idle agents and programs without
 a status report (live) use the default text color. The labels also work in
 monochrome with `NO_COLOR=1` in the tmux environment.
 
-The picker matches tmux-git-workspaces with a rounded popup, a `Search ›` prompt,
+The picker uses a rounded popup, a `Search ›` prompt,
 and a terminal preview that moves below the list when space is tight. Ctrl-/
 toggles the preview. An attached agent's preview preserves tmux pane colours
 and clips long lines to the preview width. Detached agents use Core's
@@ -106,6 +106,11 @@ A single waiting agent is a direct jump. The picker opens when several agents
 need input. Back keeps up to 32 jumps per tmux client.
 
 ## Workspaces integration
+
+tmux-git-workspaces is a companion plugin that groups tmux windows by Git
+repository and filters the status bar to the current workspace. Its picker
+lets you jump to repositories, worktrees, windows, and splits.
+[tmux-git-workspaces on GitHub](https://github.com/junousia/tmux-git-workspaces)
 
 The plugin keeps one background bridge per tmux server. It follows Herdr Core
 through JSON-RPC and focuses or creates panes through tmux control mode. The

@@ -7,11 +7,12 @@ import subprocess as sp
 import sys
 
 from . import bridge
+from .checkouts import WORKSPACE_API
 from .control import tmux
 from .process import output
 from .core import agent_name, blocked
 from .ipc import bridge_request
-from .launch import attach, run_agent
+from .launch import attach, detach_view, run_agent
 from .mouse import bind_toast_clicks
 from .navigation import navigate
 from .notifications import render_toast
@@ -31,12 +32,9 @@ def error_message(error):
     return clean(str(error))
 
 
-def attach_view(address):
+def run_in_new_view(action, *args):
     try:
-        result = attach(address)
-        if result == 0:
-            return 0
-        print(f"Agent panes: hc attach exited with status {result}.", file=sys.stderr, flush=True)
+        action(*args, hold=True)
     except (OSError, ValueError, sp.CalledProcessError) as error:
         print("Agent panes: " + error_message(error), file=sys.stderr, flush=True)
     if sys.stdin.isatty():
@@ -72,6 +70,11 @@ def main(args):
         print(json.dumps([{"cwd": t["cwd"], "blocked": blocked(t), "name": agent_name(t)}
                           for t in terms]))
         return
+    if args[:1] == ["workspace-feed"] and len(args) <= 2:
+        feed = bridge_request("workspace-feed", cursor=args[1] if len(args) == 2 else None)
+        print(json.dumps(feed if feed is not None else
+                         {"version": WORKSPACE_API, "cursor": None, "state": "unavailable", "agents": []}))
+        return
     if args == ["status"]:
         summary = output("tmux", "show-option", "-gqv", "@agent-panes-status")
         if summary:
@@ -81,8 +84,22 @@ def main(args):
         sys.exit("Run tmux-agent-panes inside tmux.")
     if args[:1] == ["run"] and len(args) > 1:
         return run_agent(args[1:])
+    if args[:1] == ["run-view"] and len(args) > 1:
+        return run_in_new_view(run_agent, args[1:])
+    if args[:1] == ["workspace-launch"] and len(args) > 5:
+        client, pid, window, cwd, *program = args[1:]
+        try:
+            opened = bridge_request("workspace-launch", client=client, pid=pid, window=window,
+                                    cwd=cwd, program=program)
+        except (OSError, json.JSONDecodeError) as error:
+            raise ValueError("The bridge did not confirm the launch. Check Agents before trying again.") from error
+        if not opened:
+            raise ValueError("The Agent Panes bridge is unavailable.")
+        return
+    if len(args) == 3 and args[0] == "detach-view":
+        return detach_view(*args[1:])
     if len(args) == 2 and args[0] in ("attach", "attach-view"):
-        return attach_view(args[1]) if args[0] == "attach-view" else attach(args[1])
+        return run_in_new_view(attach, args[1]) if args[0] == "attach-view" else attach(args[1])
     actions = ("agents", "attention", "back", "pick-agents", "pick-attention")
     if (len(args) == 4 and args[0] in actions) or (len(args) == 5 and args[0] == "pick-agents"):
         try:

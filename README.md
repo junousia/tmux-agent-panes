@@ -10,7 +10,7 @@ Requires tmux 3.6+, [Herdr Core](https://github.com/herdrdev/herdr-core#install)
 (`hc`), Python 3, Bash, and fzf on PATH. Tested with Herdr Core 0.1.20 and 0.1.21.
 
 ```sh
-git clone --branch v0.4.2 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.5.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add `~/.local/share/tmux-agent-panes/bin` to your shell PATH. Add the following
@@ -86,14 +86,16 @@ For a Core connection error, run `hc server status` in the affected pane.
 ## Workspaces integration
 
 The plugin keeps one background bridge per tmux server. It follows Herdr Core
-through JSON-RPC and focuses or creates panes through tmux control mode.
-`hr` continues to attach directly to the Core terminal.
+through JSON-RPC and focuses or creates panes through tmux control mode. The
+bridge launches the agent and registers its view. Native `hc attach` runs in
+the foreground and handles terminal input, output, and resizing.
 
-With tmux-git-workspaces v0.11.0 or newer installed, `prefix w` shows live-agent
-and waiting counts as of the time the picker opens. `Ctrl-O` opens Agents
-filtered to the selected checkout. In Agents, Enter focuses the existing
-attachment or opens a window. With the bridge running, `Ctrl-S` attaches
-the same terminal in a new split to the right.
+With tmux-git-workspaces v0.12.0 or newer, `Ctrl-O` opens Agents for the selected
+checkout and `Ctrl-L` launches a new agent there. Both views use the same
+checkout identity. Counts and agent statuses update while Workspaces is open
+with fzf 0.73 or newer. In Agents, Enter focuses an existing attachment or
+opens a window. With the bridge running, `Ctrl-S` attaches that terminal in
+a new split to the right.
 
 ## Notifications and status
 
@@ -122,6 +124,13 @@ when agents block, resume, or exit, including while toasts are muted. The old
 When upgrading from v0.3.x or earlier, a fresh tmux server starts the bridge.
 An existing watcher from an earlier release can hold the per-server lock until
 that watcher exits. Reloads with the bridge already running reuse it.
+
+## Development
+
+See the [architecture guide](docs/architecture.md) and [repository instructions](AGENTS.md).
+Run the integration suite with `python3 -B tests/test_attention.py`. It starts
+its own tmux server and Core session. Set `TEST_TMUX_WORKSPACES` to a
+tmux-git-workspaces checkout to include the combined picker workflow.
 
 ## License
 

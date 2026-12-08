@@ -1,0 +1,31 @@
+#!/bin/sh
+# Keep terminal I/O between the tmux pane and hc. Notify the bridge on exit.
+launcher=$1
+core=$2
+pane=$3
+address=$4
+view=$5
+hold=$6
+
+cleanup() {
+    "$launcher" detach-view "$pane" "$view" >/dev/null 2>&1 || :
+}
+
+trap cleanup 0
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+"$core" attach "$address"
+result=$?
+cleanup
+trap - 0
+
+if [ "$result" -ne 0 ] && [ "$hold" = yes ]; then
+    printf 'Agent panes: hc attach exited with status %s.\n' "$result" >&2
+    if [ -t 0 ]; then
+        printf 'Press Enter to close this pane.'
+        IFS= read -r line || :
+    fi
+fi
+exit "$result"

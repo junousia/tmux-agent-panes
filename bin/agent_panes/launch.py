@@ -1,13 +1,15 @@
 """Launch and attach an agent in the invoking tmux pane."""
+import errno
 import json
 import os
 from pathlib import Path
 import shutil
-import subprocess as sp
 
-from .control import tmux
+from . import LAUNCHER
+from .core import attachment_name
+from .ipc import view_request
 from .process import output
-from .core import program_label
+from .views import detach_locally, register_locally
 
 
 def terminal_command(program):
@@ -25,23 +27,43 @@ def terminal_command(program):
     return [*command, *program]
 
 
-def attach(address, name=None):
-    pane = os.environ["TMUX_PANE"]
-    if name is None:
-        terminal = json.loads(output("hc", "get", address, "--json"))
-        name = (program_label(terminal)
-                or terminal.get("name") or (terminal.get("status") or {}).get("app")
-                or (terminal.get("foreground") or {}).get("name") or address)
-    tmux("set-option", "-p", "-t", pane, "@agent-panes-program", name)
-    tmux("set-option", "-p", "-t", pane, "@agent-panes-terminal", address)
+def core_executable():
+    core = shutil.which("hc")
+    if not core:
+        raise FileNotFoundError(errno.ENOENT, "hc not found", "hc")
+    return os.path.abspath(core)
+
+
+def detach_view(pane, token):
     try:
-        return sp.call(["hc", "attach", address])
-    finally:
-        tmux("set-option", "-pu", "-t", pane, "@agent-panes-terminal")
-        tmux("set-option", "-pu", "-t", pane, "@agent-panes-program")
+        detached = view_request("detach-view", pane=pane, token=token)
+    except (OSError, ValueError):
+        detached = None
+    if detached is None:
+        detach_locally(pane, token)
 
 
-def run_agent(program):
+def show_view(core, pane, view, hold=False):
+    wrapper = str(Path(LAUNCHER).with_name("attach-agent"))
+    try:
+        os.execv(wrapper, [wrapper, LAUNCHER, core, pane, view["address"], view["token"],
+                           "yes" if hold else "no"])
+    except OSError:
+        detach_view(pane, view["token"])
+        raise
+
+
+def attach(address, hold=False):
+    pane = os.environ["TMUX_PANE"]
+    core = core_executable()
+    view = view_request("register-view", pane=pane, address=address)
+    if view is None:
+        terminal = json.loads(output(core, "get", address, "--json"))
+        view = register_locally(pane, terminal["address"], attachment_name(terminal))
+    show_view(core, pane, view, hold)
+
+
+def run_agent(program, hold=False):
     if program[0] == "kiro":
         kiro = shutil.which("kiro-cli")
         if not kiro:
@@ -50,7 +72,12 @@ def run_agent(program):
     if Path(program[0]).name == "codex" and "--no-daemon" not in program:
         program.insert(1, "--no-daemon")
     name = Path(program[0]).name
-    term = json.loads(output("hc", "run", "--bg", "--json", "--cwd", os.getcwd(),
-                             "--label", f"tmux-agent-panes-program={name}",
-                             "--", *terminal_command(program)))
-    return attach(term["address"], name)
+    core = core_executable()
+    pane, cwd, argv = os.environ["TMUX_PANE"], os.getcwd(), terminal_command(program)
+    view = view_request("launch", pane=pane, cwd=cwd, name=name, argv=argv,
+                        caller=os.environ.get("HC_TERMINAL_ID"))
+    if view is None:
+        terminal = json.loads(output(core, "run", "--bg", "--json", "--cwd", cwd,
+                                     "--label", f"tmux-agent-panes-program={name}", "--", *argv))
+        view = register_locally(pane, terminal["address"], name)
+    show_view(core, pane, view, hold)

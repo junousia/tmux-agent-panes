@@ -39,6 +39,11 @@ def agent_name(t):
             or t.get("agent") or t["address"])
 
 
+def attachment_name(t):
+    return (program_label(t) or t.get("name") or (t.get("status") or {}).get("app")
+            or (t.get("foreground") or {}).get("name") or t["address"])
+
+
 def update_terminal(t, kind, data):
     if kind == "status":
         old = t.get("status") or {}

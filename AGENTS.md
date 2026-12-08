@@ -1,0 +1,46 @@
+# Working on tmux-agent-panes
+
+Read [the architecture guide](docs/architecture.md) before changing launch,
+attachments, monitoring, or workspace integration. The [README](README.md)
+defines the user-facing commands and key bindings.
+
+## Design constraints
+
+- Keep tmux as the user's interface. Preserve the current pane, shell prompt,
+  native keys, window names, colors, and resize behavior around `hr`. New views
+  and notifications must fit the existing tmux and Axolotl workflow.
+- Core owns agent processes and terminal state. The Python bridge coordinates
+  one tmux server and one Core endpoint. Native foreground `hc attach` handles
+  terminal I/O. Keep Python out of the attachment's process path after setup.
+- A Core terminal can have multiple views. Give each attachment its own ID.
+  Detach and failure cleanup must only clear the matching ID. Closing a view
+  leaves Core in charge of the agent's lifetime.
+- Keep Core commands, event handling, and tmux navigation in their existing
+  modules. Use local bridge commands for new coordination features. Keep the
+  Core event subscription separate from requests, and surface ambiguous launch
+  outcomes without automatically resubmitting them.
+- Treat pane closure and bridge or Core reconnects as normal. Rebuild state from
+  tmux and Core. Preserve existing attachments and avoid replaying notifications
+  after a snapshot.
+- Keep Agents and Workspaces visually consistent. Preserve ANSI colors and
+  clipped previews. Toasts must leave keyboard focus in the current pane and
+  degrade to a status message on tmux versions without floating panes.
+- Use the bridge's canonical checkout identity for Workspaces agent counts
+  and scoped Agents. A nested Git repository and another worktree each have
+  their own identity. Keep the workspace feed distinct from toast delivery.
+
+## Verification and releases
+
+- Run `python3 -B tests/test_attention.py`. The suite uses a private tmux
+  socket, a real terminal client, and a scratch Core session and XDG directories.
+  Use the same isolation for manual tests. Leave the user's live session and
+  Core agents alone unless they request a live change.
+- Set `TEST_TMUX_WORKSPACES` to the companion checkout when changing the
+  workspace feed or actions. The combined test opens both real pickers,
+  launches in a split, observes a live update, and resumes the same agent.
+- Maintain the documented tmux and Core compatibility. Exercise both floating
+  pane and status-message notifications when changing the toast path. For a
+  visible UI change, provide a screenshot from an isolated session when possible.
+- Update the architecture guide when ownership or an interface changes. Use
+  upstream `hc schema` and the installed minimum supported version to verify
+  RPC contracts. Record release changes through a GitHub PR when asked to ship.

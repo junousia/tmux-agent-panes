@@ -3,11 +3,12 @@ import os
 import subprocess as sp
 
 from . import LAUNCHER
+from .checkouts import checkout_id, in_checkout
 from .control import ADDRESS, tmux
 from .process import output
 from .core import blocked, core_terminals
 from .ipc import bridge_request
-from .picker import choose, in_checkout, supports_live_picker
+from .picker import choose, supports_live_picker
 
 
 def live():
@@ -16,6 +17,8 @@ def live():
 
 
 def navigate(action, client, client_pid, source, cwd=None):
+    if cwd:
+        cwd = checkout_id(cwd)
     previous = "@agent-panes-return-" + client_pid
     if action == "back":
         if bridge_request("back", client=client, pid=client_pid, source=source):

@@ -1,9 +1,22 @@
 """Local bridge client used by picker and navigation commands."""
 import json
+import os
+import shutil
 import socket
 
 from . import LINE_LIMIT
 from .process import output
+
+
+VIEW_API = 1
+
+
+def core_route():
+    variables = ("HC_SESSION", "HC_SOCKET", "HC_TERMINAL_SOCKET",
+                 "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "HOME")
+    core = shutil.which("hc")
+    return [os.path.realpath(core) if core else None,
+            *(os.environ.get(key) or None for key in variables)]
 
 
 def socket_path():
@@ -14,7 +27,8 @@ def request(path, method, **params):
     if not path:
         return None
     with socket.socket(socket.AF_UNIX) as connection:
-        connection.settimeout(24 if method == "wait" else 3)
+        connection.settimeout(24 if method in
+                              ("wait", "launch", "register-view", "workspace-feed", "workspace-launch") else 3)
         connection.connect(path)
         with connection.makefile("rwb") as stream:
             stream.write(json.dumps({"method": method, **params}).encode() + b"\n")
@@ -30,3 +44,26 @@ def bridge_request(method, **params):
         return request(socket_path(), method, **params)
     except (FileNotFoundError, ConnectionRefusedError):
         return None
+
+
+def view_request(method, **params):
+    path = socket_path()
+    try:
+        try:
+            capabilities = request(path, "capabilities")
+        except ValueError as error:
+            if str(error) != "Unknown Agent Panes request":
+                raise
+            capabilities = request(path, "snapshot")
+    except (FileNotFoundError, ConnectionRefusedError):
+        return None
+    if not capabilities or capabilities.get("view_api") != VIEW_API:
+        return None
+    if method != "detach-view" and capabilities.get("core_route") != core_route():
+        return None
+    try:
+        return request(path, method, **params)
+    except (OSError, json.JSONDecodeError) as error:
+        if method == "launch":
+            raise ValueError("The bridge did not confirm the launch. Check Agents before retrying.") from error
+        raise

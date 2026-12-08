@@ -4,29 +4,53 @@ Run a coding agent interactively in the current tmux pane. Herdr Core owns
 the terminal so you can leave the pane and reattach later. The plugin browses
 local Core terminals across all sessions on the current tmux server.
 
+![Agents popup showing a waiting Kiro agent, a working Codex agent, a completed Claude agent, and a terminal preview](docs/screenshots/agents.png)
+
 ## Install
 
 Requires tmux 3.6+, [Herdr Core](https://github.com/herdrdev/herdr-core#install)
 (`hc`), Python 3, Bash, and fzf on PATH. Tested with Herdr Core 0.1.20 and 0.1.21.
 
+With [TPM](https://github.com/tmux-plugins/tpm), add this to your tmux configuration
+and press `prefix + I`. Add `~/.tmux/plugins/tmux-agent-panes/bin` to your shell
+PATH when using TPM's default plugin directory.
+
+```tmux
+set -g @plugin 'junousia/tmux-agent-panes'
+```
+
+For a manual install, clone the release and add its `bin` directory to your
+shell PATH.
+
 ```sh
 git clone --branch v0.6.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
-Add `~/.local/share/tmux-agent-panes/bin` to your shell PATH. Add the following
-line to your tmux configuration and reload that configuration.
+Add the following line to your tmux configuration and reload it.
 
 ```tmux
 run-shell '~/.local/share/tmux-agent-panes/tmux-agent-panes.tmux'
 ```
 
-## Launch an agent
+## Quick start
 
-From a tmux pane in the desired checkout, run `hr codex`, `hr claude`, or `hr kiro`.
-Arguments go to the program. The launcher adds
-`--no-daemon` for Codex. Ctrl-\\ detaches and returns to your shell.
-To make a plain interactive `codex` launch use Core, this optional Bash/Zsh
-function forwards other invocations to the installed CLI:
+`prefix` means your configured tmux prefix, which defaults to Ctrl-B.
+
+1. In a tmux pane in the checkout you want to work in, run `hr codex`,
+   `hr claude`, or `hr kiro`. Use the agent interactively in that pane.
+2. Press **Ctrl-Backslash** to return to the shell while the agent keeps
+   running in Core.
+3. Press **`prefix + A`** to open Agents. Select an agent and press **Enter**
+   to focus its pane or reattach it in a new window. **Ctrl-S** attaches
+   the same agent in a new split to the right.
+4. When you need to answer an agent, use **`prefix + Alt-a`** to jump to a
+   waiting agent. Use **`prefix + Alt-b`** to return to your previous pane.
+
+### Agent commands
+
+Arguments after the program go to the agent. The launcher adds `--no-daemon`
+for Codex. An optional Bash or Zsh function can route plain interactive
+`codex` launches through Core and forward other calls to Codex.
 
     codex() {
       if [ "$#" -eq 0 ] && [ -n "$TMUX" ] && [ -t 0 ] && [ -t 1 ]; then
@@ -38,6 +62,10 @@ function forwards other invocations to the installed CLI:
 
 With Kiro CLI installed, `hr kiro` launches `kiro-cli chat` in the foreground.
 For example, `hr kiro --agent reviewer` selects your reviewer profile.
+If Kiro has exited, run `hr kiro --resume` in the same checkout to reopen
+the most recent conversation. Use `hr kiro --resume-id SESSION_ID` to pick
+the session ID shown by Kiro on exit. [Kiro session management](https://kiro.dev/docs/cli/chat/session-management/)
+
 Interactive Kiro versions with OSC 7501 support report permission requests,
 questions, and turn state directly to Core. If you have disabled program
 status with `KIRO_NO_PROGRAM_STATUS=1`, unset it in the launching shell to
@@ -77,12 +105,6 @@ plain-text snapshot. The picker inherits the Axolotl palette when available.
 A single waiting agent is a direct jump. The picker opens when several agents
 need input. Back keeps up to 32 jumps per tmux client.
 
-If the picker fails to open, its error stays visible until you press Enter.
-A failed attachment opened from the picker keeps its error visible in the new
-pane until you press Enter.
-If tmux cannot find `hc` on PATH, the plugin also checks `~/.local/bin/hc`.
-For a Core connection error, run `hc server status` in the affected pane.
-
 ## Workspaces integration
 
 The plugin keeps one background bridge per tmux server. It follows Herdr Core
@@ -90,14 +112,15 @@ through JSON-RPC and focuses or creates panes through tmux control mode. The
 bridge launches the agent and registers its view. Native `hc attach` runs in
 the foreground and handles terminal input, output, and resizing.
 
-With tmux-git-workspaces v0.12.0 or newer, `Ctrl-O` opens Agents for the selected
-checkout and `Ctrl-L` launches a new agent there. Both views use the same
-checkout identity. Counts and agent statuses update while Workspaces is open
-with fzf 0.73 or newer. With Workspaces v0.13.0 or newer, Tab expands a
-workspace and lets you select an agent directly. Selecting an agent prefers
-an attachment in your current tmux session and opens a window for a detached
-agent. The preview follows the same selection policy. In Agents, `Ctrl-S`
-attaches that terminal in a new split to the right.
+With tmux-git-workspaces v0.12.0 or newer, press `prefix + w` to open
+Workspaces. `Ctrl-O` opens Agents for the selected checkout and `Ctrl-L`
+launches a new agent there. Counts and agent states update while Workspaces
+is open with fzf 0.73 or newer.
+
+With Workspaces v0.13.0 or newer, press Tab to see agents beside their
+checkout's windows. Enter prefers an attachment in your current tmux
+session and opens a window for a detached agent. The preview uses the same
+pane selection. [Illustrated Workspaces guide](https://github.com/junousia/tmux-git-workspaces#agents-in-workspaces)
 
 ## Notifications and status
 
@@ -107,6 +130,9 @@ focused split keeps receiving keys. With tmux mouse mode enabled, click a toast
 for a live agent to open its pane. `prefix Alt-b` returns to your previous split.
 Clients already displaying the agent pane
 skip its toast. Older versions and very small windows use a status message.
+
+![Upper-right tmux toast with a click-to-open notification for a Kiro agent waiting for input](docs/screenshots/attention-toast.png)
+
 Set `@agent-panes-toast-style` to `status` to always use the status line.
 All categories default to on. Set any of these tmux options to `off`:
 
@@ -126,6 +152,12 @@ when agents block, resume, or exit, including while toasts are muted. The old
 When upgrading from v0.3.x or earlier, a fresh tmux server starts the bridge.
 An existing watcher from an earlier release can hold the per-server lock until
 that watcher exits. Reloads with the bridge already running reuse it.
+
+## Troubleshooting
+
+The [troubleshooting guide](docs/troubleshooting.md) covers a stopped Core
+registry writer, `hc` missing from tmux's PATH, exited agents, and missing
+notifications. It also shows how to verify which plugin is loaded.
 
 ## Development
 

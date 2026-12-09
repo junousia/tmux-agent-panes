@@ -80,6 +80,11 @@ Agents to attach it elsewhere.
 - `notifications.py` and `mouse.py` deliver alerts. They use a floating pane
   when supported and a status message as fallback. Clicking a live agent's
   toast goes through the same navigation path as Agents.
+- `monitor.py` renders the current Core state into an empty floating tmux
+  pane through `display-message -I`. An event wakes the renderer when
+  Core state or the tmux layout changes. The pane option
+  `@agent-panes-monitor` lets the bridge recover an existing panel after a
+  restart and lets Workspaces omit it from navigation.
 
 The [Core API schema and event guide](https://github.com/herdrdev/herdr-core/blob/master/schema/README.md)
 describes the wire protocol. Use `hc schema` to inspect the installed version.
@@ -100,6 +105,7 @@ or `error`. The socket is an internal, same-user interface.
 | `register-view`, `detach-view`, `fail-view` | Register a view or clear a matching attachment or pending launch. |
 | `resolve-view` | Find the preferred attached pane and Core metadata for a preview. |
 | `focus`, `back`, `open-toast` | Navigate between tmux views for one client. |
+| `toggle-monitor`, `open-monitor` | Toggle the window's monitor or route an agent-row click through `focus`. |
 
 Add new Core actions at the bridge boundary and leave interactive I/O with
 `hc attach`. Agents and Attention share the picker and its previews.

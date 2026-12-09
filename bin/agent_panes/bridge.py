@@ -14,6 +14,7 @@ from .checkouts import CheckoutIndex, WORKSPACE_API, workspace_agents
 from .control import connect
 from .process import stop_process
 from .core import TerminalState, attachment_name, blocked, subscribe
+from .monitor import Monitors
 from .notifications import Notifications
 from .ipc import VIEW_API, core_route
 from .panes import CLIENT_FIELDS, PANE_FIELDS, TARGET, PaneTarget, PaneView, client_location, preferred_view
@@ -33,6 +34,7 @@ class Bridge:
         self.attached = set()
         self.navigation = asyncio.Lock()
         self.notifications = Notifications(control)
+        self.monitors = Monitors(control)
         self.notices = asyncio.Queue(maxsize=64)
         self.checkouts = CheckoutIndex()
         self.rpc = CoreRPC()
@@ -53,6 +55,7 @@ class Bridge:
             await self.tmux.pane_events.wait()
             self.tmux.pane_events.clear()
             await self.refresh_panes()
+            self.monitors.dirty.set()
 
     async def advance_revision(self):
         async with self.changed:
@@ -61,6 +64,7 @@ class Bridge:
 
     async def publish(self):
         await self.advance_revision()
+        self.monitors.dirty.set()
         count = sum(blocked(t) for t in self.core.terminals.values())
         if self.count != count:
             summary = f"{count} need{'s' if count == 1 else ''} input" if count else ""
@@ -230,6 +234,18 @@ class Bridge:
         await self.notifications.dismiss(toast)
         return True
 
+    async def toggle_monitor(self, args):
+        source = await self.client_origin(args["client"], args["pid"])
+        await self.monitors.toggle(source)
+        return True
+
+    async def open_monitor(self, args):
+        source = await self.client_origin(args["client"], args["pid"])
+        address = await self.monitors.clicked_agent(source.window, args["pane"], int(args["row"]))
+        if address not in self.core.terminals:
+            return False
+        return await self.focus({**args, "address": address, "source": source.pane})
+
     async def launch(self, args):
         pane = args["pane"]
         validate(pane)
@@ -293,6 +309,10 @@ class Bridge:
                 result = await self.resolve_view(data["address"], data.get("client"))
             elif method == "open-toast":
                 result = await self.open_toast(data)
+            elif method == "toggle-monitor":
+                result = await self.toggle_monitor(data)
+            elif method == "open-monitor":
+                result = await self.open_monitor(data)
             elif method in ("focus", "back"):
                 result = await self.focus(data)
             else:
@@ -322,7 +342,8 @@ async def serve(tmux_socket, path):
             await control.command("set-option", "-g", "@agent-panes-bridge", path)
             workers = (asyncio.create_task(subscribe(bridge.event, bridge.disconnected)),
                        asyncio.create_task(bridge.track_panes()),
-                       asyncio.create_task(bridge.deliver_notifications()))
+                       asyncio.create_task(bridge.deliver_notifications()),
+                       asyncio.create_task(bridge.monitors.run(bridge.core)))
             try:
                 finished, _ = await asyncio.wait((*workers, control.reader),
                                                  return_when=asyncio.FIRST_COMPLETED)

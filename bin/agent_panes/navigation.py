@@ -18,6 +18,10 @@ def live():
 
 
 def navigate(action, client, client_pid, source, cwd=None):
+    if action == "monitor":
+        if not bridge_request("toggle-monitor", client=client, pid=client_pid):
+            raise ValueError("The Agent Panes bridge is unavailable")
+        return
     if cwd:
         cwd = checkout_id(cwd)
     previous = "@agent-panes-return-" + client_pid

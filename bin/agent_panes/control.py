@@ -1,6 +1,7 @@
 """Persistent tmux control-mode client and synchronous tmux commands."""
 import asyncio
 import json
+import os
 import subprocess as sp
 
 from . import LINE_LIMIT
@@ -17,8 +18,9 @@ def quote(arg):
 
 
 class Control:
-    def __init__(self, process):
+    def __init__(self, process, socket):
         self.process = process
+        self.socket = socket
         self.lock = asyncio.Lock()
         self.pending = asyncio.get_running_loop().create_future()
         self.pane_events = asyncio.Event()
@@ -56,16 +58,30 @@ class Control:
             await self.process.stdin.drain()
             return await self.pending
 
+    async def write_pane(self, pane, content):
+        # -I reads from this client's stdin rather than the control-mode command stream.
+        process = await asyncio.create_subprocess_exec(
+            "tmux", "-S", self.socket, "display-message", "-I", "-t", pane,
+            stdin=sp.PIPE, stdout=sp.DEVNULL, stderr=sp.PIPE)
+        try:
+            _, stderr = await asyncio.wait_for(process.communicate(content.encode()), 3)
+        finally:
+            await stop_process(process)
+        if process.returncode:
+            raise ValueError(stderr.decode(errors="replace").strip())
+
 
 def has_floating_panes(commands):
     return any(line.startswith("new-pane ") and "[-X x-position]" in line for line in commands)
 
 
 async def connect(tmux_socket):
+    # Avoid inheriting the calling pane as an enclosing tmux session on reload.
+    env = {key: value for key, value in os.environ.items() if key not in ("TMUX", "TMUX_PANE")}
     process = await asyncio.create_subprocess_exec(
         "tmux", "-S", tmux_socket, "-C", "attach-session", "-f", "no-output,ignore-size",
-        stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.DEVNULL, limit=LINE_LIMIT)
-    control = Control(process)
+        stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.DEVNULL, limit=LINE_LIMIT, env=env)
+    control = Control(process, tmux_socket)
     try:
         await control.pending
         return control

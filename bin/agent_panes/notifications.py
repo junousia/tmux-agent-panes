@@ -4,20 +4,14 @@ from pathlib import Path
 import sys
 import textwrap
 import time
-import unicodedata
 
 from . import LAUNCHER
 from .control import has_floating_panes
 from .core import agent_name
-from .formatting import clean
+from .formatting import clean, floating_palette, text_width
 from .mouse import TOAST_AGENT
 
 TOAST_OPTIONS = ("toasts", "toast-input", "toast-turn", "toast-exit", "toast-error", "toast-style")
-
-
-def text_width(text):
-    return sum(0 if unicodedata.combining(ch) else
-               2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in text)
 
 
 def render_toast(width, label, message):
@@ -90,11 +84,7 @@ class Notifications:
             except ValueError:
                 pass  # Its timer already expired.
         width = min(window_width - 3, 48, max(26, text_width(label) + 4, text_width(message) + 4))
-        fmt = "#{@axolotl-pal-rgb-surface}|#{@axolotl-pal-rgb-fg}|#{@axolotl-pal-rgb-accent}"
-        palette, = await self.tmux.command("display-message", "-p", "-t", pane, fmt)
-        surface, fg, accent = palette.split("|")
-        style = f"bg={surface or 'colour235'},fg={fg or 'colour252'}"
-        border = f"bg={surface or 'colour235'},fg={accent or 'colour109'}"
+        style, border = await floating_palette(self.tmux, pane)
         target, = await self.tmux.command(
             "new-pane", "-AdP", "-t", pane, "-F", "#{pane_id}", "-B", "single",
             "-x", width, "-y", 4, "-X", window_width - width - 1, "-Y", 1, "-s", style, "-R", border,

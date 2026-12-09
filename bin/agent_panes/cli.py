@@ -13,7 +13,7 @@ from .process import output
 from .core import agent_name, blocked
 from .ipc import bridge_request
 from .launch import attach, detach_view, fail_view, run_agent
-from .mouse import bind_toast_clicks
+from .mouse import bind_overlay_clicks
 from .navigation import navigate
 from .notifications import render_toast
 from .formatting import clean
@@ -48,11 +48,15 @@ def run_in_new_view(action, *args, opening=None):
 
 
 def main(args):
-    if args == ["bind-toast-clicks"]:
-        return bind_toast_clicks()
+    if args == ["bind-overlay-clicks"]:
+        return bind_overlay_clicks()
     if len(args) == 4 and args[0] == "open-toast":
         client, pid, toast = args[1:]
         bridge_request("open-toast", client=client, pid=pid, toast=toast)
+        return
+    if len(args) == 5 and args[0] == "open-monitor":
+        client, pid, pane, row = args[1:]
+        bridge_request("open-monitor", client=client, pid=pid, pane=pane, row=row)
         return
     if len(args) == 4 and args[0] == "render-toast":
         return render_toast(*args[1:])
@@ -109,7 +113,7 @@ def main(args):
         return attach(args[1])
     if len(args) in (2, 3) and args[0] == "attach-view":
         return run_in_new_view(attach, args[1], opening=args[2] if len(args) == 3 else None)
-    actions = ("agents", "attention", "back", "pick-agents", "pick-attention")
+    actions = ("agents", "attention", "back", "monitor", "pick-agents", "pick-attention")
     if (len(args) == 4 and args[0] in actions) or (len(args) == 5 and args[0] == "pick-agents"):
         try:
             return navigate(*args)

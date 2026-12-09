@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.6.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.7.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -81,6 +81,7 @@ tmux resumes its usual naming for the active pane.
 | A | Browse terminals with a screen preview. Enter focuses the attached pane or opens a new attachment. | @agent-panes-agents-key |
 | Alt-a | Jump to the only blocked terminal or pick among several. | @agent-panes-attention-key |
 | Alt-b | Retrace jumps to your previous splits, skipping closed panes. | @agent-panes-back-key |
+| W | Toggle the floating Agents monitor in this window. | @agent-panes-monitor-key |
 
 Set binding options before loading the plugin. Use `off` to skip a binding.
 Only attachments made through this plugin register their pane. The original
@@ -104,6 +105,19 @@ plain-text snapshot. The picker inherits the Axolotl palette when available.
 
 A single waiting agent is a direct jump. The picker opens when several agents
 need input. Back keeps up to 32 jumps per tmux client.
+
+## Agents monitor
+
+On tmux 3.8 or newer, press **`prefix + W`** (uppercase) to toggle a live summary in the
+lower-right corner. It stays open in that window, including over a zoomed
+pane. The monitor shows waiting agents first and lists working agents below.
+It updates from the same Core events as the Agents picker.
+
+With tmux mouse mode enabled, click an agent row to focus or reattach it.
+`prefix + Alt-b` returns to the pane you were using. Use
+`@agent-panes-monitor-key` to choose another binding.
+
+![Agents monitor showing a waiting and a working agent over a zoomed editor](docs/screenshots/agents-monitor.png)
 
 ## Workspaces integration
 

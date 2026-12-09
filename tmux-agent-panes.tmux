@@ -7,7 +7,7 @@ if [[ $rename_format != *'#{@agent-panes-program}'* ]]; then
   tmux set-option -g automatic-rename-format \
     "#{?#{&&:#{@agent-panes-terminal},#{@agent-panes-program}},#{@agent-panes-program},$rename_format}"
 fi
-for pair in 'agents A' 'attention M-a' 'back M-b'; do
+for pair in 'agents A' 'attention M-a' 'back M-b' 'monitor W'; do
   read -r action default <<< "$pair"
   key=$(tmux show-options -gqv "@agent-panes-$action-key")
   [[ $key == off ]] && continue
@@ -15,5 +15,5 @@ for pair in 'agents A' 'attention M-a' 'back M-b'; do
     "$launcher $action #{q:client_name} #{client_pid} #{q:pane_id}"
 done
 tmux set-option -g @agent-panes-launcher "$dir/bin/tmux-agent-panes"
-"$dir/bin/tmux-agent-panes" bind-toast-clicks
+"$dir/bin/tmux-agent-panes" bind-overlay-clicks
 tmux run-shell -b "$launcher watch"

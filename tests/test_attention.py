@@ -8,6 +8,7 @@ import pty
 import re
 import shlex
 import shutil
+import signal
 import struct
 import subprocess as sp
 import sys
@@ -25,6 +26,7 @@ from agent_panes.bridge import Bridge
 from agent_panes.checkouts import CheckoutIndex, checkout_id, in_checkout
 from agent_panes.control import has_floating_panes
 from agent_panes.ipc import request
+from agent_panes.monitor import supports_monitor
 from agent_panes.picker import queue_row, supports_live_picker
 
 # Use Kiro's OSC 7501 wire format. Reading stdin also exercises hc attach.
@@ -560,6 +562,77 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: "\nTOAST-KEPT-FOCUS" in self.tmux("capture-pane", "-p", "-t", source))
         self.wait(lambda: not toast_pane())
         self.assertEqual(self.active(), source)
+
+    def test_monitor_updates_above_zoom_and_clicks_the_waiting_agent(self):
+        if not supports_monitor(self.tmux("list-commands").splitlines()):
+            self.skipTest("the Agents monitor requires tmux 3.8 floating panes")
+        self.tmux("set-option", "-g", "mouse", "on")
+        source = self.active()
+        self.tmux("split-window", "-hd", "-t", source, "/bin/sh")
+        self.tmux("resize-pane", "-Z", "-t", source)
+        busy = self.start_agent()
+        waiting = self.start_agent()
+        for pane in (busy, waiting):
+            self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
+
+        def monitor():
+            return self.tmux("list-panes", "-t", source, "-f", "#{@agent-panes-monitor}", "-F", "#{pane_id}")
+
+        self.key(b"W")
+        self.wait(monitor)
+        panel = monitor()
+        screen = lambda: self.tmux("capture-pane", "-p", "-t", panel)
+        self.wait(lambda: "0 waiting · 2 working" in screen())
+        self.assertEqual(self.tmux("display", "-p", "-t", panel, "#{pane_pid}"), "")
+        self.assertEqual(self.active(), source)
+        self.assertEqual(self.tmux("display", "-p", "-t", source, "#{window_zoomed_flag}"), "1")
+        os.write(self.client, b"echo MONITOR-KEPT-FOCUS\r")
+        self.wait(lambda: "\nMONITOR-KEPT-FOCUS" in self.tmux("capture-pane", "-p", "-t", source))
+        self.command(waiting, "block")
+        self.wait(lambda: "1 waiting · 1 working" in screen())
+        self.assertIn("waiting kiro-cli", screen().splitlines()[1])
+        x, y = map(int, self.tmux("display", "-p", "-t", panel, "#{pane_left} #{pane_top}").split())
+        os.write(self.client, f"\x1b[<0;{x+2};{y+2}M\x1b[<0;{x+2};{y+2}m".encode())
+        self.wait(lambda: self.active() == waiting)
+        self.key(b"\x1bb")
+        self.wait(lambda: self.active() == source)
+        self.key(b"W")
+        self.wait(lambda: not monitor())
+        self.assertEqual(self.active(), source)
+        self.assertEqual(self.tmux("display", "-p", "-t", source, "#{window_zoomed_flag}"), "1")
+        self.assertTrue(self.tmux("display", "-p", "-t", waiting, "#{@agent-panes-terminal}"))
+
+    def test_monitor_reanchors_after_resize_and_repaints_after_bridge_restart(self):
+        if not supports_monitor(self.tmux("list-commands").splitlines()):
+            self.skipTest("the Agents monitor requires tmux 3.8 floating panes")
+        agent = self.start_agent()
+        self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", agent))
+        self.key(b"W")
+        find = lambda: self.tmux("list-panes", "-f", "#{@agent-panes-monitor}", "-F", "#{pane_id}")
+        self.wait(find)
+        panel = find()
+        screen = lambda: self.tmux("capture-pane", "-p", "-t", panel)
+        self.wait(lambda: "1 working" in screen())
+        fcntl.ioctl(self.client, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 115, 0, 0))
+        pid = self.tmux("list-clients", "-f", "#{!=:#{client_control_mode},1}", "-F", "#{client_pid}")
+        os.kill(int(pid), signal.SIGWINCH)
+
+        def corner():
+            fields = "#{pane_left} #{pane_top} #{pane_width} #{pane_height} #{window_width} #{window_height}"
+            x, y, w, h, cols, rows = map(int, self.tmux("display", "-p", "-t", panel, fields).split())
+            return cols == 115 and x + w == cols - 2 and y + h == rows - 2
+
+        self.wait(corner)
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        control = self.tmux("list-clients", "-f", "#{client_control_mode}", "-F", "#{client_name}")
+        self.tmux("detach-client", "-t", control)
+        self.wait(lambda: not Path(endpoint).exists())
+        self.tmux("run-shell", shlex.quote(str(ROOT / "tmux-agent-panes.tmux")))
+        current = lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        self.wait(lambda: current() != endpoint)
+        self.command(agent, "block")
+        self.wait(lambda: "1 waiting" in screen())
+        self.assertEqual(find(), panel)
 
     def test_clicking_a_toast_opens_the_agent_and_saves_the_source(self):
         if not has_floating_panes(self.tmux("list-commands").splitlines()):

@@ -5,18 +5,25 @@ from pathlib import Path
 
 from .control import has_floating_panes
 from .core import agent_name, blocked
-from .formatting import clean, floating_palette, text_width
+from .formatting import axolotl_color_fields, clean, floating_palette, sgr_color, text_width
 
 
 MONITOR = "@agent-panes-monitor"
 FILTER = "#{" + MONITOR + "}"
-FIELDS = ("#{pane_id} #{window_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height} "
-          "#{window_width} #{window_height}")
+STATE_COLORS = ("@agent-panes-monitor-waiting-color", "@agent-panes-monitor-working-color")
+FIELDS = "|".join((
+    "#{pane_id} #{window_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height} "
+    "#{window_width} #{window_height}",
+    axolotl_color_fields("active", "accent", "muted", "surface"),
+    # Keep arbitrary option values from spanning multiple fields.
+    *(f"#{{?#{{m/r:^[#a-zA-Z0-9]+$,#{{{name}}}}},#{{{name}}},}}" for name in STATE_COLORS),
+))
+MAX_HEIGHT = 8
 
 
-def geometry(window_width, window_height):
+def geometry(window_width, window_height, height):
     width = min(40, window_width - 2)
-    height = min(8, window_height - 2)
+    height = min(height, window_height - 2)
     return width, height, window_width - width - 1, window_height - height - 1
 
 
@@ -26,6 +33,8 @@ def supports_monitor(commands):
 
 
 def clip(text, width):
+    if width <= 0:
+        return ""
     if text_width(text) <= width:
         return text
     result = []
@@ -38,30 +47,60 @@ def clip(text, width):
     return "".join(result) + "…"
 
 
-def frame(terminals, ready, width, height):
-    if not ready:
-        return [clip(line, width) for line in ("Agents", "Core reconnecting…")][:height], ()
-    waiting = sorted((t for t in terminals if blocked(t)),
-                     key=lambda t: t.get("status_ms") or float("inf"))
-    working = [t for t in terminals if (t.get("status") or {}).get("state") == "working"]
-    lines = [f"Agents  {len(waiting)} waiting · {len(working)} working"]
-    items = [(t, "waiting", "1;33") for t in waiting] + [(t, "working", "36") for t in working]
+def paint(text, *sgr):
+    return "\x1b[" + ";".join(sgr) + "m" + text + "\x1b[0m"
+
+
+def frame(terminals, ready, width, height, theme):
+    active, accent, muted, surface, waiting_color, working_color = theme
+    muted = "2" if muted and muted.lower() == surface.lower() else sgr_color(muted, "colour247")
+    waiting_color = sgr_color(waiting_color, "yellow")
+    working_color = sgr_color(working_color, "cyan")
+    pad = " " if width >= 20 else ""
+    content_width = width - 2 * len(pad)
+    waiting, working = [], []
+    if ready:
+        waiting = sorted((t for t in terminals if blocked(t)),
+                         key=lambda t: t.get("status_ms") or float("inf"))
+        working = [t for t in terminals if (t.get("status") or {}).get("state") == "working"]
+    title = "Agents"
+    if ready:
+        counts = f"{len(waiting)} waiting · {len(working)} working"
+        if text_width(counts) + len(title) + 2 > content_width:
+            counts = f"{len(waiting)} wait · {len(working)} work"
+        gap = content_width - len(title) - text_width(counts)
+        title = title + " " * gap + counts if gap >= 2 else counts
+    title = pad + clip(title, content_width)
+    lines = [paint(title + " " * (width - text_width(title)), "1",
+                   sgr_color(accent, "colour109"), sgr_color(active, "colour237", background=True))]
+    items = ([(t, "● waiting", waiting_color) for t in waiting]
+             + [(t, "○ working", working_color) for t in working])
     shown = items[:height - 1]
     hidden = len(items) - len(shown)
     if hidden and len(shown) > 1:
         shown.pop()
         hidden += 1
     for terminal, state, color in shown:
-        label = f"{state:<7} {agent_name(terminal)}"
-        checkout = Path(terminal.get("cwd") or "").name
-        if checkout:
-            label += " · " + checkout
-        lines.append(f"\x1b[{color}m{clip(clean(label), width)}\x1b[0m")
-    if hidden and len(lines) < height:
-        lines.append(clip(f"+{hidden} more", width))
-    elif not items and height > 1:
-        lines.append(clip("No agents need attention", width))
-    lines[0] = f"\x1b[1m{clip(lines[0], width)}\x1b[0m"
+        prefix = f"{state:<9}  "
+        name = clip(clean(agent_name(terminal)), content_width - len(prefix))
+        checkout = clean(Path(terminal.get("cwd") or "").name)
+        details = ""
+        remaining = content_width - len(prefix) - text_width(name)
+        if checkout and remaining >= 5:
+            details = paint(clip(" · " + checkout, remaining), muted)
+        if not name:
+            prefix = clip(state, content_width)
+        lines.append(pad + paint(prefix, color) + paint(name, "1") + details)
+    if len(lines) < height:
+        note = None
+        if hidden:
+            note = f"+{hidden} more"
+        elif not ready:
+            note = "Core reconnecting…"
+        elif not items:
+            note = "No agents waiting or working"
+        if note:
+            lines.append(pad + paint(clip(note, content_width), muted))
     return lines, tuple(terminal["address"] for terminal, _, _ in shown)
 
 
@@ -93,7 +132,7 @@ class Monitors:
                 columns, rows = map(int, size.split())
                 if columns < 24 or rows < 8:
                     raise ValueError("The window is too small for the Agents monitor")
-                width, height, x, y = geometry(columns, rows)
+                width, height, x, y = geometry(columns, rows, 4)
                 style, border = await floating_palette(self.tmux, source.target)
                 pane, = await self.tmux.command(
                     "new-pane", "-AdEP", "-t", source.target, "-F", "#{pane_id}", "-B", "single",
@@ -123,20 +162,23 @@ class Monitors:
         panes = await self.tmux.command("list-panes", "-a", "-f", FILTER, "-F", FIELDS)
         active = {}
         for line in dict.fromkeys(panes):
-            pane, window, *dimensions = line.split()
+            position, *theme = line.split("|")
+            pane, window, *dimensions = position.split()
             left, top, old_width, old_height, columns, rows = map(int, dimensions)
-            width, height, x, y = geometry(columns, rows)
+            width, height, _, _ = geometry(columns, rows, MAX_HEIGHT)
             if width < 4 or height < 3:
                 continue  # Wait for the next layout change in a tiny window.
+            lines, addresses = frame(core.terminals.values(), core.ready, width - 2, height - 2, theme)
+            width, height, x, y = geometry(columns, rows, len(lines) + 2)
             try:
-                if (old_width, old_height) != (width - 2, height - 2):
+                resized = (old_width, old_height) != (width - 2, height - 2)
+                if resized:
                     await self.tmux.command("resize-pane", "-t", pane, "-x", width, "-y", height)
                 if (left, top) != (x + 1, y + 1):
                     await self.tmux.command("move-pane", "-t", pane, "-X", x, "-Y", y)
-                lines, addresses = frame(core.terminals.values(), core.ready, width - 2, height - 2)
                 body = "\r\n".join(lines)
                 entry = window, body, addresses
-                if self.frames.get(pane) != entry:
+                if resized or self.frames.get(pane) != entry:
                     await self.tmux.write_pane(pane, "\x1b[H\x1b[2J" + body)
                 active[pane] = entry
             except (OSError, ValueError, asyncio.TimeoutError):

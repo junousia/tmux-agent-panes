@@ -105,7 +105,10 @@ class TerminalState:
         elif terminal is None:
             return False, None
         elif kind == "title":
-            terminal["title"] = data.get("title")
+            title = data.get("title")
+            if terminal.get("title") == title:
+                return False, None
+            terminal["title"] = title
         elif kind in ("status", "turn", "labels", "finished", "removed", "lost"):
             if kind == "status":
                 old = (terminal.get("status") or {}).get("state")

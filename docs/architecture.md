@@ -40,6 +40,10 @@ flowchart LR
 Agents can focus an existing pane, open a new window for a detached terminal,
 or open another view in a split. New views register against the original Core
 address. The pane metadata also drives automatic naming and attached previews.
+View registration disables terminal-driven tmux pane titles while attached
+when the pane inherits its setting. Matching view cleanup restores inheritance.
+Core title changes still reach the picker, and repeated titles leave its
+revision alone.
 
 `panes.py` ranks views for both focus and preview. It prefers the invoking
 session, then an attached view, and favors the current pane or window.

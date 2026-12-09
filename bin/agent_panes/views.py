@@ -11,6 +11,8 @@ from .panes import OPENING, TARGET
 TOKEN = "@agent-panes-view"
 PROGRAM = "@agent-panes-program"
 TERMINAL = "@agent-panes-terminal"
+MUTED_TITLE = "@agent-panes-muted-title"
+PANE_TITLE_OPTION = "allow-set-title"
 
 
 def validate(pane, token=None):
@@ -20,18 +22,30 @@ def validate(pane, token=None):
         raise ValueError("Invalid attachment ID")
 
 
-def registration(pane, address, name, token):
+def title_override(pane):
+    return ("show-options", "-pqv", "-t", pane, PANE_TITLE_OPTION)
+
+
+def registration(pane, address, name, token, has_title_override):
     commands = [("set-option", "-p", "-t", pane, option, value)
                 for option, value in ((TOKEN, token), (PROGRAM, name), (TERMINAL, address))]
     commands.append(("set-option", "-pu", "-t", pane, OPENING))
+    if not has_title_override:
+        # Frequent OSC titles redraw tmux's status formats even when the title repeats.
+        commands.append(("if-shell", "-F", "-t", pane,
+                         "#{&&:#{allow-set-title},#{!=:#{@agent-panes-terminal-titles},on}}",
+                         f"set-option -p -t {pane} {PANE_TITLE_OPTION} off ; "
+                         f"set-option -p -t {pane} {MUTED_TITLE} 1"))
     return commands
 
 
 def cleanup(pane, token):
     condition = f"#{{==:#{{{TOKEN}}},{token}}}"
-    command = " ; ".join(f"set-option -pu -t {pane} {option}"
-                         for option in (TERMINAL, PROGRAM, TOKEN, OPENING))
-    return ("if-shell", "-F", "-t", pane, condition, command)
+    restore = (f"if-shell -F -t {pane} '#{{&&:#{{{MUTED_TITLE}}},#{{!:#{{allow-set-title}}}}}}' "
+               f"'set-option -pu -t {pane} {PANE_TITLE_OPTION}'")
+    unset = (f"set-option -pu -t {pane} {option}"
+             for option in (TERMINAL, PROGRAM, TOKEN, OPENING, MUTED_TITLE))
+    return ("if-shell", "-F", "-t", pane, condition, " ; ".join((restore, *unset)))
 
 
 def clear_opening(pane, token):
@@ -42,7 +56,8 @@ def clear_opening(pane, token):
 def register_locally(pane, address, name):
     validate(pane)
     token = uuid4().hex
-    commands = [arg for args in registration(pane, address, name, token) for arg in (*args, ";")]
+    overridden = bool(sp.check_output(["tmux", *title_override(pane)]).strip())
+    commands = [arg for args in registration(pane, address, name, token, overridden) for arg in (*args, ";")]
     tmux(*commands[:-1])
     return {"address": address, "token": token}
 
@@ -77,7 +92,8 @@ class ViewRegistry:
         validate(pane)
         token = uuid4().hex
         async with self.lock:
-            for args in registration(pane, address, name, token):
+            overridden = bool(await self.tmux.command(*title_override(pane)))
+            for args in registration(pane, address, name, token, overridden):
                 await self.tmux.command(*args)
         return {"address": address, "token": token}
 

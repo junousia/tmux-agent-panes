@@ -101,6 +101,21 @@ start the bridge again.
    small windows, and `@agent-panes-toast-style status` use the status line
    for notifications.
 
+## tmux slows down while an agent is drawing
+
+Frequent terminal title updates can make tmux recalculate an elaborate status
+bar on each update. To test an already-attached agent, open the tmux command
+prompt with `prefix + :` in that pane and run:
+
+```tmux
+set-option -p allow-set-title off
+```
+
+This setting takes effect immediately for that pane. Use
+`set-option -pu allow-set-title` in the same prompt to restore inheritance.
+New Agent Panes attachments manage this automatically unless
+`@agent-panes-terminal-titles` is set to `on` or the pane has its own setting.
+
 ## Check the active installation
 
 ```sh

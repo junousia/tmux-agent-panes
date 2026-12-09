@@ -1,12 +1,10 @@
 """Coordinate Core state, tmux panes, and local picker clients."""
 import asyncio
-import fcntl
 import json
 import logging
 import os
 from pathlib import Path
 import re
-import tempfile
 from uuid import uuid4
 
 from . import LAUNCHER, LINE_LIMIT
@@ -23,8 +21,11 @@ from .views import ViewRegistry, validate
 
 
 class Bridge:
-    def __init__(self, control):
+    def __init__(self, control, build=None):
         self.tmux = control
+        self.build = build
+        self.stopping = asyncio.Event()
+        self.requests = set()
         self.core = TerminalState()
         self.revision = 0
         self.generation = uuid4().hex
@@ -271,21 +272,31 @@ class Bridge:
         return await self.views.register(pane, terminal["address"], attachment_name(terminal))
 
     async def handle(self, reader, writer):
+        task = asyncio.current_task()
+        self.requests.add(task)
         try:
             data = json.loads(await asyncio.wait_for(reader.readline(), 3))
             method = data["method"]
+            if self.stopping.is_set() and method not in ("capabilities", "shutdown"):
+                raise ValueError("The Agent Panes bridge is restarting. Try again shortly.")
             if method == "wait" or (method == "workspace-feed" and data.get("cursor")):
                 async with self.changed:
                     try:
                         await asyncio.wait_for(self.changed.wait_for(
-                            lambda: (data["cursor"] != self.cursor if method == "workspace-feed"
-                                     else data.get("revision") != self.revision)), 15)
+                            lambda: self.stopping.is_set() or
+                            (data["cursor"] != self.cursor if method == "workspace-feed"
+                             else data.get("revision") != self.revision)), 15)
                     except asyncio.TimeoutError:
                         pass
             if method in ("snapshot", "wait"):
                 result = dict(await self.snapshot(), view_api=VIEW_API, core_route=core_route())
             elif method == "capabilities":
-                result = {"view_api": VIEW_API, "core_route": core_route()}
+                result = {"view_api": VIEW_API, "core_route": core_route(), "build": self.build}
+            elif method == "shutdown":
+                self.stopping.set()
+                async with self.changed:
+                    self.changed.notify_all()
+                result = True
             elif method == "workspace-feed":
                 snapshot = await self.snapshot()
                 result = {"version": WORKSPACE_API, "cursor": snapshot["cursor"],
@@ -331,24 +342,35 @@ class Bridge:
                 await writer.wait_closed()
             except OSError:
                 pass
+            finally:
+                self.requests.discard(task)
 
 
-async def serve(tmux_socket, path):
+async def serve(tmux_socket, path, build, ready):
     control = await connect(tmux_socket)
     try:
-        bridge = Bridge(control)
+        bridge = Bridge(control, build)
         server = await asyncio.start_unix_server(bridge.handle, path, limit=LINE_LIMIT)
         async with server:
             await control.command("set-option", "-g", "@agent-panes-bridge", path)
+            ready()
             workers = (asyncio.create_task(subscribe(bridge.event, bridge.disconnected)),
                        asyncio.create_task(bridge.track_panes()),
                        asyncio.create_task(bridge.deliver_notifications()),
-                       asyncio.create_task(bridge.monitors.run(bridge.core)))
+                       asyncio.create_task(bridge.monitors.run(bridge.core)),
+                       asyncio.create_task(bridge.stopping.wait()))
             try:
                 finished, _ = await asyncio.wait((*workers, control.reader),
                                                  return_when=asyncio.FIRST_COMPLETED)
                 for task in finished:
                     task.result()
+                if bridge.stopping.is_set():
+                    server.close()
+                    if bridge.requests:
+                        _, pending = await asyncio.wait(bridge.requests, timeout=20)
+                        for task in pending:
+                            task.cancel()
+                        await asyncio.gather(*pending, return_exceptions=True)
             finally:
                 for task in workers:
                     task.cancel()
@@ -357,13 +379,3 @@ async def serve(tmux_socket, path):
     finally:
         await stop_process(control.process)
         await control.reader
-
-
-def run(tmux_socket):
-    with open(tmux_socket + ".agent-panes-watch", "a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return
-        with tempfile.TemporaryDirectory(prefix="agent-panes-") as directory:
-            asyncio.run(serve(tmux_socket, str(Path(directory) / "bridge.sock")))

@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.7.1 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.7.2 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -181,9 +181,11 @@ Include `#{@agent-panes-status}` in your tmux status format for a count such as
 when agents block, resume, or exit, including while toasts are muted. The old
 `#(/path/to/tmux-agent-panes/bin/tmux-agent-panes status)` format also works.
 
-When upgrading from v0.3.x or earlier, a fresh tmux server starts the bridge.
-An existing watcher from an earlier release can hold the per-server lock until
-that watcher exits. Reloads with the bridge already running reuse it.
+After a plugin upgrade, reload your tmux configuration. TPM does this at the
+end of its update workflow. The plugin replaces the running bridge when its
+code changes and reuses it on ordinary reloads. Active agent attachments stay
+connected. To force a restart, for example after changing tmux's PATH, run
+`tmux-agent-panes restart` inside tmux.
 
 ## Troubleshooting
 

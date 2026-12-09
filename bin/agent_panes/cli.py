@@ -6,13 +6,13 @@ import shutil
 import subprocess as sp
 import sys
 
-from . import bridge
 from .checkouts import WORKSPACE_API
 from .control import tmux
 from .process import output
 from .core import agent_name, blocked
 from .ipc import bridge_request
 from .launch import attach, detach_view, fail_view, run_agent
+from .lifecycle import restart_bridge, watch
 from .mouse import bind_overlay_clicks
 from .navigation import navigate
 from .notifications import render_toast
@@ -68,8 +68,11 @@ def main(args):
         return preview_agent(*args[1:])
     if args in (["follow-picker", "agents"], ["follow-picker", "attention"]):
         return follow_picker(args[1] == "attention")
-    if args == ["watch"]:
-        return bridge.run(output("tmux", "display-message", "-p", "#{socket_path}"))
+    if args in (["watch"], ["watch", "--restart"], ["restart"]):
+        tmux_socket = output("tmux", "display-message", "-p", "#{socket_path}")
+        if args == ["restart"]:
+            return restart_bridge(tmux_socket)
+        return watch(tmux_socket, restart=args[1:] == ["--restart"])
     if args == ["workspace-agents"]:
         snapshot = bridge_request("snapshot")
         terms = snapshot["terminals"] if snapshot and snapshot["ready"] else []
@@ -130,7 +133,7 @@ def main(args):
                 tmux("display-message", "-c", args[1], "-d", "8000", "-l", message)
             return
 
-    sys.exit("Usage: tmux-agent-panes run PROGRAM [ARG ...] | attach ADDRESS | status")
+    sys.exit("Usage: tmux-agent-panes run PROGRAM [ARG ...] | attach ADDRESS | status | restart")
 
 
 def entrypoint():

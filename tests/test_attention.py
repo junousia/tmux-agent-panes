@@ -43,6 +43,8 @@ for line in sys.stdin:
         report("blocked:kind=permission")
     elif line.strip() == "paint":
         print("\033[31mCOLOR-LINE" + "." * 180 + "END-OF-LINE\033[0m", flush=True)
+    elif line.strip() == "title":
+        print("\033]0;agent-busy-title\007TITLE-REPORTED", flush=True)
     elif line.strip() == "auth":
         report("blocked:kind=auth")
     elif line.strip() == "answer":
@@ -125,6 +127,19 @@ class SnapshotTest(unittest.TestCase):
             finally:
                 worker.cancel()
                 await asyncio.gather(worker, return_exceptions=True)
+        asyncio.run(run())
+
+    def test_title_changes_update_the_picker_without_waking_the_monitor(self):
+        async def run():
+            state = Bridge(AsyncMock())
+            await state.event({"seq": 0, "terminals": [{"address": "t1", "state": "live"}]})
+            state.monitors.dirty.clear()
+            event = {"terminal": "t1", "type": "title", "data": {"title": "Kiro"}}
+            for seq in (1, 2):
+                await state.event(dict(event, seq=seq))
+            self.assertEqual(state.core.terminals["t1"]["title"], "Kiro")
+            self.assertEqual(state.revision, 2)
+            self.assertFalse(state.monitors.dirty.is_set())
         asyncio.run(run())
 
 
@@ -246,8 +261,10 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
         flags = "#{@agent-panes-view} #{@agent-panes-terminal}"
         self.assertRegex(self.tmux("display", "-p", "-t", pane, flags), r"^[a-f0-9]{32} t")
+        self.assertEqual(self.tmux("show-options", "-pqv", "-t", pane, "allow-set-title"), "off")
         self.tmux("send-keys", "-t", pane, "-H", "1c")
         self.wait(lambda: self.tmux("display", "-p", "-t", pane, flags) == " ")
+        self.assertEqual(self.tmux("show-options", "-pqv", "-t", pane, "allow-set-title"), "")
 
     def test_old_attachment_cleanup_cannot_clear_a_new_view(self):
         pane = self.start_agent()
@@ -269,6 +286,31 @@ class AttentionTest(unittest.TestCase):
         request(endpoint, "detach-view", pane=pane, token=first)
         self.assertEqual(token(), second)
         self.assertEqual(self.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}"), address)
+        self.assertEqual(self.tmux("show-options", "-pqv", "-t", pane, "allow-set-title"), "off")
+
+    def test_attachment_mutes_tmux_title_churn_and_restores_inheritance(self):
+        pane = self.start_agent()
+        flags = lambda: self.tmux("display", "-p", "-t", pane, "#{@agent-panes-view}")
+        title_option = lambda: self.tmux("show-options", "-pqv", "-t", pane, "allow-set-title")
+        self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
+        self.assertEqual(title_option(), "off")
+        self.tmux("select-pane", "-t", pane, "-T", "before-agent-title")
+        self.command(pane, "title")
+        self.wait(lambda: "TITLE-REPORTED" in self.tmux("capture-pane", "-p", "-t", pane))
+        self.assertEqual(self.tmux("display", "-p", "-t", pane, "#{pane_title}"), "before-agent-title")
+
+        self.tmux("send-keys", "-t", pane, "-H", "1c")
+        self.wait(lambda: not flags())
+        self.assertEqual(title_option(), "")
+        self.command(pane, "printf '\\033]0;shell-title\\007'")
+        self.wait(lambda: self.tmux("display", "-p", "-t", pane, "#{pane_title}") == "shell-title")
+
+    def test_agent_terminal_titles_can_be_enabled(self):
+        self.tmux("set-option", "-g", "@agent-panes-terminal-titles", "on")
+        pane = self.start_agent()
+        self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
+        self.command(pane, "title")
+        self.wait(lambda: self.tmux("display", "-p", "-t", pane, "#{pane_title}") == "agent-busy-title")
 
     def test_bridge_restart_keeps_existing_attachment(self):
         pane = self.start_agent()

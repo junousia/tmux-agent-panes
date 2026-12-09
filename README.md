@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.7.2 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.7.3 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -72,7 +72,10 @@ status with `KIRO_NO_PROGRAM_STATUS=1`, unset it in the launching shell to
 receive these updates. [Kiro terminal UI documentation](https://kiro.dev/docs/cli/terminal-ui/#program-status-for-supporting-terminals)
 
 Windows with automatic naming show the attached program's name. After detach,
-tmux resumes its usual naming for the active pane.
+tmux resumes its usual naming for the active pane. Agent attachments suppress
+terminal-driven tmux pane title changes so rapid updates do not repeatedly
+redraw the status bar. The Agents picker still displays Core's titles. Set
+`@agent-panes-terminal-titles on` to allow applications to set the tmux pane title.
 
 ## Controls
 

@@ -87,7 +87,10 @@ class Bridge:
     async def event(self, event):
         changed, notice = self.core.apply(event)
         if changed:
-            await self.publish()
+            if event.get("type") == "title":
+                await self.advance_revision()  # The picker shows Core titles.
+            else:
+                await self.publish()
         if notice:
             if self.notices.full():
                 self.notices.get_nowait()

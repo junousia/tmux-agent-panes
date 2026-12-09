@@ -96,8 +96,16 @@ path is published in `@agent-panes-bridge`. Each connection exchanges one
 newline-delimited JSON request and response. Responses contain `result`
 or `error`. The socket is an internal, same-user interface.
 
+`lifecycle.py` compares the installed bridge fingerprint with the one reported
+by the running bridge on plugin reload. It serializes startup and holds the
+existing lifetime lock until the control client and Core connections are closed.
+During replacement the retiring bridge closes its listener, wakes long polls,
+and gives in-flight commands time to finish. The replacement inherits the tmux
+job environment and reconstructs its state from Core and tmux.
+
 | Commands | Responsibility |
 | --- | --- |
+| `capabilities`, `shutdown` | Read the running build and request a graceful handoff. |
 | `snapshot`, `wait` | Read live Core state and revisions for Agents, Attention, and Workspaces. Snapshots also advertise the attachment API version. |
 | `workspace-feed` | Read or long-poll the versioned checkout-scoped agent projection. |
 | `workspace-launch` | Open a tmux pane in the selected checkout and start the regular foreground launch flow in it. |

@@ -65,8 +65,18 @@ tmux set-environment -g PATH (string join : $PATH)
 tmux set-environment PATH (string join : $PATH)
 ```
 
-A bridge that is already running keeps its original environment. To reload
-it without restarting tmux, list the control-mode clients.
+A bridge that is already running keeps its original environment. From inside
+tmux, restart the bridge to pick up the updated PATH.
+
+```sh
+tmux-agent-panes restart
+```
+
+If the launcher is outside your shell's PATH and you installed via TPM, use
+`~/.tmux/plugins/tmux-agent-panes/bin/tmux-agent-panes restart`.
+
+If you are upgrading from an older watcher and the plugin cannot identify its
+control client, list the control-mode clients.
 
 ```sh
 tmux list-clients -f '#{client_control_mode}' -F '#{client_name} #{client_pid}'

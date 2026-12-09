@@ -278,10 +278,8 @@ class AttentionTest(unittest.TestCase):
         core_terminal = view.split()[1]
         endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
         previous_cursor = request(endpoint, "workspace-feed")["cursor"]
-        control = self.tmux("list-clients", "-f", "#{client_control_mode}", "-F", "#{client_name}")
-        self.tmux("detach-client", "-t", control)
+        self.tmux("run-shell", "tmux-agent-panes restart")
         self.wait(lambda: not Path(endpoint).exists())
-        self.tmux("run-shell", shlex.quote(str(ROOT / "tmux-agent-panes.tmux")))
         current = lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge")
         self.wait(lambda: current() != endpoint)
         self.wait(lambda: any(t["address"] == core_terminal
@@ -291,6 +289,33 @@ class AttentionTest(unittest.TestCase):
         self.assertEqual(self.tmux("display", "-p", "-t", pane, view_format), view)
         self.tmux("send-keys", "-t", pane, "-H", "1c")
         self.wait(lambda: self.tmux("display", "-p", "-t", pane, view_format) == " ")
+
+    def test_plugin_reload_replaces_an_updated_bridge_only_once(self):
+        plugin = self.root / "updated-plugin"
+        shutil.copytree(ROOT / "bin", plugin / "bin", ignore=shutil.ignore_patterns("__pycache__"))
+        loader = plugin / "tmux-agent-panes.tmux"
+        shutil.copy2(ROOT / loader.name, loader)
+        command = shlex.quote(str(loader))
+        current = lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        self.wait(current)
+        original = current()
+        self.tmux("run-shell", command)
+        self.wait(lambda: current() != original)
+        previous = current()
+        build = request(previous, "capabilities")["build"]
+        launcher = shlex.quote(str(plugin / "bin/tmux-agent-panes"))
+        self.tmux("run-shell", launcher + " watch")
+        self.assertEqual(current(), previous)
+
+        with (plugin / "bin/agent_panes/bridge.py").open("a") as source:
+            source.write("\n# Simulate updated bridge code.\n")
+        self.tmux("run-shell", command, ";", "run-shell", command)
+        self.wait(lambda: current() != previous and not Path(previous).exists())
+        updated = current()
+        self.tmux("run-shell", launcher + " watch")
+        self.assertEqual(current(), updated)
+        self.assertNotEqual(request(updated, "capabilities")["build"], build)
+        self.assertEqual(len(self.tmux("list-clients", "-f", "#{client_control_mode}").splitlines()), 1)
 
     def test_preview_and_focus_prefer_the_invoking_session(self):
         first = self.start_agent()

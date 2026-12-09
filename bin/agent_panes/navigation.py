@@ -46,7 +46,9 @@ def navigate(action, client, client_pid, source, cwd=None):
              "-b", "rounded", "-T", title,
              LAUNCHER, "pick-" + action, client, client_pid, source)
         return
-    track = action.startswith("pick-") and supports_live_picker()
+    track = (action.startswith("pick-")
+             and output("tmux", "show-option", "-gqv", "@agent-panes-picker-live") != "off"
+             and supports_live_picker())
     if not terms and not track:
         message = "No agents need input" if attention else "No live local Core terminals"
         tmux("display-message", "-c", client, message)

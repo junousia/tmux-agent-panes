@@ -15,6 +15,7 @@ from .ipc import request, socket_path
 
 
 STATE_COLORS = {"blocked": "1;33", "working": "36", "done": "32", "error": "1;31"}
+LIVE_REFRESH_INTERVAL = 0.5
 
 
 def queue_row(t, now_ms, color=False):
@@ -50,6 +51,9 @@ def follow_picker(attention):
     revision = None
     address = socket_path()
     while address:
+        # A burst of Core events needs one current snapshot. This also paces
+        # reloads across successive fzf load handlers, which run as new jobs.
+        time.sleep(LIVE_REFRESH_INTERVAL)
         try:
             snapshot = request(address, "wait", revision=revision)
         except (OSError, ValueError):
@@ -116,13 +120,13 @@ def choose(terms, attention, track, client, cwd):
     env = {**os.environ, "SHELL": "/bin/sh", "FZF_DEFAULT_OPTS": "", "FZF_DEFAULT_OPTS_FILE": "",
            "AGENT_PANES_BIN": LAUNCHER, "AGENT_PANES_CHECKOUT": cwd or "", "AGENT_PANES_CLIENT": client}
     with tempfile.TemporaryDirectory(prefix="agent-panes-") as directory:
-        if track:
+        if track and connected:
             path = Path(directory) / "rows"
             path.write_text(rows)
             env["AGENT_PANES_ROWS"] = str(path)
             scope = "attention" if attention else "agents"
             cmd.extend(["--track", "--id-nth=1", "--bind",
-                        f'load:refresh-preview+bg-transform:"$AGENT_PANES_BIN" follow-picker {scope}'])
+                        f'load:bg-transform:"$AGENT_PANES_BIN" follow-picker {scope}'])
         result = sp.run(cmd, input=rows, stdout=sp.PIPE, text=True, env=env)
     if result.returncode in (1, 130):
         return None

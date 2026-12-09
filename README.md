@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.7.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.7.1 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -111,13 +111,26 @@ need input. Back keeps up to 32 jumps per tmux client.
 On tmux 3.8 or newer, press **`prefix + W`** (uppercase) to toggle a live summary in the
 lower-right corner. It stays open in that window, including over a zoomed
 pane. The monitor shows waiting agents first and lists working agents below.
-It updates from the same Core events as the Agents picker.
+It updates from the same Core events as the Agents picker and grows or shrinks
+to fit the visible rows.
 
 With tmux mouse mode enabled, click an agent row to focus or reattach it.
 `prefix + Alt-b` returns to the pane you were using. Use
 `@agent-panes-monitor-key` to choose another binding.
 
 ![Agents monitor showing a waiting and a working agent over a zoomed editor](docs/screenshots/agents-monitor.png)
+
+The monitor inherits Axolotl's panel, header, and text colors when available.
+Waiting and working use yellow and cyan by default. To set your own state
+accents, add these options to your tmux configuration and reopen the monitor.
+
+```tmux
+set -g @agent-panes-monitor-waiting-color '#c4b28a'
+set -g @agent-panes-monitor-working-color '#8ba4b0'
+```
+
+The options accept hex colors, tmux color names such as `yellow`, and palette
+indexes such as `colour116`.
 
 ## Workspaces integration
 

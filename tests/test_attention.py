@@ -567,6 +567,13 @@ class AttentionTest(unittest.TestCase):
         if not supports_monitor(self.tmux("list-commands").splitlines()):
             self.skipTest("the Agents monitor requires tmux 3.8 floating panes")
         self.tmux("set-option", "-g", "mouse", "on")
+        for option, color in (("@axolotl-pal-rgb-surface", "#282727"),
+                              ("@axolotl-pal-rgb-active", "#393836"),
+                              ("@axolotl-pal-rgb-accent", "#8ba4b0"),
+                              ("@axolotl-pal-rgb-muted", "#7a8382"),
+                              ("@agent-panes-monitor-waiting-color", "#ffba73"),
+                              ("@agent-panes-monitor-working-color", "colour116")):
+            self.tmux("set-option", "-g", option, color)
         source = self.active()
         self.tmux("split-window", "-hd", "-t", source, "/bin/sh")
         self.tmux("resize-pane", "-Z", "-t", source)
@@ -583,6 +590,9 @@ class AttentionTest(unittest.TestCase):
         panel = monitor()
         screen = lambda: self.tmux("capture-pane", "-p", "-t", panel)
         self.wait(lambda: "0 waiting · 2 working" in screen())
+        self.assertIn("bg=#282727", self.tmux("show-options", "-pqv", "-t", panel, "window-style"))
+        self.assertIn("fg=#8ba4b0", self.tmux("show-options", "-pqv", "-t", panel, "pane-border-style"))
+        self.assertEqual(self.tmux("display", "-p", "-t", panel, "#{pane_height}"), "3")
         self.assertEqual(self.tmux("display", "-p", "-t", panel, "#{pane_pid}"), "")
         self.assertEqual(self.active(), source)
         self.assertEqual(self.tmux("display", "-p", "-t", source, "#{window_zoomed_flag}"), "1")
@@ -590,12 +600,18 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: "\nMONITOR-KEPT-FOCUS" in self.tmux("capture-pane", "-p", "-t", source))
         self.command(waiting, "block")
         self.wait(lambda: "1 waiting · 1 working" in screen())
-        self.assertIn("waiting kiro-cli", screen().splitlines()[1])
+        self.assertIn("● waiting  kiro-cli", screen().splitlines()[1])
+        colored = self.tmux("capture-pane", "-ep", "-t", panel)
+        for code in ("48;2;57;56;54", "38;2;255;186;115", "38;5;116"):
+            self.assertIn(code, colored)
         x, y = map(int, self.tmux("display", "-p", "-t", panel, "#{pane_left} #{pane_top}").split())
         os.write(self.client, f"\x1b[<0;{x+2};{y+2}M\x1b[<0;{x+2};{y+2}m".encode())
         self.wait(lambda: self.active() == waiting)
         self.key(b"\x1bb")
         self.wait(lambda: self.active() == source)
+        self.command(busy, "done")
+        self.wait(lambda: "1 waiting · 0 working" in screen())
+        self.assertEqual(self.tmux("display", "-p", "-t", panel, "#{pane_height}"), "2")
         self.key(b"W")
         self.wait(lambda: not monitor())
         self.assertEqual(self.active(), source)

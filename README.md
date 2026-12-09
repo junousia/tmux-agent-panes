@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.7.3 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.7.4 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -90,10 +90,13 @@ Set binding options before loading the plugin. Use `off` to skip a binding.
 Only attachments made through this plugin register their pane. The original
 launch directory identifies the checkout in the picker. With fzf 0.73 or newer,
 the open picker follows Core events. Agents can appear, change state, move, or
-exit while you search. Your query stays in place, and the cursor follows the
+exit while you search. It combines bursts of events and reloads at most twice
+per second. Your query stays in place, and the cursor follows the
 selected terminal as long as it still matches. An open attention picker can
 empty and refill as agents resume or request input. Earlier fzf versions show
-the latest snapshot each time you open the picker. Waiting agents come first, oldest request first. The row
+the latest snapshot each time you open the picker. Use
+`set -g @agent-panes-picker-live off` for the same snapshot behavior on slower
+machines. Waiting agents come first, oldest request first. The row
 shows how long each agent has waited and includes the reason or message the
 agent supplied. In both pickers, yellow marks blocked agents, cyan marks working
 agents, green marks done, and red marks errors. Idle agents and programs without

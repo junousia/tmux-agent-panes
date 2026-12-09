@@ -45,6 +45,12 @@ for line in sys.stdin:
         print("\033[31mCOLOR-LINE" + "." * 180 + "END-OF-LINE\033[0m", flush=True)
     elif line.strip() == "title":
         print("\033]0;agent-busy-title\007TITLE-REPORTED", flush=True)
+    elif line.strip() == "title-burst":
+        import time
+        for i in range(40):
+            print(f"\033]0;Working {i}\007", flush=True)
+            time.sleep(.025)
+        print("\033[2J\033[H\033]0;LATEST-TITLE\007PREVIEW-UPDATED", flush=True)
     elif line.strip() == "auth":
         report("blocked:kind=auth")
     elif line.strip() == "answer":
@@ -208,7 +214,7 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: self.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}"))
         return pane
 
-    def wait_for_text(self, text):
+    def wait_for_text(self, *texts):
         screen = bytearray()
 
         def rendered():
@@ -216,7 +222,7 @@ class AttentionTest(unittest.TestCase):
                 screen.extend(os.read(self.client, 65536))
             except BlockingIOError:
                 pass
-            return text in screen
+            return all(text in screen for text in texts)
 
         self.wait(rendered)
 
@@ -514,6 +520,24 @@ class AttentionTest(unittest.TestCase):
         self.wait_for_text(b"permission")
         os.write(self.client, b"\r")
         self.wait(lambda: self.active() == first)
+
+    def test_live_picker_coalesces_title_updates_and_updates_the_preview(self):
+        if not supports_live_picker():
+            self.skipTest("live reload requires fzf 0.73+")
+        pane = self.start_agent()
+        self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
+        self.tmux("set-option", "-s", "message-limit", "1000")
+
+        def captures():
+            return self.tmux("show-messages").count("capture-pane -J")
+
+        self.key(b"A")
+        self.wait_for_text(b"Terminal")
+        self.wait(lambda: captures() > 0)
+        before = captures()
+        self.command(pane, "title-burst")
+        self.wait_for_text(b"LATEST-TITLE", b"PREVIEW-UPDATED")
+        self.assertLessEqual(captures() - before, 4)
 
     def test_empty_attention_picker_refills(self):
         if not supports_live_picker():

@@ -72,6 +72,9 @@ Agents to attach it elsewhere.
   the snapshot without replaying old toasts. The bridge publishes state and
   enqueues delivery separately so a stale tmux toast target can lose the
   toast while consumers still receive the transition.
+- `picker.py` combines bursts of Core revisions into at most two row updates
+  per second per open picker. It compares rendered rows before asking fzf to
+  reload and lets fzf refresh the selected preview.
 - `rpc.py` uses a separate, lazily opened `hc connect` for serialized request
   and reply calls. The event connection carries only notifications after its
   initial snapshot. Keeping the two connections independent lets launch and

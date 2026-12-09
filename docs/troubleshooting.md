@@ -116,6 +116,19 @@ This setting takes effect immediately for that pane. Use
 New Agent Panes attachments manage this automatically unless
 `@agent-panes-terminal-titles` is set to `on` or the pane has its own setting.
 
+## The Agents popup refreshes too often
+
+Press Ctrl-/ inside the popup to hide the preview. To open Agents and Attention
+with a fresh snapshot and skip background reloads, run the following and
+reopen the picker.
+
+```sh
+tmux set-option -g @agent-panes-picker-live off
+```
+
+Agents can still be searched and previewed in snapshot mode. Set the option
+to `on` to restore live list updates.
+
 ## Check the active installation
 
 ```sh

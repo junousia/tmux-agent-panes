@@ -218,3 +218,23 @@ blocked and working four times. The preview request count stayed at one
 until Ctrl-R raised it to two.
 These counts measure redundant work. CPU usage and input latency depend on
 the host and workload.
+
+### Linux CPU and memory comparison
+
+From a Git checkout with the baseline commit available, run
+`python3 -B tests/benchmark_picker.py --baseline 0a0f096`. The current test
+harness runs the same probe against both versions in separate private
+tmux and Core sessions. The six-second window includes four seconds of
+title changes and two seconds for the picker to settle.
+
+| One local run with tmux 3.8, fzf 0.74.5 and hc 0.1.21 | v0.7.4 | v0.8.0 |
+| --- | ---: | ---: |
+| CPU seconds | 2.12 | 0.20 |
+| Peak sampled combined RSS | 143.8 MiB | 116.1 MiB |
+
+CPU time comes from the bridge, picker and fzf processes including children
+they reaped during the window. RSS sums the resident sizes of concurrent
+plugin Python processes and fzf at roughly 50 ms intervals. It can count
+shared pages multiple times and miss brief peaks. Neither metric covers
+the whole tmux server, Core or agent runtime. These are workload-specific
+measurements and can vary with hardware and host load.

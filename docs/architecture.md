@@ -125,6 +125,7 @@ job environment and reconstructs its state from Core and tmux.
 | `subscribe-picker` | Stream versioned live snapshots for Agents and Attention. |
 | `subscribe-inbox` | Signal initial connection and changes to shared attention state. |
 | `attention` | Read inbox and history, manage individual items and set notification rules. |
+| `forge` | [On-demand review discovery](forge.md) for a checkout or agent. Advertised by `forge_api` version 1. |
 | `diagnostics` | Return versioned, process-local counters and Core readiness for `hr doctor`. |
 | `workspace-feed` | Read or long-poll the versioned checkout-scoped agent projection. |
 | `workspace-launch` | Open a tmux pane in the selected checkout and start the regular foreground launch flow in it. |

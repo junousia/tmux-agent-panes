@@ -8,6 +8,7 @@ import re
 from .core import agent_name
 from .formatting import clean
 from . import ipc
+from .forge import cli as forge
 from .panes import ADDRESS
 from .process import output
 
@@ -37,6 +38,7 @@ def parser():
                "program name matches a command. Run hr --version or hr doctor [--json] for diagnostics.",
     )
     commands = command.add_subparsers(dest="action", required=True)
+    forge.register(commands)
     for name, description in (
         ("list", "Show live agents"),
         ("inbox", "Show pending attention items"),
@@ -174,7 +176,9 @@ def main(argv):
     action = args.action
     if not os.environ.get("TMUX"):
         raise ValueError("Run this command inside tmux.")
-    if action == "list":
+    if action == "forge":
+        forge.show(args)
+    elif action == "list":
         show_agents(args.json)
     elif action in ("inbox", "history"):
         show_items(ipc.attention(action), args.json, action == "history")

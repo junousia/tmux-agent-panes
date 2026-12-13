@@ -83,6 +83,13 @@ terminal-driven tmux pane title changes so rapid updates do not repeatedly
 redraw the status bar. The Agents picker still displays Core's titles. Set
 `@agent-panes-terminal-titles on` to allow applications to set the tmux pane title.
 
+## GitHub and GitLab preview (unreleased)
+
+On the development branch, run `hr forge` for the current checkout or
+`hr forge t3` for a live agent. This requests open pull or merge requests
+for the branch using the authenticated `gh` or `glab` CLI. Nothing is polled
+in the background. See the [setup, limitations and roadmap](docs/forge.md).
+
 ## Controls
 
 | Key after prefix | Action | Override |

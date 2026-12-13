@@ -1,0 +1,109 @@
+"""Read-only forge discovery, matching, cache and isolated shell/bridge tests."""
+import asyncio
+import json
+from pathlib import Path
+import subprocess as sp
+import unittest
+from unittest.mock import AsyncMock
+
+import test_attention
+from agent_panes.forge.discovery import identify
+from agent_panes.forge.providers import normalize, github, gitlab
+from agent_panes.forge.service import Forge
+
+
+REMOTE = "https://github.com/acme/api.git"
+
+
+class DiscoveryTest(unittest.TestCase):
+    def test_remotes_and_credentials(self):
+        key = identify(REMOTE, "a/b+1")
+        self.assertEqual(key, identify("git@github.com:acme/api.git", key.branch))
+        self.assertEqual(key, identify("https://user:secret@github.com/acme/api", key.branch))
+        self.assertNotIn("secret", str(key))
+        self.assertIn("head=acme%3Aa%2Fb%2B1", github(key)[1])
+        for url in ("file:///tmp/git", "https://gitlab.com.evil.example/a/b", "git@github.com:a/../b"):
+            with self.assertRaises(ValueError):
+                identify(url, "main")
+
+    def test_explicit_self_managed_gitlab(self):
+        remote = "ssh://git@code.example:2222/group/team/repo.git"
+        for host in (None, "other.example"):
+            with self.assertRaises(ValueError):
+                identify(remote, "main", host)
+        key = identify(remote, "topic/test", "code.example")
+        self.assertEqual(gitlab(key), ("glab", "projects/group%2Fteam%2Frepo/merge_requests?"
+                                       "state=opened&source_branch=topic%2Ftest&per_page=100"))
+
+    def test_exclude_forks_but_keep_multiple_targets(self):
+        key = identify(REMOTE, "change")
+        row = dict(number=4, head=dict(ref="change", repo=dict(full_name="acme/api")),
+                   base=dict(ref="main"), html_url="https://github.com/acme/api/pull/4", title="Fix\033[2J")
+        fork = dict(row, head=dict(ref="change", repo=dict(full_name="other/api")))
+        other = dict(row, number=6, base=dict(ref="stable"), draft=True)
+        result = normalize(key, [row, fork, other])
+        self.assertEqual([r["target"] for r in result], ["main", "stable"])
+        self.assertTrue(result[1]["draft"])
+        self.assertNotIn("\033", result[0]["title"])
+
+
+class ServiceTest(unittest.IsolatedAsyncioTestCase):
+    async def test_cache_coalesces_and_refresh_bypasses(self):
+        calls = []
+        async def run(*args):
+            if args[0] == "git":
+                return REMOTE if "remote" in args else "topic"
+            calls.append(args)
+            await asyncio.sleep(.01)
+            return "[]"
+        service = Forge(run)
+        results = await asyncio.gather(*(service.lookup("/api") for _ in range(5)))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(sum(r["cached"] for r in results), 4)
+        self.assertTrue((await service.lookup("/api"))["cached"])
+        await service.lookup("/api", refresh=True)
+        self.assertEqual(len(calls), 2)
+
+    async def test_changed_branch_and_detached_head(self):
+        runner = AsyncMock(side_effect=[REMOTE, "a", "[]", REMOTE, "b", REMOTE, None])
+        service = Forge(runner)
+        with self.assertRaisesRegex(ValueError, "changed"):
+            await service.lookup("/api")
+        with self.assertRaisesRegex(ValueError, "detached"):
+            await service.lookup("/api")
+
+    async def test_auth_failure_does_not_cache_or_leak_details(self):
+        runner = AsyncMock(side_effect=[REMOTE, "a", None, None, REMOTE, "a", None, "logged in"])
+        service = Forge(runner)
+        for expected in ("gh auth login", "project access"):
+            with self.assertRaisesRegex(ValueError, expected):
+                await service.lookup("/api")
+        self.assertFalse(service.cache)
+
+
+class ShellTest(unittest.TestCase):
+    def test_gitlab_worktree_through_real_bridge(self):
+        tm = test_attention.AttentionTest()
+        self.addCleanup(tm.doCleanups)
+        tm.setUp()
+        checkout = tm.root / "project"
+        sp.run(["git", "init", "-q", "-b", "feature/test", checkout], check=True)
+        sp.run(["git", "-C", checkout, "remote", "add", "origin",
+                "git@gitlab.com:team/sub/repo.git"], check=True)
+        glab = tm.root / "glab"
+        glab.write_text("""#!/bin/sh
+test "$1 $2 $3 $4 $5" = "api --hostname gitlab.com --method GET" || exit 1
+echo '[{"iid":19,"source_branch":"feature/test","source_project_id":3,"target_project_id":3,
+"web_url":"https://gitlab.com/team/sub/repo/-/merge_requests/19","target_branch":"main",
+"title":"Update tests"},{"iid":18,"source_branch":"feature/test","source_project_id":9,"target_project_id":3}]'
+""")
+        glab.chmod(0o755)
+        pane = tm.tmux("new-window", "-dP", "-F", "#{pane_id}", "-c", str(checkout), "/bin/sh")
+        tm.command(pane, "hr kiro --agent 'two words'")
+        tm.wait(lambda: tm.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}"))
+        address = tm.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}")
+        data = json.loads(tm.hr("forge", address, "--json"))
+        self.assertEqual(data["address"], address)
+        self.assertEqual(data["project"], "team/sub/repo")
+        self.assertEqual([r["number"] for r in data["reviews"]], [19])
+        self.assertIn("!19  Update tests", tm.hr("forge", address))

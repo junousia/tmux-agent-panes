@@ -15,6 +15,7 @@ from .control import connect
 from .process import stop_process
 from .core import TerminalState, attachment_name, blocked, subscribe
 from .monitor import Monitors
+from .forge.service import Forge
 from .names import Names
 from .notifications import Notifications
 from .ipc import VIEW_API, core_route
@@ -38,6 +39,7 @@ class Bridge:
         self.requests = set()
         self.core = TerminalState()
         self.names = Names()
+        self.forge = Forge()
         self.attention = Attention(self)
         self.revision = 0
         self.workspace_revision = 0
@@ -368,12 +370,14 @@ class Bridge:
                 result = True
             elif method == "attention":
                 result = await self.attention.request(data)
+            elif method == "forge":
+                result = await self.forge.request(data, self.core)
             elif method == "diagnostics":
                 result = self.diagnostics()
             elif method in ("snapshot", "wait"):
                 result = dict(await self.snapshot(), view_api=VIEW_API, core_route=core_route())
             elif method == "capabilities":
-                result = {"inbox_stream": INBOX_STREAM, "dashboard_api": 1, "attention_api": 1, "picker_api": PICKER_API, "view_api": VIEW_API,
+                result = {"forge_api": 1, "inbox_stream": INBOX_STREAM, "dashboard_api": 1, "attention_api": 1, "picker_api": PICKER_API, "view_api": VIEW_API,
                           "core_route": core_route(), "build": self.build}
             elif method == "shutdown":
                 self.stopping.set()

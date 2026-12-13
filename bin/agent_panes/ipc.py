@@ -28,7 +28,7 @@ def request(path, method, **params):
         return None
     with socket.socket(socket.AF_UNIX) as connection:
         connection.settimeout(24 if method in
-                              ("wait", "launch", "register-view", "workspace-feed", "workspace-launch") else 3)
+                              ("forge", "wait", "launch", "register-view", "workspace-feed", "workspace-launch") else 3)
         connection.connect(path)
         with connection.makefile("rwb") as stream:
             stream.write(json.dumps({"method": method, **params}).encode() + b"\n")

@@ -138,6 +138,17 @@ job environment and reconstructs its state from Core and tmux.
 Add new Core actions at the bridge boundary and leave interactive I/O with
 `hc attach`. Agents and Attention share the snapshot protocol.
 
+## Diagnostic versions
+
+The `version` in diagnostics identifies the JSON schema. The separate
+`plugin_version` field identifies the release from the local package or
+running bridge. The bridge reports the build ID captured at startup.
+Doctor compares it with the local launcher path and Python sources using
+the same hash as bridge handoff. For older bridges, doctor tries the build
+from capabilities. A missing build yields `null` for `bridge.build_matches`.
+The Inbox stream has separate subscriber and wakeup counts so existing
+picker metrics retain their meaning.
+
 ## Agents dashboard
 
 When the bridge advertises `dashboard_api` version 1, navigation opens the

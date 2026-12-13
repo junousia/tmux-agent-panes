@@ -4,11 +4,14 @@ import os
 import shutil
 import subprocess as sp
 
+from . import VERSION
 from .ipc import bridge_request
+from .lifecycle import build_id
 from .process import output
 
 
 DIAGNOSTIC_FIELDS = (
+    "plugin_version", "inbox_subscribers", "inbox_wakeups",
     "ready", "terminals", "attached", "subscribers", "frames",
     "preview_requests", "title_events", "title_updates", "uptime_seconds",
 )
@@ -29,6 +32,7 @@ def collect():
     """Gather a stable, JSON-serializable snapshot without changing state."""
     report = {
         "version": 1,
+        "plugin_version": VERSION,
         "tools": {
             name: command_version(name) for name in ("tmux", "hc", "fzf")
         },
@@ -49,13 +53,21 @@ def collect():
         if isinstance(diagnostics, dict) and diagnostics.get("version") == 1:
             report["bridge"] = {key: diagnostics.get(key) for key in DIAGNOSTIC_FIELDS}
             report["bridge"]["available"] = True
+            running = diagnostics.get("build")
+            if not running:
+                # Earlier versions reported the build only through capabilities.
+                try:
+                    running = (bridge_request("capabilities") or {}).get("build")
+                except (OSError, ValueError, sp.CalledProcessError):
+                    running = None
+            report["bridge"]["build_matches"] = build_id() == running if running else None
         else:
             report["bridge"] = {"available": False}
     return report
 
 
 def render(report):
-    lines = ["Agent Panes diagnostics"]
+    lines = ["Agent Panes diagnostics", f"installed: tmux-agent-panes v{report['plugin_version']}"]
     for name, value in report["tools"].items():
         if value and value.startswith(name + " "):
             value = value[len(name) + 1:]
@@ -72,8 +84,17 @@ def render(report):
         else:
             state = "ready" if bridge["ready"] else "starting"
             lines.append(f"bridge: {state}    uptime: {bridge['uptime_seconds']}s")
+            version = bridge.get("plugin_version")
+            match = bridge.get("build_matches")
+            status = "matches installation" if match else "different build" if match is False else "unknown build"
+            release = f"v{version}" if version else "version unknown"
+            lines.append(f"running bridge: {release}    {status}")
+            if match is False:
+                lines.append("Reload the plugin in tmux. If this persists, check for multiple installations.")
             lines.append(f"terminals: {bridge['terminals']}    attached: {bridge['attached']}")
             lines.append(f"subscribers: {bridge['subscribers']}    picker snapshots: {bridge['frames']}")
+            if bridge.get("inbox_subscribers") is not None:
+                lines.append(f"inbox subscribers: {bridge['inbox_subscribers']}    inbox wakeups: {bridge['inbox_wakeups']}")
             lines.append(f"preview requests: {bridge['preview_requests']}")
             lines.append(f"title events: {bridge['title_events']}    title updates: {bridge['title_updates']}")
     return "\n".join(lines)

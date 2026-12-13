@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.12.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.13.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -46,8 +46,10 @@ run-shell '~/.local/share/tmux-agent-panes/tmux-agent-panes.tmux'
 4. When you need to answer an agent, use **`prefix + Alt-a`** to jump to a
    waiting agent. Use **`prefix + Alt-b`** to return to your previous pane.
 
-Run `hr doctor` inside tmux to check the tool versions, bridge connection,
-live picker setting, and refresh counters. Use `hr doctor --json` for scripts.
+Run `hr --version` to see which plugin your shell uses, even outside tmux.
+Inside tmux, `hr doctor` compares that installation with the running bridge
+and reports tool versions, Core readiness and live update counters.
+Use `hr doctor --json` for scripts.
 See [diagnosing picker load](docs/troubleshooting.md#diagnosing-picker-load).
 
 ### Agent commands

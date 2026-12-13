@@ -325,6 +325,13 @@ class AttentionTest(unittest.TestCase):
         pane = self.start_agent()
         self.key(b"\x1bi")
         self.wait_for_text(b"caught up")
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        self.wait(lambda: request(endpoint, "diagnostics")["inbox_wakeups"] >= 1)
+        report = json.loads(self.hr("doctor", "--json"))
+        self.assertTrue(report["bridge"]["build_matches"])
+        self.assertEqual(report["bridge"]["plugin_version"], report["plugin_version"])
+        self.assertEqual(report["bridge"]["inbox_subscribers"], 1)
+        self.assertEqual(report["bridge"]["subscribers"], 0)
         self.command(pane, "block")
         self.wait_for_text(b"permission")
         item, = json.loads(self.hr("inbox", "--json"))["items"]

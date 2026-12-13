@@ -34,7 +34,7 @@ def parser():
         prog="hr",
         description="Manage local agents and attention.",
         epilog="Launch with hr PROGRAM [ARG ...], or hr -- PROGRAM [ARG ...] if the "
-               "program name matches a command. Run hr doctor [--json] for diagnostics.",
+               "program name matches a command. Run hr --version or hr doctor [--json] for diagnostics.",
     )
     commands = command.add_subparsers(dest="action", required=True)
     for name, description in (

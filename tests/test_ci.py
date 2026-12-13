@@ -27,7 +27,7 @@ class ChecksTest(unittest.IsolatedAsyncioTestCase):
     async def test_gitlab_pipeline_authoritative_and_missing_jobs(self):
         key = identify("git@gitlab.com:org/team/api.git", "topic")
         data = json.dumps(dict(source_branch="topic", state="opened", head_pipeline=dict(id=14, status="success")))
-        run = AsyncMock(side_effect=[data, '[{"name":"optional","status":"failed"}]', data, None])
+        run = AsyncMock(side_effect=[data, None, '[{"name":"optional","status":"failed"}]', data, None, None])
         result = await gitlab(run, key, 7)
         self.assertEqual(result["state"], "passed")
         self.assertEqual(result["jobs"][0]["state"], "failed")

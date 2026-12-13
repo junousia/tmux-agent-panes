@@ -7,7 +7,7 @@ from .formatting import clean
 
 
 INPUT = ("permission", "question", "input")
-PRIORITY = {"permission": 0, "question": 0, "input": 0, "error": 1, "completion": 2, "exit": 3}
+PRIORITY = {"ci": 1, "review": 1, "approval": 2, "permission": 0, "question": 0, "input": 0, "error": 1, "completion": 2, "exit": 3}
 HISTORY_LIMIT = 200
 
 
@@ -57,6 +57,21 @@ class Inbox:
                     cwd=terminal.get("cwd") or "", kind=kind, message=clean(detail or message)[:240],
                     time_ms=(terminal.get("status_ms") if kind in INPUT else None) or now,
                     state="pending", current=not closed, closed=closed)
+        return self.record(item)
+
+    def add_forge(self, terminal, event):
+        # A review event must never retire a live permission prompt.
+        address = terminal["address"]
+        for previous in reversed(self.items):
+            if (previous.get("url") == event.url and previous["state"] == "pending"
+                    and (previous["kind"] == "ci") == (event.kind == "ci")):
+                previous["state"] = "resolved"
+        return self.record(dict(id=uuid4().hex[:12], address=address, name=clean(agent_name(terminal))[:100],
+                                cwd=terminal["cwd"], kind=event.kind, message=clean(event.message)[:240],
+                                ref=event.ref, url=event.url, time_ms=int(time.time() * 1000),
+                                state="pending", current=False, closed=not address))
+
+    def record(self, item):
         self.revision += 1
         self.items.append(item)
         if len(self.items) > HISTORY_LIMIT:
@@ -124,6 +139,8 @@ class Inbox:
         item = self.find(item_id)
         address = item["address"]
         if action == "snooze":
+            if not address:
+                raise ValueError("No agent linked to this checkout. Use a workspace policy to mute it.")
             if item["closed"]:
                 raise ValueError("This agent has exited.")
             if not isinstance(seconds, int) or not 0 <= seconds <= 31536000:

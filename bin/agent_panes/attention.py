@@ -96,6 +96,23 @@ class Attention:
             message = "reported an error" if category == "error" else "needs input"
             self.bridge.enqueue(terminal, category, message, item["id"])
 
+    async def forge_events(self, root, address, events):
+        bridge = self.bridge
+        matches = []
+        if bridge.core.ready:
+            candidates = [dict(t) for t in bridge.core.terminals.values()
+                          if not address or t["address"] == address]
+            decorated = await asyncio.get_running_loop().run_in_executor(
+                None, bridge.checkouts.decorate, candidates)
+            matches = [t for t in decorated if t["checkout"] == root
+                       and bridge.core.terminals.get(t["address"], {}).get("cwd") == t["cwd"]]
+        terminal = matches[0] if len(matches) == 1 else {"address": "", "name": "Review"}
+        terminal = dict(terminal, cwd=root)
+        for event in events:
+            item = self.inbox.add_forge(terminal, event)
+            bridge.enqueue(terminal, "forge", item["message"], item["id"])
+        self.save()
+
     def schedule(self):
         if self.timer:
             self.timer.cancel()

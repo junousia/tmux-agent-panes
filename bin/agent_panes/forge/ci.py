@@ -4,6 +4,7 @@ import json
 from urllib.parse import quote
 
 from ..formatting import clean
+from .reviews import github_review, gitlab_review
 
 
 def state(value):
@@ -36,26 +37,30 @@ def job(name, status):
 
 async def github(run, key, number):
     data = await run("gh", "pr", "view", str(number), "--repo", f"{key.host}/{key.project}",
-                     "--json", "headRefName,statusCheckRollup,state")
+                     "--json", "headRefName,headRefOid,statusCheckRollup,state,reviewDecision,latestReviews")
     pr = json.loads(data)
     if pr["headRefName"] != key.branch or pr["state"] != "OPEN":
         raise ValueError("Review changed")
     jobs = [job(check.get("name") or check.get("context"),
                 check.get("conclusion") or check.get("status") or check.get("state"))
             for check in pr["statusCheckRollup"] or []]
-    return {"state": rollup(jobs), "jobs": jobs[:100]}
+    return {"state": rollup(jobs), "jobs": jobs[:100], "revision": pr.get("headRefOid"),
+            "review": github_review(pr)}
 
 
 async def gitlab(run, key, number):
     api = ("glab", "api", "--hostname", key.host, "--method", "GET")
     project = "projects/" + quote(key.project, safe="")
-    mr = json.loads(await run(*api, f"{project}/merge_requests/{number}"))
+    path = f"{project}/merge_requests/{number}"
+    mr = json.loads(await run(*api, path))
     if mr["source_branch"] != key.branch or mr["state"] != "opened":
         raise ValueError("Review changed")
+    review = await gitlab_review(run, api, path, mr)
     pipeline = mr.get("head_pipeline")
     if not pipeline:
-        return {"state": "none", "jobs": []}
-    result = {"state": state(pipeline["status"]), "jobs": []}
+        return {"state": "none", "jobs": [], "review": review}
+    result = {"state": state(pipeline["status"]), "jobs": [], "review": review,
+              "revision": str(pipeline["id"])}
     path = f"{project}/pipelines/{int(pipeline['id'])}/jobs?per_page=100"
     data = await run(*api, path)
     if data is None:
@@ -73,7 +78,7 @@ async def enrich(run, key, rows):
             ci = await fetch(run, key, row["number"])
         except (ValueError, KeyError, TypeError, AttributeError, asyncio.TimeoutError):
             ci = {"state": "unavailable", "jobs": []}
-        return dict(row, ci=ci)
+        return dict(row, review=ci.pop("review", {}), ci=ci)
 
     # Bound provider fan-out even for branches targeting many releases.
     return list(await asyncio.gather(*(detail(row) for row in rows[:3]))) + rows[3:]

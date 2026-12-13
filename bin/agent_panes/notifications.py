@@ -11,7 +11,7 @@ from .core import agent_name
 from .formatting import clean, floating_palette, text_width
 from .mouse import TOAST_AGENT
 
-TOAST_OPTIONS = ("toasts", "toast-input", "toast-turn", "toast-exit", "toast-error", "toast-style")
+TOAST_OPTIONS = ("toasts", "toast-input", "toast-turn", "toast-exit", "toast-error", "toast-style", "toast-forge")
 
 
 def render_toast(width, label, message):
@@ -40,7 +40,7 @@ class Notifications:
             return
         corner = options.get("toast-style") != "status" and await self.supports_floating()
         address = terminal["address"]
-        visible = {view.location.window for view in panes if view.address == address
+        visible = {view.location.window for view in panes if address and view.address == address
                    and not view.dead and (not view.zoomed or view.active)}
         clients = await self.tmux.command(
             "list-clients", "-F",
@@ -56,7 +56,7 @@ class Notifications:
                 if window in shown:
                     continue
                 try:
-                    clickable = address if category in ("input", "turn") else None
+                    clickable = address if category in ("input", "turn", "forge") else None
                     if clickable and mouse == "1":
                         message_text = f"{message} · Click to open"
                     else:

@@ -15,13 +15,13 @@ and a pipeline passing are separate events.
 | 0.17 | User-initiated investigation of a selected job or review thread | Show the context and destination before sending anything to an agent. Treat review content and job logs as untrusted data. |
 | 0.18 | Evaluate opt-in automation after manual workflows prove reliable | Require explicit scope, rate limits, audit history and a stop control. No automatic approvals or merges by default. |
 
-Versions 0.14 and 0.15 implement the first two milestones. Later targets are proposals.
+Versions 0.14 through 0.16 implement the first three milestones. Later targets are proposals.
 We verified public GitHub and GitLab.com lookups through the bridge. Private
 and self-managed GitLab installations remain unverified.
 
 ## Try the current implementation
 
-Update the plugin to v0.15.0 or later and reload tmux configuration.
+Update the plugin to v0.16.0 or later and reload tmux configuration.
 Use `hr doctor` to check that your shell and bridge use the same build. Use Git and the appropriate provider CLI
 on the bridge's PATH. Authenticate with `gh auth login` or `glab auth login`
 for the intended host. The plugin does not store tokens.
@@ -79,6 +79,38 @@ expose provider-specific retry headers. Two checkout refreshes can run
 concurrently. Display updates carry a compact badge through the existing
 snapshot and workspace feed only when the badge changes. Job names and
 logs are excluded from these feeds.
+
+## Alerts
+
+Only watched checkouts produce alerts. Use `hr forge --ci` for a one-time
+read or `hr forge t3 --watch --refresh` to check a watch immediately.
+The first successful lookup establishes a baseline. Each later poll compares
+the current open review numbers and the checks for up to three reviews.
+A newly observed open PR or MR is reported as opened. A review disappearing
+from the open list cannot establish whether it was merged or closed.
+
+- **CI** reports transitions into failure, a different failing GitHub head
+  commit or GitLab pipeline, and recovery after failure. Intermediate states
+  between polls may be missed.
+- **Review** reports changes such as requested changes and required reviews.
+  **Approval** reports approvals and changes in approval count. GitHub uses
+  the overall decision and latest reviews. GitLab uses detailed merge status
+  and the approvals endpoint when accessible. A zero-approval rule alone
+  never counts as a human approval. Individual comments are outside this scope.
+- A later CI alert resolves a prior pending CI alert for that review.
+  Review and approval alerts similarly supersede each other. History keeps
+  the old items. Agent permission requests remain independent.
+- An explicit agent address takes precedence. If that agent exits, alerts
+  remain checkout-only. Without an explicit address the bridge links an
+  alert only when one live agent matches the checkout. Checkout-only alerts
+  can be acknowledged or dismissed. Use workspace notification rules to
+  mute them. Linked alerts honor agent snoozes and visibility rules too.
+
+The popup supports `kind:ci`, `kind:review` and `kind:approval`. Shell
+clients can read `ref` and `url` from `hr inbox --json` and `hr history --json`.
+These review links and labels are stored in the same private per-server
+history as other notifications. No comment bodies or job logs are stored.
+No action in the Inbox approves a review or modifies the remote.
 
 ## Data flow
 

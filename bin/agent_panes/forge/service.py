@@ -37,9 +37,9 @@ async def run(*args):
 
 
 class Forge:
-    def __init__(self, runner=run, publish=None):
+    def __init__(self, runner=run, publish=None, notify=None):
         self.run = runner
-        self.watches = Watches(self.lookup, publish)
+        self.watches = Watches(self.lookup, publish, notify)
         self.cache = OrderedDict()
         self.locks = WeakValueDictionary()
 
@@ -78,7 +78,7 @@ class Forge:
         if address is not None and (not core.ready or core.terminals.get(address, {}).get("cwd") != cwd):
             raise ValueError("Agent checkout changed. Retry hr forge.")
         if mode == "watch":
-            await self.watches.start(root, remote, host, result)
+            await self.watches.start(root, remote, host, result, address)
         return dict(result, address=address, mode=mode)
 
     async def lookup(self, cwd, remote="origin", gitlab_host=None, refresh=False, ci=False, expected=None):

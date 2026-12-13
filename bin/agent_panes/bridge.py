@@ -39,8 +39,8 @@ class Bridge:
         self.requests = set()
         self.core = TerminalState()
         self.names = Names()
-        self.forge = Forge(publish=self.advance_revision)
         self.attention = Attention(self)
+        self.forge = Forge(publish=self.advance_revision, notify=self.attention.forge_events)
         self.revision = 0
         self.workspace_revision = 0
         self.titles = PickerTitles(self.title_changed)

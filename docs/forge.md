@@ -15,13 +15,13 @@ and a pipeline passing are separate events.
 | 0.17 | User-initiated investigation of a selected job or review thread | Show the context and destination before sending anything to an agent. Treat review content and job logs as untrusted data. |
 | 0.18 | Evaluate opt-in automation after manual workflows prove reliable | Require explicit scope, rate limits, audit history and a stop control. No automatic approvals or merges by default. |
 
-Version 0.14 implements the first milestone. Later targets are proposals.
+Versions 0.14 and 0.15 implement the first two milestones. Later targets are proposals.
 We verified public GitHub and GitLab.com lookups through the bridge. Private
 and self-managed GitLab installations remain unverified.
 
 ## Try the current implementation
 
-Update the plugin to v0.14.0 or later and reload tmux configuration.
+Update the plugin to v0.15.0 or later and reload tmux configuration.
 Use `hr doctor` to check that your shell and bridge use the same build. Use Git and the appropriate provider CLI
 on the bridge's PATH. Authenticate with `gh auth login` or `glab auth login`
 for the intended host. The plugin does not store tokens.
@@ -52,6 +52,34 @@ from the first page (up to 100 candidates) are returned. Fork-based reviews
 are deliberately excluded until source and target remotes can be resolved
 separately. An empty result does not indicate a successful pipeline.
 
+## Checks and watches
+
+`hr forge --ci` fetches checks once for up to three matching reviews. Add
+an address to target a live agent. GitHub combines check runs and commit
+statuses. GitLab uses the head pipeline status, so a failed optional job
+can appear under a passing pipeline. Up to 100 jobs per review are shown.
+Provider permissions and pagination can limit results. A passing result
+does not establish merge readiness.
+
+Use `hr forge --watch` instead of `--ci` to start watching from a checkout.
+For a trusted self-managed host, run
+`hr forge t3 --gitlab-host gitlab.example.org --watch`. The bridge pins the
+checkout, remote project and branch. All agents in that checkout share the
+badge, which stays visible in Workspaces even after the agent exits.
+Use `hr forge --watches` to list watched paths. Run `hr forge --unwatch`
+from a watched checkout to stop. Watches are local to the tmux server and
+are cleared by a bridge restart. A branch or project change stops the watch
+at the next check, so a previous badge may remain briefly after switching.
+
+Running jobs refresh every 30 seconds. Empty branches refresh every minute
+and other results every two minutes. Failed lookups mark cached results
+stale and retry after one minute, doubling to a maximum of 15 minutes.
+This is generic error backoff, including for rate limits. The CLI does not
+expose provider-specific retry headers. Two checkout refreshes can run
+concurrently. Display updates carry a compact badge through the existing
+snapshot and workspace feed only when the badge changes. Job names and
+logs are excluded from these feeds.
+
 ## Data flow
 
 1. The CLI sends a version 1 `forge` request with a terminal address or an
@@ -61,7 +89,7 @@ separately. An empty result does not indicate a successful pipeline.
    Its key contains only provider, hostname, project and branch. Raw remote
    URLs can contain credentials and never belong in results or diagnostics.
 3. `forge/service.py` shares a lock per key and a bounded in-memory cache
-   across clients on one bridge. Successful responses, including empty
+   across clients on one bridge. CI and plain lookups use separate keys. Successful responses, including empty
    results, are reusable for 60 seconds. Errors are not cached. A network
    lookup rechecks the branch and remote before returning. The request
    deadline is 20 seconds, with a seven-second timeout per command.
@@ -72,7 +100,7 @@ separately. An empty result does not indicate a successful pipeline.
    release tags.
 
 There are no provider calls during startup, dashboard drawing or normal
-Core event processing. The first milestone does not post comments, trigger
+Core event processing. The bridge does not post comments, trigger
 jobs, modify reviews or send agent input.
 
 ## References

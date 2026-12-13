@@ -1,0 +1,79 @@
+"""Read-only CI details. Provider responses never enter tmux snapshots directly."""
+import asyncio
+import json
+from urllib.parse import quote
+
+from ..formatting import clean
+
+
+def state(value):
+    value = (value or "").lower()
+    if value in ("failure", "failed", "error", "timed_out", "action_required", "startup_failure"):
+        return "failed"
+    if value in ("pending", "queued", "running", "in_progress", "waiting", "created",
+                 "preparing", "scheduled", "requested", "waiting_for_resource"):
+        return "running"
+    if value in ("success", "passed"):
+        return "passed"
+    if value in ("cancelled", "canceled", "stale"):
+        return "canceled"
+    if value in ("manual", "blocked"):
+        return "manual"
+    if value in ("skipped", "neutral"):
+        return "skipped"
+    return "unknown"
+
+
+def rollup(jobs):
+    statuses = {job["state"] for job in jobs}
+    return next((s for s in ("failed", "running", "canceled", "manual", "unknown", "passed", "skipped")
+                 if s in statuses), "none")
+
+
+def job(name, status):
+    return {"name": clean(name or "check")[:120], "state": state(status)}
+
+
+async def github(run, key, number):
+    data = await run("gh", "pr", "view", str(number), "--repo", f"{key.host}/{key.project}",
+                     "--json", "headRefName,statusCheckRollup,state")
+    pr = json.loads(data)
+    if pr["headRefName"] != key.branch or pr["state"] != "OPEN":
+        raise ValueError("Review changed")
+    jobs = [job(check.get("name") or check.get("context"),
+                check.get("conclusion") or check.get("status") or check.get("state"))
+            for check in pr["statusCheckRollup"] or []]
+    return {"state": rollup(jobs), "jobs": jobs[:100]}
+
+
+async def gitlab(run, key, number):
+    api = ("glab", "api", "--hostname", key.host, "--method", "GET")
+    project = "projects/" + quote(key.project, safe="")
+    mr = json.loads(await run(*api, f"{project}/merge_requests/{number}"))
+    if mr["source_branch"] != key.branch or mr["state"] != "opened":
+        raise ValueError("Review changed")
+    pipeline = mr.get("head_pipeline")
+    if not pipeline:
+        return {"state": "none", "jobs": []}
+    result = {"state": state(pipeline["status"]), "jobs": []}
+    path = f"{project}/pipelines/{int(pipeline['id'])}/jobs?per_page=100"
+    data = await run(*api, path)
+    if data is None:
+        result["jobs_unavailable"] = True
+    else:
+        result["jobs"] = [job(row["name"], row["status"]) for row in json.loads(data)[:100]]
+    return result
+
+
+async def enrich(run, key, rows):
+    fetch = {"github": github, "gitlab": gitlab}[key.provider]
+
+    async def detail(row):
+        try:
+            ci = await fetch(run, key, row["number"])
+        except (ValueError, KeyError, TypeError, AttributeError, asyncio.TimeoutError):
+            ci = {"state": "unavailable", "jobs": []}
+        return dict(row, ci=ci)
+
+    # Bound provider fan-out even for branches targeting many releases.
+    return list(await asyncio.gather(*(detail(row) for row in rows[:3]))) + rows[3:]

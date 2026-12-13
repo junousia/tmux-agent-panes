@@ -95,7 +95,8 @@ def searchable(term):
     state = state_of(term)
     fields = (term["address"], agent_name(term), state, STATUS[state][1], term.get("cwd"),
               term.get("checkout"), term.get("repository"), detail_text(term),
-              status.get("title"), term.get("title"), status.get("app"), term.get("agent"))
+              status.get("title"), term.get("title"), status.get("app"), term.get("agent"),
+              (term.get("forge") or {}).get("label"))
     return unicodedata.normalize("NFC", " ".join(clean(value) for value in fields if value)).casefold()
 
 
@@ -149,6 +150,11 @@ def agent_row(term, selected, width, now_ms, color, highlight):
         pieces = ((badge, tint), (" " + fit(name, name_width), "1"), (tail, "2"))
     else:
         pieces = ((glyph, tint), (" " + name, "1"))
+    review = term.get("forge")
+    if review and width >= 25:
+        style = {"failed": "1;31", "running": "36", "passed": "32"}.get(review["state"], "33")
+        pieces = (*pieces[:2], ("  " + clean(review["label"]), "33" if review["stale"] else style),
+                  *pieces[2:])
     result = marker + " "
     for segment, style in pieces:
         visible = fit(segment, remaining)

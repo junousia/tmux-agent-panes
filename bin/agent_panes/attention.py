@@ -8,6 +8,7 @@ import tempfile
 import time
 
 from .core import agent_name
+from .forge.logs import JobStore
 from .inbox import Inbox, INPUT, PRIORITY
 from .policies import Policies
 from .subscriptions import InboxFeed
@@ -17,6 +18,7 @@ class Attention:
     def __init__(self, bridge):
         self.bridge = bridge
         self.inbox = Inbox()
+        self.jobs = JobStore()
         self.feed = InboxFeed(bridge)
         self.policies = Policies()
         self.path = None
@@ -110,6 +112,7 @@ class Attention:
         terminal = dict(terminal, cwd=root)
         for event in events:
             item = self.inbox.add_forge(terminal, event)
+            self.jobs.remember(item, event.source)
             bridge.enqueue(terminal, "forge", item["message"], item["id"])
         self.save()
 
@@ -148,6 +151,8 @@ class Attention:
         if data.get("version") != 1:
             raise ValueError("Unsupported attention API version")
         action = data["action"]
+        if action == "jobs":
+            return await self.jobs.inspect(self.inbox.find(data["id"]), data.get("job_id"))
         if action in ("ack", "dismiss", "snooze"):
             item = self.inbox.act(action, data["id"], data.get("seconds", 0))
             self.schedule()

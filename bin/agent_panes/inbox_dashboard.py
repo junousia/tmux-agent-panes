@@ -8,6 +8,7 @@ from .dashboard_layout import fit, sgr
 from .dashboard_screen import MOUSE, Screen
 from .formatting import axolotl_color_fields, clean, picker_color, sgr_color
 from .inbox_layout import layout
+from .inbox_actions import ActionPanel
 from .inbox_ui import perform
 from .ipc import attention, socket_path
 from .process import output
@@ -26,6 +27,7 @@ class InboxDashboard:
                                 axolotl_color_fields("active", "accent")).split("|")
         self.highlight = sgr_color(active, "colour237", background=True) + ";38;5;255"
         self.accent = sgr_color(accent, "cyan")
+        self.panel = None
         self.history = False
         self.query = self.notice = ""
         self.selected = None
@@ -45,6 +47,8 @@ class InboxDashboard:
     def draw(self, reset=False):
         width, height = os.get_terminal_size()
         width = max(1, width - 1)
+        if self.panel:
+            return self.panel.draw(self.screen, width, height, self.color, self.accent, self.highlight, reset)
         self.rows = max(1, height - 4)
         now = int(time.time() * 1000)
         items = self.payload.get("items", [])
@@ -59,7 +63,7 @@ class InboxDashboard:
             label += "  ·  Do not disturb"
         if not items and not self.error:
             label += "  ·  No history yet" if self.history else "  ·  You're all caught up"
-        footer = "Ctrl-H " + ("inbox" if self.history else "history") + " · Ctrl-R refresh · Esc close"
+        footer = "Ctrl-O actions · Ctrl-H " + ("inbox" if self.history else "history") + " · Ctrl-R refresh · Esc close"
         content = [sgr(fit("Search › " + self.query + "▏", width), "1;33", self.color),
                    sgr(fit(label, width), "1", self.color)]
         content.extend((lines + [""] * self.rows)[:self.rows])
@@ -70,6 +74,24 @@ class InboxDashboard:
 
     async def handle(self, key):
         self.notice = ""
+        if key in ("\x03", "\x04"):
+            return True
+        if self.panel:
+            action = self.panel.handle(key)
+            if action is None:
+                return
+            item = self.panel.item
+            self.panel = None
+            if action != "back":
+                return await self.perform(action, item)
+            return
+        if key == "\x0f" and self.selected:
+            item = next(i for i in self.payload["items"] if i["id"] == self.selected)
+            self.panel = ActionPanel(item, self.screen.events)
+            if not self.panel.options:
+                self.panel = None
+                self.notice = "No available actions."
+            return
         mouse = MOUSE.fullmatch(key)
         if mouse:
             button, _, y = map(int, mouse.groups()[:3])
@@ -95,11 +117,7 @@ class InboxDashboard:
             await self.refresh()
         elif key in KEYS and self.selected:
             item = next(i for i in self.payload["items"] if i["id"] == self.selected)
-            result = await asyncio.get_running_loop().run_in_executor(None, perform, KEYS[key], item, *self.origin)
-            if result is None:
-                return True
-            self.notice = clean(result)
-            await self.refresh()
+            return await self.perform(KEYS[key], item)
         elif key in ("\033[A", "\033[B", "\033[5~", "\033[6~") and self.order:
             step = self.rows if key.endswith("~") else 1
             index = self.order.index(self.selected) + (step if key.endswith(("B", "6~")) else -step)
@@ -110,6 +128,13 @@ class InboxDashboard:
             self.query = ""
         elif len(key) == 1 and key.isprintable():
             self.query += key
+
+    async def perform(self, action, item):
+        result = await asyncio.get_running_loop().run_in_executor(None, perform, action, item, *self.origin)
+        if result is None:
+            return True
+        self.notice = clean(result)
+        await self.refresh()
 
 
 async def run(client, pid, source, live):
@@ -129,12 +154,17 @@ async def run(client, pid, source, live):
                     event = await asyncio.wait_for(screen.events.get(), 15)
                 except asyncio.TimeoutError:
                     event = "tick"
-                if event == "refresh":
+                if isinstance(event, tuple):
+                    if app.panel is event[0]:
+                        app.panel.loaded(*event[1:])
+                elif event == "refresh":
                     await app.refresh()
                 elif event not in ("tick", "resize") and await app.handle(event):
                     return
                 app.draw(event == "resize")
         finally:
+            if app.panel:
+                app.panel.cancel()
             if worker:
                 worker.cancel()
                 await asyncio.gather(worker, return_exceptions=True)

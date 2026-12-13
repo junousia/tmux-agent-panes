@@ -137,7 +137,8 @@ echo '[{"iid":19,"source_branch":"feature/test","source_project_id":3,"target_pr
         glab.write_text("""#!/bin/sh
 case "$6" in
   */merge_requests/19) echo '{"source_branch":"feature/test","state":"opened","head_pipeline":{"id":12,"status":"failed"}}' ;;
-  */pipelines/12/jobs*) echo '[{"name":"unit tests","status":"failed"}]' ;;
+  */jobs/913/trace) echo "diagnostic-line"; echo "TOKEN=do-not-display" ;;
+  */pipelines/12/jobs*) echo '[{"id":913,"name":"unit tests","status":"failed"}]' ;;
   *) echo '[{"iid":19,"source_branch":"feature/test","source_project_id":3,"target_project_id":3,
 "web_url":"https://gitlab.com/team/sub/repo/-/merge_requests/19","target_branch":"main","title":"Update tests"}]' ;;
 esac
@@ -165,7 +166,19 @@ esac
         self.assertEqual(items[0]["id"], prompt["id"])
         self.assertCountEqual([item["kind"] for item in items], ["permission", "ci", "review"])
         self.assertTrue(all(item["address"] == address for item in items))
-        tm.hr("ack", next(item["id"] for item in items if item["kind"] == "ci"))
+        ci = next(item for item in items if item["kind"] == "ci")
+        self.assertIn("913", tm.hr("jobs", ci["id"]))
+        self.assertNotIn("do-not-display", tm.hr("jobs", ci["id"], "--log", "913"))
+        tm.key(b"\x1bi")
+        tm.wait_for_text(b"CI failed")
+        os.write(tm.client, b"kind:ci\x0f")
+        tm.wait_for_text(b"Inspect CI jobs")
+        os.write(tm.client, b"\r")
+        tm.wait_for_text(b"unit tests")
+        os.write(tm.client, b"\r")
+        tm.wait_for_text(b"diagnostic-line", b"[redacted]")
+        os.write(tm.client, b"\x03")
+        tm.hr("ack", ci["id"])
         glab.write_text(script.replace('"approved":false,"approved_by":[]', '"approved":true,"approved_by":[{}]'))
         tm.hr("forge", address, "--watch", "--refresh")
         items = json.loads(tm.hr("inbox", "--json"))["items"]

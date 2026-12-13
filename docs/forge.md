@@ -12,16 +12,19 @@ and a pipeline passing are separate events.
 | 0.14 | Read-only discovery via `hr forge`, explicit host selection, authentication errors and a shared cache | Verify GitHub and GitLab responses, worktrees, forks, missing tools and concurrent requests. Check a real self-managed GitLab account before claiming live compatibility. |
 | 0.15 | CI results, shared background refresh and display in Agents and Workspaces | A slow provider never delays rendering. Several agents sharing a branch trigger one lookup. Show stale results and back off on rate limits. |
 | 0.16 | Review, approval and pipeline changes in Inbox and toasts | Deduplicate by provider, project, review and event. Reconnects do not replay history. Respect quiet settings. |
-| 0.17 | User-initiated investigation of a selected job or review thread | Show the context and destination before sending anything to an agent. Treat review content and job logs as untrusted data. |
+| 0.17.0 | Inbox actions and CI job inspection | Fetch log tails on demand and keep them local. |
+| 0.17.1 | Delegate to an existing agent after confirmation | Show the context and destination before sending anything to an agent. Treat review content and job logs as untrusted data. |
+| 0.17.2 | Inspect review threads | Preview comments as untrusted text. |
+| 0.17.3 | Start an investigation in a new agent or worktree | Confirm the destination and scope. |
 | 0.18 | Evaluate opt-in automation after manual workflows prove reliable | Require explicit scope, rate limits, audit history and a stop control. No automatic approvals or merges by default. |
 
-Versions 0.14 through 0.16 implement the first three milestones. Later targets are proposals.
+Versions 0.14 through 0.17.0 implement the first four milestones. Later targets are proposals.
 We verified public GitHub and GitLab.com lookups through the bridge. Private
 and self-managed GitLab installations remain unverified.
 
 ## Try the current implementation
 
-Update the plugin to v0.16.0 or later and reload tmux configuration.
+Update the plugin to v0.17.0 or later and reload tmux configuration.
 Use `hr doctor` to check that your shell and bridge use the same build. Use Git and the appropriate provider CLI
 on the bridge's PATH. Authenticate with `gh auth login` or `glab auth login`
 for the intended host. The plugin does not store tokens.
@@ -134,6 +137,19 @@ No action in the Inbox approves a review or modifies the remote.
 There are no provider calls during startup, dashboard drawing or normal
 Core event processing. The bridge does not post comments, trigger
 jobs, modify reviews or send agent input.
+
+## Job inspection
+
+Use `hr jobs ITEM_ID` to list the jobs captured when the watch emitted
+the alert. Use `hr jobs ITEM_ID --log JOB_ID` to request a GitHub Actions
+log or GitLab trace. Both accept `--json`. External checks may lack a job ID.
+The provider can also deny access or expire a log.
+
+The provider CLI may transfer the full log. The bridge keeps a rolling
+64 KiB buffer and returns up to 200 lines of 2,000 characters each.
+It strips terminal controls and masks common credentials. Review the
+output before sharing it. Logs stay out of Inbox history and agent input.
+Shell output can remain in terminal scrollback.
 
 ## References
 

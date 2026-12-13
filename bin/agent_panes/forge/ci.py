@@ -4,6 +4,7 @@ import json
 from urllib.parse import quote
 
 from ..formatting import clean
+from .logs import github_id
 from .reviews import github_review, gitlab_review
 
 
@@ -31,8 +32,11 @@ def rollup(jobs):
                  if s in statuses), "none")
 
 
-def job(name, status):
-    return {"name": clean(name or "check")[:120], "state": state(status)}
+def job(name, status, job_id=None):
+    row = {"name": clean(name or "check")[:120], "state": state(status)}
+    if type(job_id) is int and job_id > 0:
+        row["id"] = job_id
+    return row
 
 
 async def github(run, key, number):
@@ -42,7 +46,7 @@ async def github(run, key, number):
     if pr["headRefName"] != key.branch or pr["state"] != "OPEN":
         raise ValueError("Review changed")
     jobs = [job(check.get("name") or check.get("context"),
-                check.get("conclusion") or check.get("status") or check.get("state"))
+                check.get("conclusion") or check.get("status") or check.get("state"), github_id(key, check))
             for check in pr["statusCheckRollup"] or []]
     return {"state": rollup(jobs), "jobs": jobs[:100], "revision": pr.get("headRefOid"),
             "review": github_review(pr)}
@@ -66,7 +70,7 @@ async def gitlab(run, key, number):
     if data is None:
         result["jobs_unavailable"] = True
     else:
-        result["jobs"] = [job(row["name"], row["status"]) for row in json.loads(data)[:100]]
+        result["jobs"] = [job(row["name"], row["status"], row.get("id")) for row in json.loads(data)[:100]]
     return result
 
 

@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.16.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.17.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -246,6 +246,7 @@ Set `@agent-panes-picker-live off` for manual refresh. Older bridges and
 | Ctrl-A | Acknowledge the item and move it to history. |
 | Ctrl-X | Dismiss the item. History records it as dismissed. |
 | Ctrl-S | Snooze the agent for ten minutes. Press again in history to wake it early. |
+| Ctrl-O | Open actions for the selected item in the native popup. |
 | Ctrl-H | Switch between the inbox and recent history. |
 | Ctrl-R | Reload the current view. |
 | Esc | Close the popup. |
@@ -254,6 +255,20 @@ Acknowledging an item never answers a question or approves an action. A new
 request gets a new ID. **Prefix + Alt-a**, the floating monitor and the
 status count still show agents waiting for input, including acknowledged
 and snoozed requests. Use **prefix + Alt-b** to return after opening an agent.
+
+### Inspect a failed CI job
+
+Open **prefix + Alt-i**, type `kind:ci` and select a watch alert. Press
+**Ctrl-O**, choose **Inspect CI jobs** and press **Enter**. Select a job
+and press **Enter** again to fetch its log. Scroll with the arrow keys,
+pan with **← / →** and press **Esc** to go back one level.
+
+![Native Inbox showing a simulated GitLab test failure](docs/screenshots/ci-log.png)
+
+The bridge keeps job lists for up to 200 alerts in memory. After a restart,
+use `hr forge --ci` for current checks and start a new watch for future alerts.
+The viewer shows up to 200 lines. **Logs may contain secrets even after
+redaction.** See [job inspection limits](docs/forge.md#job-inspection).
 
 ### Shell commands
 
@@ -264,6 +279,8 @@ with your own.
 ```sh
 hr list
 hr inbox
+hr jobs ITEM_ID
+hr jobs ITEM_ID --log JOB_ID  # both jobs commands support --json
 hr history
 hr next
 hr back

@@ -1,4 +1,5 @@
 """Local bridge client used by picker and navigation commands."""
+import asyncio
 import json
 import os
 import shutil
@@ -27,7 +28,7 @@ def request(path, method, **params):
     if not path:
         return None
     with socket.socket(socket.AF_UNIX) as connection:
-        connection.settimeout(24 if method in
+        connection.settimeout(24 if (method == "attention" and params.get("action") == "jobs") or method in
                               ("forge", "wait", "launch", "register-view", "workspace-feed", "workspace-launch") else 3)
         connection.connect(path)
         with connection.makefile("rwb") as stream:
@@ -81,3 +82,24 @@ def attention(action, **params):
     if result.get("version") != 1:
         raise ValueError("Unsupported attention API version. Reload the plugin after upgrading.")
     return result
+
+async def inspect_job(item_id, job_id):
+    """Closing the connection also cancels an active download in the bridge."""
+    path = socket_path()
+    if not path:
+        raise ValueError("The bridge is unavailable.")
+    reader, writer = await asyncio.open_unix_connection(path, limit=LINE_LIMIT)
+    try:
+        data = dict(method="attention", version=1, action="jobs", id=item_id, job_id=job_id)
+        writer.write(json.dumps(data).encode() + b"\n")
+        await writer.drain()
+        line = await asyncio.wait_for(reader.readline(), 20)
+        if not line:
+            raise ValueError("Bridge disconnected. Retry this action.")
+        response = json.loads(line)
+        if "error" in response:
+            raise ValueError(response["error"])
+        return response["result"]
+    finally:
+        writer.close()
+        await writer.wait_closed()

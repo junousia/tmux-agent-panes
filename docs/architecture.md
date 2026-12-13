@@ -363,3 +363,16 @@ plugin Python processes and fzf at roughly 50 ms intervals. It can count
 shared pages multiple times and miss brief peaks. Neither metric covers
 the whole tmux server, Core or agent runtime. These are workload-specific
 measurements and can vary with hardware and host load.
+
+## Inbox actions and job inspection
+
+The native action panel pins the selected Inbox ID across refreshes.
+The private attention RPC accepts a `jobs` request with an item ID and
+optional numeric job ID. The bridge checks the item and resolves the
+provider, project and job from the last 200 in-memory alert snapshots.
+Only a matching job ID triggers a provider request. Restarting clears
+snapshots. History contains neither log content nor job lists.
+
+The bridge allows two simultaneous downloads with a 15-second deadline
+including queue time. Leaving the view closes the client connection,
+cancelling the request. The panel ignores late responses.

@@ -5,7 +5,7 @@ case ${1-} in
         shift
         exec "$(dirname "$0")/tmux-agent-panes" "$command" "$@"
         ;;
-    forge|list|next|back|inbox|history|ack|dismiss|snooze|dnd|policy|name|-h|--help)
+    jobs|forge|list|next|back|inbox|history|ack|dismiss|snooze|dnd|policy|name|-h|--help)
         exec "$(dirname "$0")/tmux-agent-panes" hr "$@"
         ;;
     --) shift ;;

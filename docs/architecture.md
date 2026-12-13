@@ -129,12 +129,41 @@ job environment and reconstructs its state from Core and tmux.
 | `workspace-launch` | Open a tmux pane in the selected checkout and start the regular foreground launch flow in it. |
 | `launch` | Start a Core terminal and register its initial view. |
 | `register-view`, `detach-view`, `fail-view` | Register a view or clear a matching attachment or pending launch. |
+| `name` | Set or clear a server-local display name for a live Core address. |
 | `resolve-view` | Find the preferred attached pane and Core metadata for a preview. |
 | `focus`, `back`, `open-toast` | Navigate between tmux views for one client. |
 | `toggle-monitor`, `open-monitor` | Toggle the window's monitor or route an agent-row click through `focus`. |
 
 Add new Core actions at the bridge boundary and leave interactive I/O with
-`hc attach`. Agents and Attention share the picker and its previews.
+`hc attach`. Agents and Attention share the snapshot protocol.
+
+## Agents dashboard
+
+When the bridge advertises `dashboard_api` version 1, navigation opens the
+native dashboard for Agents, including checkout-scoped requests. Older
+bridges and `@agent-panes-ui fzf` select the classic picker. Attention
+continues to use fzf when several agents are waiting.
+
+- `dashboard.py` combines input and subscription events. Selection follows
+  the Core address across group changes, filtering and snapshot updates.
+- `dashboard_layout.py` computes groups and visible rows. Repository grouping
+  uses the Git common directory so linked worktrees can appear together.
+  Workspace filtering still uses individual checkout IDs.
+- `dashboard_screen.py` owns the tty, mouse reporting and incremental redraw.
+  It clips preview lines and limits escape sequences to color and styling.
+- `dashboard_preview.py` waits 75 ms after selection before resolving the view.
+  It captures the attached pane or reads the detached terminal from Core.
+  Results carry a selection serial so stale captures cannot overwrite a new
+  preview. The preview stays in memory. Optional follow mode samples only
+  the selection and backs off from one to eight seconds on unchanged output.
+
+The bridge stores names alongside server-local attention state and drops
+them when terminals exit. Names affect display only. All actions keep using
+Core addresses. The [floating monitor](monitor.md) consumes bridge state
+independently of the popup and needs no preview capture.
+
+## Workspace integration
+
 Workspaces owns its repository catalog and status bar. For agent scoping,
 `checkouts.py` resolves the launch directory to a canonical checkout path.
 Git worktrees and nested repositories have separate checkout IDs. Named

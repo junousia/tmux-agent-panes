@@ -15,6 +15,7 @@ from .control import connect
 from .process import stop_process
 from .core import TerminalState, attachment_name, blocked, subscribe
 from .monitor import Monitors
+from .names import Names
 from .notifications import Notifications
 from .ipc import VIEW_API, core_route
 from .panes import CLIENT_FIELDS, PANE_FIELDS, TARGET, PaneTarget, PaneView, client_location, preferred_view
@@ -36,6 +37,7 @@ class Bridge:
         self.stopping = asyncio.Event()
         self.requests = set()
         self.core = TerminalState()
+        self.names = Names()
         self.attention = Attention(self)
         self.revision = 0
         self.workspace_revision = 0
@@ -122,8 +124,17 @@ class Bridge:
             if "terminals" in event:
                 self.preview_epoch = uuid4().hex
                 self.titles.reset(self.core.terminals.values())
+                for stale in self.names.aliases.keys() - self.core.terminals.keys():
+                    self.names.set(stale, None)
+                for terminal in self.core.terminals.values():
+                    self.names.apply(terminal)
             elif kind in ("created", "restarted", "finished", "removed"):
-                self.titles.replace(address, self.core.terminals.get(address))
+                terminal = self.core.terminals.get(address)
+                self.titles.replace(address, terminal)
+                if terminal:
+                    self.names.apply(terminal)
+                else:
+                    self.names.set(address, None)
             self.attention.observe(event, notice)
             await self.publish()
 
@@ -131,6 +142,7 @@ class Bridge:
         self.titles.reset()
         self.core.disconnect()
         self.checkouts.resolve.cache_clear()
+        self.checkouts.repository.cache_clear()
         while not self.notices.empty():
             self.notices.get_nowait()
         await self.publish()
@@ -339,14 +351,24 @@ class Bridge:
             if method == "subscribe-picker":
                 await self.picker_feed.serve(reader, writer, data.get("version"))
                 return
-            if method == "attention":
+            if method == "name":
+                address = data["address"]
+                terminal = self.core.terminals.get(address)
+                if terminal is None:
+                    raise ValueError("This agent is no longer available")
+                self.names.set(address, data["name"])
+                self.names.apply(terminal)
+                self.attention.save()
+                await self.publish()
+                result = True
+            elif method == "attention":
                 result = await self.attention.request(data)
             elif method == "diagnostics":
                 result = self.diagnostics()
             elif method in ("snapshot", "wait"):
                 result = dict(await self.snapshot(), view_api=VIEW_API, core_route=core_route())
             elif method == "capabilities":
-                result = {"attention_api": 1, "picker_api": PICKER_API, "view_api": VIEW_API,
+                result = {"dashboard_api": 1, "attention_api": 1, "picker_api": PICKER_API, "view_api": VIEW_API,
                           "core_route": core_route(), "build": self.build}
             elif method == "shutdown":
                 self.stopping.set()

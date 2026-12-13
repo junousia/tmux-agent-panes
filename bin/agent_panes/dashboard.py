@@ -1,0 +1,248 @@
+"""Keyboard, mouse and bridge coordination for the native Agents dashboard."""
+import asyncio
+import os
+import time
+
+from .checkouts import in_checkout
+from .core import agent_name
+from .dashboard_layout import GROUP_MODES, fit, layout, sgr
+from .dashboard_preview import Preview
+from .dashboard_screen import MOUSE, Screen, clipped
+from .formatting import axolotl_color_fields, clean, picker_color, sgr_color, short_path
+from .ipc import bridge_request, socket_path
+from .preview_cache import preview_key
+from .process import output
+from .subscriptions import picker_snapshots
+
+
+ACTIONS = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-N", "Rename", "\x0e"),
+           ("Tab", "Group", "\t"), ("Ctrl-/", "Preview", "\x1f"), ("Ctrl-L", "Follow", "\x0c"),
+           ("Ctrl-R", "Refresh", "\x12"))
+
+
+class Dashboard:
+    def __init__(self, screen, terms, client, cwd, path, group, follow, active, accent):
+        self.screen = screen
+        self.color = picker_color()
+        self.highlight = sgr_color(active, "colour237", background=True) + ";38;5;255"
+        self.accent = sgr_color(accent, "cyan")
+        self.preview = Preview(path, client, self.color, screen.events)
+        self.cwd = cwd
+        self.terms = terms
+        self.group = group if group in GROUP_MODES else "status"
+        self.follow = follow
+        self.show_preview = True
+        self.selected = self.last_key = self.edit = self.menu = None
+        self.query = self.notice = ""
+        self.lines = []
+        self.scroll = 0
+        self.last_click = (None, 0)
+        self.ready = True
+
+    def draw(self, reset=False):
+        width, height = os.get_terminal_size()
+        width = max(1, width - 1)
+        body = max(1, height - 3)
+        side = self.show_preview and width >= 88
+        below = self.show_preview and not side and body >= 7
+        left = int(width * .55) if side else width
+        rows = body // 2 if below else body
+        self.left = left
+        self.rows = rows
+        lines, self.targets, self.order = layout(self.terms, self.group, self.query, self.selected,
+                                                 rows, left, int(time.time() * 1000), self.color, self.highlight)
+        if self.selected not in self.order:
+            self.selected = self.order[0] if self.order else None
+        term = next((t for t in self.terms if t["address"] == self.selected), None)
+        key = preview_key(term) if term and (side or below) else None
+        if key != self.last_key:
+            self.last_key = key
+            self.lines = []
+            self.scroll = 0
+            self.preview.select(self.selected if key else None, self.follow)
+        query = "Search › " + self.query if self.edit is None else "Rename › " + self.edit
+        label = f"{len(self.order)}/{len(self.terms)}  ·  Group by {self.group}"
+        if self.cwd:
+            label += "  ·  " + clean(short_path(self.cwd))
+        if not self.ready:
+            label = "Core reconnecting…"
+        if self.follow:
+            label += "  ·  Following"
+        footer = self.notice or "Enter open · Ctrl-S split · Tab group · Ctrl-N rename · Ctrl-L follow · Ctrl-/ preview · Ctrl-O actions"
+        if not self.notice and width < len(footer):
+            footer = "Enter open · Ctrl-S split · Tab group · Ctrl-O actions"
+        if self.edit is not None:
+            footer = self.notice or "Enter save · Empty name restores default · Esc cancel"
+        if self.menu is not None:
+            self.menu_start = max(0, self.menu - rows + 1)
+            lines = [sgr(fit(("▌ " if i == self.menu else "  ") + name + "   " + shortcut, left),
+                         "1;36" if i == self.menu else "", self.color)
+                     for i, (shortcut, name, _) in enumerate(ACTIONS)][self.menu_start:]
+            footer = "↑ ↓ select · Enter run · Esc cancel"
+        regions = [(0, 0, width, [sgr(fit(query + "▏", width), "1;33", self.color),
+                                  sgr(fit(label, width), "2", self.color)]),
+                   (0, 2, left, (lines + [""] * rows)[:rows]),
+                   (0, height - 1, width, [sgr(fit(footer, width), self.accent, self.color)])]
+        if side or below:
+            x, y = (left, 2) if side else (0, 2 + rows)
+            cols, high = width - x, height - y - 1
+            heading = "Terminal"
+            if term:
+                heading += " · " + clean(agent_name(term)) + " · " + clean(term["address"])
+                if term.get("title"):
+                    heading += " · " + clean(term["title"])
+            self.scroll = min(self.scroll, max(0, len(self.lines) - high + 1))
+            content = [sgr(fit(heading, cols - 2), "1;" + self.accent, self.color)]
+            content.extend(clipped(line, cols - 2, self.color)
+                           for line in self.lines[self.scroll:self.scroll + high - 1])
+            border = sgr("│ " if side else "  ", "2", self.color)
+            regions.append((x, y, cols, [border + line for line in (content + [""] * high)[:high]]))
+        self.screen.paint(regions, reset)
+
+    def mouse(self, match):
+        button, x, y = map(int, match.groups()[:3])
+        if match[4] == "m" or self.edit is not None:
+            return
+        row = y - 3
+        if button in (64, 65):
+            if x > self.left or row >= self.rows:
+                self.scroll = max(0, self.scroll + (-3 if button == 64 else 3))
+                return
+            return "\033[A" if button == 64 else "\033[B"
+        if x > self.left or row < 0:
+            return
+        if self.menu is not None:
+            if row < self.rows and row + self.menu_start < len(ACTIONS):
+                self.menu = row + self.menu_start
+                return "\r"
+            return
+        if row >= len(self.targets) or not self.targets[row]:
+            return
+        self.selected = self.targets[row]
+        if button == 2:
+            return "\x0f"
+        address, when = self.last_click
+        self.last_click = self.selected, time.monotonic()
+        if address == self.selected and time.monotonic() - when < .4:
+            return "\r"
+
+    def handle(self, key):
+        self.notice = ""
+        if key in ("\x03", "\x04"):
+            return False
+        mouse = MOUSE.fullmatch(key)
+        if mouse:
+            key = self.mouse(mouse)
+            if not key:
+                return
+        if self.menu is not None:
+            if key in ("\033[A", "\033[B"):
+                self.menu = (self.menu + (1 if key.endswith("B") else -1)) % len(ACTIONS)
+                return
+            if key == "\r":
+                key = ACTIONS[self.menu][2]
+            elif key in ("\033", "\x0f"):
+                self.menu = None
+                return
+            self.menu = None
+        if self.edit is not None:
+            if key == "\033":
+                self.edit = None
+            elif key == "\r":
+                try:
+                    if not bridge_request("name", address=self.edit_address, name=self.edit.strip() or None):
+                        raise ValueError("Bridge unavailable")
+                    self.edit = None
+                    self.refresh()
+                except (ValueError, OSError) as exc:
+                    self.notice = clean(str(exc))
+            elif key in ("\x7f", "\b"):
+                self.edit = self.edit[:-1]
+            elif key == "\x15":
+                self.edit = ""
+            elif key.isprintable():
+                self.edit += key
+        elif key == "\033":
+            return False
+        elif key in ("\r", "\x13") and self.selected:
+            return self.selected, key == "\x13"
+        elif key in ("\033[A", "\033[B", "\033[5~", "\033[6~") and self.order:
+            step = 1 if key.endswith(("A", "B")) else max(1, self.rows - 2)
+            offset = step if key.endswith(("B", "6~")) else -step
+            index = min(len(self.order) - 1, max(0, self.order.index(self.selected) + offset))
+            self.selected = self.order[index]
+        elif key == "\t":
+            self.group = GROUP_MODES[(GROUP_MODES.index(self.group) + 1) % len(GROUP_MODES)]
+        elif key == "\x0f":
+            self.menu = 0
+        elif key == "\x0e" and self.selected:
+            self.edit_address = self.selected
+            self.edit = next(t.get("display_name", "") for t in self.terms if t["address"] == self.selected)
+        elif key == "\x1f":
+            self.show_preview = not self.show_preview
+            self.screen.cells.clear()
+        elif key == "\x0c":
+            self.follow = not self.follow
+            self.show_preview = True
+            self.last_key = None
+            self.screen.cells.clear()
+        elif key == "\x12":
+            self.refresh()
+        elif key in ("\x7f", "\b"):
+            self.query = self.query[:-1]
+        elif key == "\x15":
+            self.query = ""
+        elif key.isprintable() and len(key) == 1:
+            self.query += key
+
+    def update(self, snapshot):
+        self.ready = snapshot["ready"]
+        self.terms = [t for t in snapshot["terminals"] if in_checkout(t, self.cwd)]
+
+    def refresh(self):
+        try:
+            snapshot = bridge_request("snapshot")
+            if snapshot:
+                self.update(snapshot)
+        except (OSError, ValueError):
+            self.notice = "Bridge reconnecting…"
+        self.last_key = None
+
+    async def run(self, path, live):
+        async def watch():
+            async for snapshot in picker_snapshots(path):
+                self.screen.events.put_nowait(("snapshot", snapshot))
+
+        worker = asyncio.create_task(watch()) if live else None
+        try:
+            self.draw(True)
+            while True:
+                try:
+                    event = await asyncio.wait_for(self.screen.events.get(), 15)
+                except asyncio.TimeoutError:
+                    event = "tick"
+                if isinstance(event, tuple):
+                    if event[0] == "snapshot":
+                        self.update(event[1])
+                    elif event[1] == self.preview.serial:
+                        self.lines = event[2]
+                elif event not in ("tick", "resize"):
+                    result = self.handle(event)
+                    if result is not None:
+                        return result or None
+                self.draw(event == "resize")
+        finally:
+            self.preview.select(None, False)
+            if worker:
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
+
+
+async def choose_native(terms, client, cwd, live):
+    path = socket_path()
+    options = output("tmux", "display-message", "-p", "-c", client,
+                     "#{@agent-panes-group}|#{@agent-panes-preview-live}|" + axolotl_color_fields("active", "accent"))
+    group, follow, active, accent = options.split("|")
+    with Screen() as screen:
+        app = Dashboard(screen, terms, client, cwd, path, group, live and follow == "on", active, accent)
+        return await app.run(path, live)

@@ -2,6 +2,12 @@
 
 ## Diagnosing picker load
 
+In the native Agents dashboard, check whether you enabled continuous preview
+with Ctrl-L. Turn it off to refresh on selection and agent events only.
+Ctrl-R forces a refresh. To compare with the classic picker, run
+`tmux set-option -g @agent-panes-ui fzf` and reopen Agents. Restore the
+default with `tmux set-option -gu @agent-panes-ui`.
+
 Run `hr doctor` inside the affected tmux server. Open **prefix + A** in a
 second client and run the command again while an agent works. You can also
 compare counters before opening and after closing the picker in one client.

@@ -4,7 +4,7 @@ case ${1-} in
         shift
         exec "$(dirname "$0")/tmux-agent-panes" doctor "$@"
         ;;
-    list|next|back|inbox|history|ack|dismiss|snooze|dnd|policy|-h|--help)
+    list|next|back|inbox|history|ack|dismiss|snooze|dnd|policy|name|-h|--help)
         exec "$(dirname "$0")/tmux-agent-panes" hr "$@"
         ;;
     --) shift ;;

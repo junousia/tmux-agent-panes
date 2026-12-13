@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import time
 
+from .core import agent_name
 from .inbox import Inbox, INPUT, PRIORITY
 from .policies import Policies
 
@@ -38,6 +39,11 @@ class Attention:
                     isinstance(until, (int, float)) for until in data["snoozed"].values()):
                 return
             self.policies = Policies(dnd_until=data["dnd_until"], rules=data["policies"])
+            aliases = data.get("aliases", {})
+            if not isinstance(aliases, dict):
+                aliases = {}
+            for address, name in aliases.items():
+                self.bridge.names.set(address, name)
             self.inbox.items = data["items"]
             self.inbox.snoozed = data["snoozed"]
         except (OSError, KeyError, TypeError, ValueError):
@@ -56,7 +62,8 @@ class Attention:
     def save(self):
         if self.path is None:
             return
-        data = dict(server=self.server, version=1, items=self.inbox.items, snoozed=self.inbox.snoozed,
+        data = dict(aliases=self.bridge.names.aliases if self.bridge else {},
+                    server=self.server, version=1, items=self.inbox.items, snoozed=self.inbox.snoozed,
                     dnd_until=self.policies.dnd_until, policies=self.policies.rules)
         try:
             with tempfile.TemporaryDirectory(dir=self.path.parent) as temp:
@@ -141,4 +148,7 @@ class Attention:
             until = 0
         items = self.inbox.rows(self.bridge.core.terminals, history=action == "history") if action in (
             "inbox", "history") else []
+        for item in items:
+            if item["live"]:
+                item["name"] = agent_name(self.bridge.core.terminals[item["address"]])
         return dict(version=1, items=items, policies=self.policies.rules, dnd_until=until)

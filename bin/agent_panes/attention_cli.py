@@ -50,6 +50,9 @@ def parser():
     ):
         sub = commands.add_parser(name, help=description)
         sub.add_argument("--client", metavar="NAME", help="Select a client viewing this pane")
+    name = commands.add_parser("name", help="Set or clear an agent's display name")
+    name.add_argument("address", metavar="ADDRESS")
+    name.add_argument("name", nargs="?", metavar="NAME")
     commands.add_parser("ack", help="Acknowledge an item").add_argument("id", metavar="ID")
     commands.add_parser("dismiss", help="Dismiss an item").add_argument("id", metavar="ID")
     snooze = commands.add_parser("snooze", help="Snooze or unsnooze an item")
@@ -177,6 +180,11 @@ def main(argv):
         show_items(ipc.attention(action), args.json, action == "history")
     elif action in ("next", "back"):
         navigate(action, args.client)
+    elif action == "name":
+        result = ipc.bridge_request("name", address=args.address, name=args.name)
+        if not result:
+            raise ValueError("The Agent Panes bridge is unavailable.")
+        print(f"Display name {'cleared' if args.name is None else 'set'} for {args.address}.")
     elif action in ("ack", "dismiss"):
         ipc.attention(action, id=args.id)
     elif action == "snooze":

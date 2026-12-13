@@ -35,7 +35,7 @@ def blocked(t):
 
 
 def agent_name(t):
-    return (t.get("name") or program_label(t) or (t.get("status") or {}).get("app")
+    return (t.get("display_name") or t.get("name") or program_label(t) or (t.get("status") or {}).get("app")
             or t.get("agent") or t["address"])
 
 

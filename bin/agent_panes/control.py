@@ -43,7 +43,8 @@ class Control:
                 elif lines is not None:
                     lines.append(line)
                 elif line.startswith(("%layout-change ", "%window-", "%unlinked-window-",
-                                      "%session-window-changed ", "%pane-")):
+                                      "%session-window-changed ", "%client-session-changed ",
+                                      "%client-detached ", "%sessions-changed", "%pane-")):
                     self.pane_events.set()
         finally:
             if self.pending and not self.pending.done():

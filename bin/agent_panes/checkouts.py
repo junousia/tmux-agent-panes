@@ -25,12 +25,32 @@ def checkout_id(cwd):
     return str(path)
 
 
+def repository_id(checkout):
+    """Linked worktrees share a common Git directory. Submodules stay separate."""
+    path = Path(checkout)
+    if (path / ".git").is_file():
+        try:
+            common = sp.check_output(["git", "-C", checkout, "rev-parse", "--git-common-dir"],
+                                     text=True, timeout=2, stderr=sp.DEVNULL).rstrip("\n")
+            directory = (path / common).resolve()
+            if directory.name == ".git":
+                return str(directory.parent)
+        except (OSError, sp.SubprocessError):
+            pass
+    return checkout
+
+
 class CheckoutIndex:
     def __init__(self):
         self.resolve = lru_cache(maxsize=256)(checkout_id)
+        self.repository = lru_cache(maxsize=256)(repository_id)
 
     def decorate(self, terminals):
-        return [dict(terminal, checkout=self.resolve(terminal["cwd"])) for terminal in terminals]
+        result = []
+        for terminal in terminals:
+            checkout = self.resolve(terminal["cwd"])
+            result.append(dict(terminal, checkout=checkout, repository=self.repository(checkout)))
+        return result
 
 
 def in_checkout(terminal, cwd):

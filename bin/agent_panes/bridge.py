@@ -8,7 +8,7 @@ import re
 import time
 from uuid import uuid4
 
-from . import LAUNCHER, LINE_LIMIT
+from . import LAUNCHER, LINE_LIMIT, VERSION
 from .attention import Attention
 from .checkouts import CheckoutIndex, WORKSPACE_API, workspace_agents
 from .control import connect
@@ -326,6 +326,8 @@ class Bridge:
 
     def diagnostics(self):
         return {"version": 1, "ready": self.core.ready, "terminals": len(self.core.terminals),
+                "plugin_version": VERSION, "build": self.build,
+                "inbox_subscribers": self.attention.feed.subscribers, "inbox_wakeups": self.attention.feed.frames,
                 "attached": len(self.attached), "subscribers": self.picker_feed.subscribers,
                 "frames": self.picker_feed.frames, "preview_requests": self.preview_requests,
                 "title_events": self.title_events, "title_updates": self.title_updates,

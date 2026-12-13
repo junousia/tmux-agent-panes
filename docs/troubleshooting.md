@@ -1,5 +1,17 @@
 # Troubleshooting Agent Panes
 
+## Checking an upgrade
+
+Run `hr --version` in your shell and `hr doctor` inside the affected tmux
+server. A matching build means the running bridge loaded the same plugin
+code from the same installation. A different build can mean that the bridge
+still has old code or that your shell and tmux use different plugin copies.
+
+Reload your tmux configuration after upgrading. If the difference persists,
+compare `command -v hr` with `tmux show-option -gqv @agent-panes-launcher`.
+Follow any symlinks before comparing directories. Older bridges may report
+an unknown release even when a build comparison is available.
+
 ## Diagnosing picker load
 
 In the native Agents dashboard, check whether you enabled continuous preview
@@ -12,13 +24,17 @@ Run `hr doctor` inside the affected tmux server. Open **prefix + A** in a
 second client and run the command again while an agent works. You can also
 compare counters before opening and after closing the picker in one client.
 
-![Rendered tmux capture of hr doctor during a live picker session](screenshots/doctor.png)
+![Rendered tmux capture of hr doctor with the live Inbox open](screenshots/doctor.png)
 
 - **Subscribers** counts open live Agents and Attention pickers. Closing a
   picker releases its subscription. Snapshot mode and older bridges do not
   use subscriptions.
 - **Picker snapshots** counts full updates sent to all subscribers. With a
   stable list, this should stay flat even while waiting times advance locally.
+- **Inbox subscribers** counts open live Inbox and History popups separately.
+  **Inbox wakeups** counts initial connections and change signals sent to
+  those popups. Bursts can share a wakeup. An idle Inbox updates displayed
+  ages locally without increasing this counter.
 - **Previews** counts requests to resolve a selected terminal for preview.
   Selection changes, changes to the selected agent and Ctrl-R can increase
   it. Reusing the same preview during a list refresh leaves this count alone.

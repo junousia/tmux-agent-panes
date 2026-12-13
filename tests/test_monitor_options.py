@@ -1,8 +1,38 @@
 """Verify floating monitor configuration using a private tmux/Core server."""
+import asyncio
+from types import SimpleNamespace
 import unittest
+from unittest.mock import AsyncMock
 
 import test_attention
-from agent_panes.monitor import MonitorSettings, supports_monitor
+from agent_panes.monitor import MonitorSettings, Monitors, supports_monitor
+
+
+class HandoffTest(unittest.IsolatedAsyncioTestCase):
+    async def test_core_becomes_ready_while_reading_monitor_options(self):
+        core = SimpleNamespace(ready=False, terminals={})
+        monitor = Monitors(AsyncMock())
+        observed = asyncio.Event()
+
+        async def reconnect():
+            core.terminals["t1"] = {"status": {"state": "blocked"}}
+            core.ready = True
+            monitor.settings = MonitorSettings(auto=True)
+
+        async def targets(ready):
+            observed.set()
+            return {}
+
+        monitor.read_settings = reconnect
+        monitor.auto_targets = AsyncMock(side_effect=targets)
+        monitor.tmux.command.return_value = []
+        task = asyncio.create_task(monitor.run(core))
+        try:
+            await asyncio.wait_for(observed.wait(), 1)
+            monitor.auto_targets.assert_awaited_once_with(False)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 class MonitorSettingsTest(unittest.TestCase):

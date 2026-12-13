@@ -213,6 +213,9 @@ class SnapshotTest(unittest.TestCase):
 
 class AttentionTest(unittest.TestCase):
     def setUp(self):
+        # Leave room for the detached badge after long checkout and branch names.
+        if self._testMethodName == "test_selecting_a_detached_agent_from_workspace_details":
+            self.client_width = 300
         tmp = tempfile.TemporaryDirectory()
         def cleanup():
             # A stopping daemon can still write its last state file.
@@ -247,7 +250,7 @@ class AttentionTest(unittest.TestCase):
 
     def attach_client(self, session):
         master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, getattr(self, "client_width", 160), 0, 0))
         os.set_blocking(master, False)
         self.addCleanup(os.close, master)
         try:
@@ -325,6 +328,13 @@ class AttentionTest(unittest.TestCase):
         pane = self.start_agent()
         self.key(b"\x1bi")
         self.wait_for_text(b"caught up")
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        self.wait(lambda: request(endpoint, "diagnostics")["inbox_wakeups"] >= 1)
+        report = json.loads(self.hr("doctor", "--json"))
+        self.assertTrue(report["bridge"]["build_matches"])
+        self.assertEqual(report["bridge"]["plugin_version"], report["plugin_version"])
+        self.assertEqual(report["bridge"]["inbox_subscribers"], 1)
+        self.assertEqual(report["bridge"]["subscribers"], 0)
         self.command(pane, "block")
         self.wait_for_text(b"permission")
         item, = json.loads(self.hr("inbox", "--json"))["items"]

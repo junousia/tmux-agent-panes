@@ -38,6 +38,10 @@ defines the user-facing commands and key bindings.
 
 ## Verification and releases
 
+- Before tagging a release, update `VERSION` in `bin/agent_panes/__init__.py`
+  and the manual installation tag in README.md. Verify `bin/hr --version`
+  agrees with the proposed tag. Keep the diagnostics schema version independent.
+
 - Run `python3 -B -m unittest discover -s tests`. The suite uses a private tmux
   socket, a real terminal client, and a scratch Core session and XDG directories.
   Use the same isolation for manual tests. Leave the user's live session and

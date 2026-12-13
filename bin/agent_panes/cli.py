@@ -6,6 +6,7 @@ import shutil
 import subprocess as sp
 import sys
 
+from . import VERSION
 from .attention_cli import main as attention_cli
 from .checkouts import WORKSPACE_API
 from .control import tmux
@@ -50,6 +51,9 @@ def run_in_new_view(action, *args, opening=None):
 
 
 def main(args):
+    if args == ["--version"]:
+        print(f"tmux-agent-panes v{VERSION}")
+        return
     if args[:1] == ["hr"]:
         return attention_cli(args[1:])
     if args == ["doctor"]:

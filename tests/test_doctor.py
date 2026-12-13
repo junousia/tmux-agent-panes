@@ -3,6 +3,7 @@ import io
 import json
 import os
 import sys
+import subprocess
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -15,6 +16,24 @@ from agent_panes import doctor
 
 
 class DoctorTest(unittest.TestCase):
+    def test_version_without_tmux_or_git(self):
+        for command in ("hr", "tmux-agent-panes"):
+            result = subprocess.check_output([ROOT / "bin" / command, "--version"],
+                                             cwd="/", env={"PATH": os.environ["PATH"]}, text=True)
+            self.assertEqual(result.strip(), f"tmux-agent-panes v{doctor.VERSION}")
+
+    @patch.dict(os.environ, {"TMUX": "/tmp/tmux-test"})
+    @patch.object(doctor, "output", return_value="")
+    @patch.object(doctor, "command_version", return_value="3.8")
+    @patch.object(doctor, "bridge_request")
+    def test_old_bridge_build_comparison(self, bridge, *_):
+        for build, expected in (("old", False), (None, None)):
+            bridge.side_effect = [{"version": 1}, {"build": build}]
+            report = doctor.collect()
+            self.assertIs(report["bridge"]["build_matches"], expected)
+            self.assertEqual("Reload the plugin" in doctor.render(report), expected is False)
+            self.assertNotIn("inbox wakeups", doctor.render(report))
+
     @patch.dict(os.environ, {"TMUX": "/tmp/tmux-test"})
     @patch.object(doctor, "output")
     @patch.object(doctor, "bridge_request")

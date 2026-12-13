@@ -1,8 +1,9 @@
 #!/bin/sh
 case ${1-} in
-    doctor)
+    doctor|--version)
+        command=$1
         shift
-        exec "$(dirname "$0")/tmux-agent-panes" doctor "$@"
+        exec "$(dirname "$0")/tmux-agent-panes" "$command" "$@"
         ;;
     list|next|back|inbox|history|ack|dismiss|snooze|dnd|policy|name|-h|--help)
         exec "$(dirname "$0")/tmux-agent-panes" hr "$@"

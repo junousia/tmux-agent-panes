@@ -6,10 +6,11 @@ from .core import agent_name
 from .formatting import picker_color, short_path, styled
 from .ipc import bridge_request
 from .panes import local_origin, local_views, preferred_view
+from .preview_cache import save_preview
 from .process import output
 
 
-def preview_agent(address, client=""):
+def preview_agent(address, client="", key=None):
     try:
         view = bridge_request("resolve-view", address=address, client=client)
     except (OSError, ValueError):
@@ -23,14 +24,17 @@ def preview_agent(address, client=""):
         terminal, pane = view["terminal"], view["pane"]
     color = picker_color()
     cwd = short_path(terminal["cwd"])
-    print(styled(f"{agent_name(terminal)} · {cwd}", "1;36", color))
-    print("\n" + styled("Terminal", "1", color), flush=True)
+    header = styled(f"{agent_name(terminal)} · {cwd}", "1;36", color)
+    header += "\n\n" + styled("Terminal", "1", color) + "\n"
     if pane:
         # Undo tmux's soft wraps before fzf clips lines to the preview width.
         flags = "-peJ" if color else "-pJ"
         try:
-            print(output("tmux", "capture-pane", flags, "-t", pane))
+            content = header + output("tmux", "capture-pane", flags, "-t", pane) + "\n"
+            save_preview(key, content)
+            print(content, end="")
             return 0
         except sp.CalledProcessError:
             pass  # The pane can close while the preview is opening.
+    print(header, end="", flush=True)
     return sp.call(["hc", "read", address, "--lines", "0"])

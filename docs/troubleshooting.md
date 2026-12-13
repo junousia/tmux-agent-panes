@@ -1,5 +1,30 @@
 # Troubleshooting Agent Panes
 
+## Diagnosing picker load
+
+Run `hr doctor` inside the affected tmux server. Open **prefix + A** in a
+second client and run the command again while an agent works. You can also
+compare counters before opening and after closing the picker in one client.
+
+![Rendered tmux capture of hr doctor during a live picker session](screenshots/doctor.png)
+
+- **Subscribers** counts open live Agents and Attention pickers. Closing a
+  picker releases its subscription. Snapshot mode and older bridges do not
+  use subscriptions.
+- **Picker snapshots** counts full updates sent to all subscribers. With a
+  stable list, this should stay flat even while waiting times advance locally.
+- **Previews** counts requests to resolve a selected terminal for preview.
+  Selection changes, changes to the selected agent and Ctrl-R can increase
+  it. Reusing the same preview during a list refresh leaves this count alone.
+- **Title events** counts incoming title reports. **Title updates** counts
+  titles published after settling. A fast spinner can produce many events
+  and just one update.
+
+Counters reset when the bridge restarts. Use a system monitor to measure CPU time separately.
+If the picker still feels slow, try `tmux set-option -g @agent-panes-picker-live off`
+and reopen it. Restore live updates with `tmux set-option -gu @agent-panes-picker-live`.
+If the bridge is too old for diagnostics, reload the plugin after updating.
+
 ## Core says the registry writer stopped
 
 `cannot save terminals: registry writer stopped` comes from Herdr Core

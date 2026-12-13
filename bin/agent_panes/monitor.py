@@ -104,6 +104,14 @@ def frame(terminals, ready, width, height, theme):
     return lines, tuple(terminal["address"] for terminal, _, _ in shown)
 
 
+def frame_update(previous, lines):
+    """Clear on first paint or resize. Batch changed rows into one pane write."""
+    if previous is None or len(previous) != len(lines):
+        return "\x1b[H\x1b[2J" + "\r\n".join(lines)
+    return "".join(f"\x1b[{row};1H\x1b[2K{line}"
+                   for row, line in enumerate(lines, 1) if line != previous[row - 1])
+
+
 class Monitors:
     def __init__(self, tmux):
         self.tmux = tmux
@@ -176,11 +184,13 @@ class Monitors:
                     await self.tmux.command("resize-pane", "-t", pane, "-x", width, "-y", height)
                 if (left, top) != (x + 1, y + 1):
                     await self.tmux.command("move-pane", "-t", pane, "-X", x, "-Y", y)
-                body = "\r\n".join(lines)
-                entry = window, body, addresses
-                if resized or self.frames.get(pane) != entry:
-                    await self.tmux.write_pane(pane, "\x1b[H\x1b[2J" + body)
-                active[pane] = entry
+                previous = self.frames.get(pane)
+                reuse = previous and not resized and previous[0] == window
+                update = frame_update(previous[1] if reuse else None, lines)
+                if update:
+                    await self.tmux.write_pane(pane, update)
+                # Identical labels can still represent different click targets.
+                active[pane] = window, lines, addresses
             except (OSError, ValueError, asyncio.TimeoutError):
                 logging.getLogger(__name__).debug("Unable to update Agents monitor", exc_info=True)
         self.frames = active

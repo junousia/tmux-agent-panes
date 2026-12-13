@@ -1,4 +1,5 @@
 """fzf rows, preview, and live updates for agent terminals."""
+import asyncio
 import os
 from pathlib import Path
 import re
@@ -12,6 +13,9 @@ from .process import output
 from .core import agent_name, blocked
 from .formatting import clean, picker_color, short_path, styled
 from .ipc import request, socket_path
+from .live_picker import run_live
+from .subscriptions import PICKER_API
+from .preview_cache import configure_preview, preview_key
 
 
 STATE_COLORS = {"blocked": "1;33", "working": "36", "done": "32", "error": "1;31"}
@@ -36,11 +40,12 @@ def queue_row(t, now_ms, color=False):
     return f"{t['address']}\t{label}  {clean(agent_name(t))}  {styled(details, '2', color)}"
 
 
-def picker_rows(terms, attention, color):
+def picker_rows(terms, attention, color, *, keys=False):
     now_ms = int(time.time() * 1000)
     waiting = sorted((t for t in terms if blocked(t)), key=lambda t: t.get("status_ms") or now_ms)
     ordered = waiting if attention else waiting + [t for t in terms if not blocked(t)]
-    return "".join(queue_row(t, now_ms, color) + "\n" for t in ordered)
+    return "".join(queue_row(t, now_ms, color) + ("\t" + preview_key(t) if keys else "") + "\n"
+                   for t in ordered)
 
 
 def follow_picker(attention):
@@ -106,28 +111,44 @@ def picker_palette(client):
 def choose(terms, attention, track, client, cwd):
     color = picker_color()
     palette = picker_palette(client) if color else "bw"
-    connected = bool(socket_path())
+    endpoint = socket_path()
+    connected = bool(endpoint)
     cmd = ["fzf", "--ansi", f"--color={palette}", "--delimiter=\t", "--with-nth=2",
            "--no-sort", "--layout=reverse", "--no-border", "--pointer=▌", "--prompt=Search › ",
            "--header=" + ((clean(short_path(cwd)) + " · ") if cwd else "")
            + "Enter open · " + ("Ctrl-S split · " if connected else "") + "Ctrl-/ preview",
            "--bind=ctrl-/:toggle-preview",
-           "--preview-window=right,45%,border-left,nowrap,<44(down,45%,border-top,nowrap)",
-           '--preview="$AGENT_PANES_BIN" preview-agent {1} "$AGENT_PANES_CLIENT"']
+           "--preview-window=right,45%,border-left,nowrap,<44(down,45%,border-top,nowrap)"]
     if connected:
         cmd.append("--expect=ctrl-s")
-    rows = picker_rows(terms, attention, color)
     env = {**os.environ, "SHELL": "/bin/sh", "FZF_DEFAULT_OPTS": "", "FZF_DEFAULT_OPTS_FILE": "",
            "AGENT_PANES_BIN": LAUNCHER, "AGENT_PANES_CHECKOUT": cwd or "", "AGENT_PANES_CLIENT": client}
     with tempfile.TemporaryDirectory(prefix="agent-panes-") as directory:
-        if track and connected:
+        live = track and connected
+        try:
+            streaming = live and request(endpoint, "capabilities").get("picker_api") == PICKER_API
+        except (OSError, ValueError):
+            streaming = False
+        rows = picker_rows(terms, attention, color, keys=streaming)
+        if streaming:
+            configure_preview(cmd, env, directory)
+
+            def render(terminals):
+                scoped = [t for t in terminals if in_checkout(t, cwd)]
+                return picker_rows(scoped, attention, color, keys=True)
+
+            result = asyncio.run(run_live(cmd, env, rows, directory, endpoint, render))
+        elif live:
             path = Path(directory) / "rows"
             path.write_text(rows)
             env["AGENT_PANES_ROWS"] = str(path)
             scope = "attention" if attention else "agents"
             cmd.extend(["--track", "--id-nth=1", "--bind",
                         f'load:bg-transform:"$AGENT_PANES_BIN" follow-picker {scope}'])
-        result = sp.run(cmd, input=rows, stdout=sp.PIPE, text=True, env=env)
+        if not streaming:
+            cmd.extend(["--bind=ctrl-r:refresh-preview",
+                        '--preview="$AGENT_PANES_BIN" preview-agent {1} "$AGENT_PANES_CLIENT"'])
+            result = sp.run(cmd, input=rows, stdout=sp.PIPE, text=True, env=env)
     if result.returncode in (1, 130):
         return None
     result.check_returncode()

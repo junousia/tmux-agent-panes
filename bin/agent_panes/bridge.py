@@ -5,6 +5,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import time
 from uuid import uuid4
 
 from . import LAUNCHER, LINE_LIMIT
@@ -17,18 +18,28 @@ from .notifications import Notifications
 from .ipc import VIEW_API, core_route
 from .panes import CLIENT_FIELDS, PANE_FIELDS, TARGET, PaneTarget, PaneView, client_location, preferred_view
 from .rpc import CoreRPC
+from .subscriptions import PICKER_API, PickerFeed
+from .titles import PickerTitles
 from .views import ViewRegistry, validate
 
 
 class Bridge:
     def __init__(self, control, build=None):
+        self.started = time.monotonic()
+        self.title_events = 0
+        self.title_updates = 0
+        self.preview_requests = 0
+        self.picker_feed = PickerFeed(self)
         self.tmux = control
         self.build = build
         self.stopping = asyncio.Event()
         self.requests = set()
         self.core = TerminalState()
         self.revision = 0
+        self.workspace_revision = 0
+        self.titles = PickerTitles(self.title_changed)
         self.generation = uuid4().hex
+        self.preview_epoch = self.generation
         self.changed = asyncio.Condition()
         self.count = None
         self.panes = []
@@ -58,9 +69,15 @@ class Bridge:
             await self.refresh_panes()
             self.monitors.dirty.set()
 
-    async def advance_revision(self):
+    async def title_changed(self):
+        self.title_updates += 1
+        await self.advance_revision(workspaces=False)
+
+    async def advance_revision(self, *, workspaces=True):
         async with self.changed:
             self.revision += 1
+            if workspaces:
+                self.workspace_revision += 1
             self.changed.notify_all()
 
     async def publish(self):
@@ -85,18 +102,28 @@ class Bridge:
                 logging.getLogger(__name__).debug("Unable to display agent toast", exc_info=True)
 
     async def event(self, event):
+        if event.get("type") == "title":
+            self.title_events += 1
         changed, notice = self.core.apply(event)
         if changed:
-            if event.get("type") == "title":
-                await self.advance_revision()  # The picker shows Core titles.
-            else:
-                await self.publish()
+            kind = event.get("type")
+            address = event.get("terminal")
+            if kind == "title":
+                self.titles.update(address, self.core.terminals[address])
+                return
+            if "terminals" in event:
+                self.preview_epoch = uuid4().hex
+                self.titles.reset(self.core.terminals.values())
+            elif kind in ("created", "restarted", "finished", "removed"):
+                self.titles.replace(address, self.core.terminals.get(address))
+            await self.publish()
         if notice:
             if self.notices.full():
                 self.notices.get_nowait()
             self.notices.put_nowait(notice)
 
     async def disconnected(self):
+        self.titles.reset()
         self.core.disconnect()
         self.checkouts.resolve.cache_clear()
         while not self.notices.empty():
@@ -105,12 +132,14 @@ class Bridge:
 
     @property
     def cursor(self):
-        return f"{self.generation}:{self.revision}"
+        return f"{self.generation}:{self.workspace_revision}"
 
     async def snapshot(self):
         # Capture state and its revision together before resolving checkout paths.
         state = {"ready": self.core.ready, "revision": self.revision, "cursor": self.cursor}
-        terminals = [dict(t, attached=t["address"] in self.attached) for t in self.core.terminals.values()]
+        terminals = [dict(t, attached=key in self.attached, preview_epoch=self.preview_epoch,
+                          title=self.titles.visible.get(key))
+                     for key, t in self.core.terminals.items()]
         state["terminals"] = await asyncio.get_running_loop().run_in_executor(
             None, self.checkouts.decorate, terminals)
         return state
@@ -274,6 +303,13 @@ class Bridge:
             terminal = await self.rpc.call("terminal.get", {"terminal": address})
         return await self.views.register(pane, terminal["address"], attachment_name(terminal))
 
+    def diagnostics(self):
+        return {"version": 1, "ready": self.core.ready, "terminals": len(self.core.terminals),
+                "attached": len(self.attached), "subscribers": self.picker_feed.subscribers,
+                "frames": self.picker_feed.frames, "preview_requests": self.preview_requests,
+                "title_events": self.title_events, "title_updates": self.title_updates,
+                "uptime_seconds": int(time.monotonic() - self.started)}
+
     async def handle(self, reader, writer):
         task = asyncio.current_task()
         self.requests.add(task)
@@ -291,10 +327,16 @@ class Bridge:
                              else data.get("revision") != self.revision)), 15)
                     except asyncio.TimeoutError:
                         pass
-            if method in ("snapshot", "wait"):
+            if method == "subscribe-picker":
+                await self.picker_feed.serve(reader, writer, data.get("version"))
+                return
+            if method == "diagnostics":
+                result = self.diagnostics()
+            elif method in ("snapshot", "wait"):
                 result = dict(await self.snapshot(), view_api=VIEW_API, core_route=core_route())
             elif method == "capabilities":
-                result = {"view_api": VIEW_API, "core_route": core_route(), "build": self.build}
+                result = {"picker_api": PICKER_API, "view_api": VIEW_API,
+                          "core_route": core_route(), "build": self.build}
             elif method == "shutdown":
                 self.stopping.set()
                 async with self.changed:
@@ -320,6 +362,7 @@ class Bridge:
             elif method == "fail-view":
                 result = await self.views.abandon(data["pane"], data["token"])
             elif method == "resolve-view":
+                self.preview_requests += 1
                 result = await self.resolve_view(data["address"], data.get("client"))
             elif method == "open-toast":
                 result = await self.open_toast(data)
@@ -375,6 +418,7 @@ async def serve(tmux_socket, path, build, ready):
                             task.cancel()
                         await asyncio.gather(*pending, return_exceptions=True)
             finally:
+                bridge.titles.reset()
                 for task in workers:
                     task.cancel()
                 await asyncio.gather(*workers, return_exceptions=True)

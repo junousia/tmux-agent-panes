@@ -34,7 +34,7 @@ defines the user-facing commands and key bindings.
 
 ## Verification and releases
 
-- Run `python3 -B tests/test_attention.py`. The suite uses a private tmux
+- Run `python3 -B tests/test_attention.py` and `python3 -B tests/test_doctor.py`. The suite uses a private tmux
   socket, a real terminal client, and a scratch Core session and XDG directories.
   Use the same isolation for manual tests. Leave the user's live session and
   Core agents alone unless they request a live change.

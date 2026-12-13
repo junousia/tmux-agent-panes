@@ -20,7 +20,7 @@ from .notifications import Notifications
 from .ipc import VIEW_API, core_route
 from .panes import CLIENT_FIELDS, PANE_FIELDS, TARGET, PaneTarget, PaneView, client_location, preferred_view
 from .rpc import CoreRPC
-from .subscriptions import PICKER_API, PickerFeed
+from .subscriptions import INBOX_STREAM, PICKER_API, PickerFeed
 from .titles import PickerTitles
 from .views import ViewRegistry, validate
 
@@ -348,6 +348,9 @@ class Bridge:
                              else data.get("revision") != self.revision)), 15)
                     except asyncio.TimeoutError:
                         pass
+            if method == "subscribe-inbox":
+                await self.attention.feed.serve(reader, writer, data.get("version"))
+                return
             if method == "subscribe-picker":
                 await self.picker_feed.serve(reader, writer, data.get("version"))
                 return
@@ -368,10 +371,11 @@ class Bridge:
             elif method in ("snapshot", "wait"):
                 result = dict(await self.snapshot(), view_api=VIEW_API, core_route=core_route())
             elif method == "capabilities":
-                result = {"dashboard_api": 1, "attention_api": 1, "picker_api": PICKER_API, "view_api": VIEW_API,
+                result = {"inbox_stream": INBOX_STREAM, "dashboard_api": 1, "attention_api": 1, "picker_api": PICKER_API, "view_api": VIEW_API,
                           "core_route": core_route(), "build": self.build}
             elif method == "shutdown":
                 self.stopping.set()
+                self.attention.feed.invalidate()
                 async with self.changed:
                     self.changed.notify_all()
                 result = True

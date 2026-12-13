@@ -1,4 +1,5 @@
 """Attention inbox and history in a tmux popup."""
+import asyncio
 import os
 from pathlib import Path
 import subprocess as sp
@@ -10,6 +11,7 @@ from .formatting import clean, picker_color, styled
 from .ipc import attention as request_attention
 from .ipc import bridge_request
 from .picker import picker_palette
+from .process import output
 
 
 KIND_COLORS = {
@@ -90,6 +92,15 @@ def choose_item(payload, history, query, notice, color, palette):
 
 
 def pick_inbox(client, pid, source):
+    try:
+        native = (output("tmux", "show-option", "-gqv", "@agent-panes-ui") != "fzf"
+                  and (bridge_request("capabilities") or {}).get("inbox_stream") == 1)
+    except (OSError, ValueError):
+        native = False
+    if native:
+        from .inbox_dashboard import run
+        live = output("tmux", "show-option", "-gqv", "@agent-panes-picker-live") != "off"
+        return asyncio.run(run(client, pid, source, live))
     color = picker_color()
     palette = picker_palette(client) if color else "bw"
     history = False
@@ -113,21 +124,29 @@ def pick_inbox(client, pid, source):
         item = next((item for item in payload["items"] if item["id"] == item_id), None)
         if not item:
             continue
-        try:
-            notice = ""
-            if key == "ctrl-s":
-                seconds = 0 if item.get("snoozed_until", 0) > time.time() else 600
-                request_attention("snooze", id=item_id, seconds=seconds)
-                notice = "Snoozed for 10 minutes" if seconds else "Snooze cleared"
-            elif key in ACTIONS:
-                request_attention(ACTIONS[key], id=item_id)
-                notice = "Acknowledged" if key == "ctrl-a" else "Dismissed"
-            elif item["live"]:
-                if bridge_request("focus", client=client, pid=pid, source=source,
-                                  address=item["address"], item_id=item_id):
-                    return
-                notice = "The Agent Panes bridge is unavailable. Press Ctrl-R to retry."
-            else:
-                notice = "This agent has exited."
-        except (OSError, ValueError, sp.CalledProcessError) as error:
-            notice = str(error)
+        notice = perform(key, item, client, pid, source)
+        if notice is None:
+            return
+
+
+def perform(key, item, client, pid, source):
+    item_id = item["id"]
+    try:
+        if key == "ctrl-s":
+            seconds = 0 if item.get("snoozed_until", 0) > time.time() else 600
+            request_attention("snooze", id=item_id, seconds=seconds)
+            notice = "Snoozed for 10 minutes" if seconds else "Snooze cleared"
+        elif key in ACTIONS:
+            request_attention(ACTIONS[key], id=item_id)
+            notice = "Acknowledged" if key == "ctrl-a" else "Dismissed"
+        elif item["live"]:
+            if bridge_request("focus", client=client, pid=pid, source=source,
+                              address=item["address"], item_id=item_id):
+                return
+            notice = "The Agent Panes bridge is unavailable. Press Ctrl-R to retry."
+        else:
+            notice = "This agent has exited."
+    except (OSError, ValueError, sp.CalledProcessError) as error:
+        notice = str(error)
+
+    return notice

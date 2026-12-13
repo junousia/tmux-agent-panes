@@ -123,6 +123,7 @@ job environment and reconstructs its state from Core and tmux.
 | `capabilities`, `shutdown` | Read the running build and request a graceful handoff. |
 | `snapshot`, `wait` | Read live Core state and revisions for Agents, Attention, and Workspaces. Snapshots also advertise the attachment API version. |
 | `subscribe-picker` | Stream versioned live snapshots for Agents and Attention. |
+| `subscribe-inbox` | Signal initial connection and changes to shared attention state. |
 | `attention` | Read inbox and history, manage individual items and set notification rules. |
 | `diagnostics` | Return versioned, process-local counters and Core readiness for `hr doctor`. |
 | `workspace-feed` | Read or long-poll the versioned checkout-scoped agent projection. |
@@ -216,8 +217,16 @@ continue to reflect actual Core state.
   checkout rules. The delivery path uses the bridge's checkout index.
   The existing tmux category and visibility settings still apply.
 - `inbox_ui.py` and `attention_cli.py` use the same `ipc.attention` client.
-  The inbox popup refreshes on demand and after actions. It runs no background
-  polling. Both clients use the existing client-qualified focus and Back path.
+  Both clients use the existing client-qualified focus and Back path.
+- With `inbox_stream` version 1, `inbox_dashboard.py` subscribes to
+  `subscribe-inbox`. The bridge sends a wakeup on connection and when shared
+  attention state changes. Each subscriber has one event that coalesces
+  writes during the half-second pacing interval. The popup fetches the
+  current view on wakeup, so queued notifications cannot replace History
+  with old Inbox data. Idle age updates only redraw local rows.
+- `inbox_layout.py` maps rows to item IDs. The native and classic pickers
+  share action dispatch. Keep item IDs distinct from terminal addresses
+  when focusing or changing an item.
 
 The bridge advertises `attention_api: 1`. Send `method=attention`, `version=1`
 and an `action`. Responses include `version`, `items`, `policies` and

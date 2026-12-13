@@ -123,6 +123,7 @@ job environment and reconstructs its state from Core and tmux.
 | `capabilities`, `shutdown` | Read the running build and request a graceful handoff. |
 | `snapshot`, `wait` | Read live Core state and revisions for Agents, Attention, and Workspaces. Snapshots also advertise the attachment API version. |
 | `subscribe-picker` | Stream versioned live snapshots for Agents and Attention. |
+| `attention` | Read inbox and history, manage individual items and set notification rules. |
 | `diagnostics` | Return versioned, process-local counters and Core readiness for `hr doctor`. |
 | `workspace-feed` | Read or long-poll the versioned checkout-scoped agent projection. |
 | `workspace-launch` | Open a tmux pane in the selected checkout and start the regular foreground launch flow in it. |
@@ -159,6 +160,51 @@ terminals would need endpoint-aware identity and explicit handling for
 unavailable machines. PR creation and CI results would need their own event
 source, such as a GitHub integration or an explicit agent hook. Core's terminal
 status remains the source for waiting and turn-state notifications.
+
+## Attention and notification policies
+
+`core.py` applies Core events before the bridge calls `Attention.observe`.
+Only local accepted events enter the inbox. The bridge records the item
+before scheduling toast delivery. Visible panes, muted categories and
+do-not-disturb settings can suppress delivery while preserving the record.
+The existing blocked count, Alt-a navigation, monitor and workspace feed
+continue to reflect actual Core state.
+
+- `inbox.py` assigns a unique ID to each request, completion, error or exit.
+  Repeated matching blocked reports retain their ID. A changed reason or
+  message starts a new request. Resuming resolves a pending input request
+  or completion. Acknowledgment and dismissal apply only to the selected ID.
+  History retains the latest 200 records, allowing extra space for current
+  requests. Exited rows cannot focus a replacement agent at the same address.
+- `attention.py` owns the local API, server-scoped handoff and a single
+  timer for the next snooze deadline. Snooze covers the live agent address.
+  At expiry, only a pending current item can trigger a reminder. Snapshot
+  recovery reconciles Core state without replaying old notifications.
+- `policies.py` evaluates do not disturb, then agent overrides, then canonical
+  checkout rules. The delivery path uses the bridge's checkout index.
+  The existing tmux category and visibility settings still apply.
+- `inbox_ui.py` and `attention_cli.py` use the same `ipc.attention` client.
+  The inbox popup refreshes on demand and after actions. It runs no background
+  polling. Both clients use the existing client-qualified focus and Back path.
+
+The bridge advertises `attention_api: 1`. Send `method=attention`, `version=1`
+and an `action`. Responses include `version`, `items`, `policies` and
+`dnd_until` (Unix seconds, 0 for off and -1 for indefinite).
+
+| Action | Fields |
+| --- | --- |
+| `inbox`, `history`, `settings` | No arguments. Only the first two return item rows. |
+| `ack`, `dismiss` | `id` from an inbox or history row |
+| `snooze` | `id`, `seconds` (0 clears) |
+| `dnd` | `seconds` (0 clears, -1 enables indefinitely) |
+| `policy` | `scope` (agent or workspace), `target` (address or absolute path), `mode` (all, input, off or default) |
+
+The bridge atomically replaces a mode-0600 file beside the tmux socket
+with suffix `.agent-panes-attention`. It validates the tmux server identity
+before loading a previous bridge's history, snoozes and policies. History
+includes up to 240 characters of a reported status message per item and
+never captures terminal screens. The bridge attempts cleanup when the
+tmux socket disappears. An abrupt shutdown can leave a private file behind.
 
 ## Live picker subscriptions
 

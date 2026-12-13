@@ -285,6 +285,98 @@ class AttentionTest(unittest.TestCase):
 
         self.wait(rendered)
 
+    def hr(self, *args):
+        env = {**self.env, "TMUX": self.tmux("display", "-p", "#{socket_path},#{pid},0"),
+               "TMUX_PANE": self.active()}
+        return sp.check_output(["hr", *args], env=env, text=True, timeout=6)
+
+    def test_inbox_shortcuts_history_and_navigation(self):
+        self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
+        source = self.active()
+        pane = self.start_agent()
+        self.command(pane, "block")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status") == "1 needs input")
+        item, = json.loads(self.hr("inbox", "--json"))["items"]
+        self.assertEqual(item["kind"], "permission")
+        self.assertEqual(json.loads(self.hr("list", "--json"))[0]["address"], item["address"])
+        self.hr("next")
+        self.wait(lambda: self.active() == pane)
+        self.hr("back")
+        self.wait(lambda: self.active() == source)
+        self.key(b"\x1bi")
+        self.wait_for_text(b"Inbox", b"permission")
+        os.write(self.client, b"\x13")
+        self.wait_for_text(b"Snoozed")
+        self.assertFalse(json.loads(self.hr("inbox", "--json"))["items"])
+        os.write(self.client, b"\x08")
+        self.wait_for_text(b"History", b"snoozed")
+        os.write(self.client, b"\x13")
+        self.wait_for_text(b"Snooze cleared")
+        os.write(self.client, b"\x01")
+        self.wait_for_text(b"Acknowledged")
+        os.write(self.client, b"\x1b")
+        self.assertEqual(json.loads(self.hr("history", "--json"))["items"][0]["state"], "acknowledged")
+        self.assertEqual(self.tmux("show-option", "-gqv", "@agent-panes-status"), "1 needs input")
+        self.command(pane, "answer")
+        self.wait(lambda: not self.tmux("show-option", "-gqv", "@agent-panes-status"))
+        self.command(pane, "block")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status"))
+        fresh, = json.loads(self.hr("inbox", "--json"))["items"]
+        self.assertNotEqual(fresh["id"], item["id"])
+        self.hr("dismiss", fresh["id"])
+        self.assertFalse(json.loads(self.hr("inbox", "--json"))["items"])
+
+    def test_inbox_reminds_only_for_a_still_pending_request(self):
+        agent = self.start_agent()
+        self.command(agent, "block")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status"))
+        item, = json.loads(self.hr("inbox", "--json"))["items"]
+        self.hr("snooze", item["id"], "1s")
+        self.assertFalse(json.loads(self.hr("inbox", "--json"))["items"])
+        def reminders():
+            return [line for line in self.tmux("show-messages").splitlines()
+                    if " message: " in line and "kiro-cli snooze ended" in line]
+
+        self.wait(reminders)
+        self.assertEqual(json.loads(self.hr("inbox", "--json"))["items"][0]["id"], item["id"])
+        self.hr("snooze", item["id"], "1s")
+        self.command(agent, "answer")
+        self.wait(lambda: not self.tmux("show-option", "-gqv", "@agent-panes-status"))
+        time.sleep(1.2)
+        self.assertEqual(len(reminders()), 1)
+        self.assertFalse(json.loads(self.hr("inbox", "--json"))["items"])
+
+    def test_inbox_policy_and_restart(self):
+        pane = self.start_agent()
+        self.hr("dnd", "on")
+        self.hr("policy", "workspace", str(ROOT), "off")
+        self.command(pane, "block")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status"))
+        item, = json.loads(self.hr("inbox", "--json"))["items"]
+        self.hr("snooze", item["id"], "10m")
+        endpoint = lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        old = endpoint()
+        self.tmux("run-shell", "tmux-agent-panes restart")
+        self.wait(lambda: endpoint() and endpoint() != old)
+        self.wait(lambda: request(endpoint(), "diagnostics")["ready"])
+        history = json.loads(self.hr("history", "--json"))
+        self.assertEqual(history["dnd_until"], -1)
+        self.assertEqual(history["policies"]["workspace"][str(ROOT)], "off")
+        self.assertEqual(history["items"][0]["id"], item["id"])
+        self.assertEqual(history["items"][0]["state"], "snoozed")
+        self.hr("dnd", "off")
+        self.hr("snooze", item["id"], "off")
+        self.command(pane, "answer")
+        self.wait(lambda: not self.tmux("show-option", "-gqv", "@agent-panes-status"))
+        self.command(pane, "block")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status"))
+        self.hr("policy", "agent", item["address"], "input")
+        self.assertNotIn("kiro-cli needs input", self.tmux("show-messages"))
+        self.command(pane, "answer")
+        self.wait(lambda: not self.tmux("show-option", "-gqv", "@agent-panes-status"))
+        self.command(pane, "block")
+        self.wait(lambda: "kiro-cli needs input" in self.tmux("show-messages"))
+
     def test_core_error_stays_visible_until_dismissed(self):
         checker = self.root / "hc"
         checker.write_text("#!/bin/sh\necho 'test Core socket is unavailable' >&2\nexit 1\n")

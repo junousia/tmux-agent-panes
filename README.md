@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.8.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.9.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -87,6 +87,7 @@ redraw the status bar. The Agents picker still displays Core's titles. Set
 | --- | --- | --- |
 | A | Browse terminals with a screen preview. Enter focuses the attached pane or opens a new attachment. | @agent-panes-agents-key |
 | Alt-a | Jump to the only blocked terminal or pick among several. | @agent-panes-attention-key |
+| Alt-i | Open the attention inbox and history. | @agent-panes-inbox-key |
 | Alt-b | Retrace jumps to your previous splits, skipping closed panes. | @agent-panes-back-key |
 | W | Toggle the floating Agents monitor in this window. | @agent-panes-monitor-key |
 
@@ -126,6 +127,84 @@ plain-text snapshot. The picker inherits the Axolotl palette when available.
 
 A single waiting agent is a direct jump. The picker opens when several agents
 need input. Back keeps up to 32 jumps per tmux client.
+
+## Attention inbox
+
+Press **prefix + Alt-i** to see pending requests, errors, completed turns and
+exits across all sessions on this tmux server. Requests for input come first,
+oldest first. The inbox uses the reason Core reports. An unspecified request
+appears as **input**. The popup shows a snapshot so the selection stays put
+as you read. Press **Ctrl-R** to refresh.
+
+![Attention inbox with permission, question, error and completion rows](docs/screenshots/inbox.png)
+
+| Key | Action |
+| --- | --- |
+| Enter | Open the agent if it is still running. Opening leaves the item pending. |
+| Ctrl-A | Acknowledge the item and move it to history. |
+| Ctrl-X | Dismiss the item. History records it as dismissed. |
+| Ctrl-S | Snooze the agent for ten minutes. Press again in history to wake it early. |
+| Ctrl-H | Switch between the inbox and recent history. |
+| Ctrl-R | Reload the current view. |
+| Esc | Close the popup. |
+
+Acknowledging an item never answers a question or approves an action. A new
+request gets a new ID. **Prefix + Alt-a**, the floating monitor and the
+status count still show agents waiting for input, including acknowledged
+and snoozed requests. Use **prefix + Alt-b** to return after opening an agent.
+
+### Shell commands
+
+Run these inside tmux. The first column of `hr inbox` is the item ID.
+`hr list` shows Core addresses such as `t3`. Replace the sample IDs below
+with your own.
+
+```sh
+hr list
+hr inbox
+hr history
+hr next
+hr back
+hr ack 512716d657b2
+hr dismiss cb499a639dab
+hr snooze 5b61a0fe7e13 20m
+hr snooze 5b61a0fe7e13 off
+```
+
+`hr next` visits live agents with pending items in priority order, skipping
+exited agents. If multiple clients share your pane, use `hr next --client NAME`
+or `hr back --client NAME`. Use `--json` with `list`, `inbox` or `history`
+for scripts. To launch a program whose name matches a command, use
+`hr -- PROGRAM [ARG ...]`.
+
+### Quiet hours and notification rules
+
+```sh
+hr dnd 45m
+hr dnd
+hr dnd off
+hr policy workspace . input
+hr policy agent t3 off
+hr policy
+hr policy agent t3 default
+```
+
+Durations accept seconds, minutes, hours or days, such as `30s`, `5m`, `1h`
+or `1d`. Use `hr dnd on` for indefinite silence. Do not disturb silences new
+toasts across this server. Items still arrive in the inbox. Snoozing hides
+an agent's pending items temporarily and sends one reminder if the current
+item is still pending when the timer expires. The normal toast settings apply.
+
+Rules accept `all`, `input`, `off` or `default` to remove an override. An agent
+rule takes precedence over its checkout rule. Workspace paths resolve to
+the same checkout used by Workspaces. Neither rule overrides do not disturb
+or a disabled tmux toast category.
+
+Inbox state and settings are shared by clients on the same tmux server.
+They survive a bridge restart. The bridge keeps recent history (normally
+200 items) in a private file beside the tmux socket with the suffix
+`.agent-panes-attention`. It includes checkout paths and short status messages
+that may be sensitive. A new tmux server starts with separate state.
 
 ## Agents monitor
 
@@ -194,7 +273,7 @@ All categories default to on. Set any of these tmux options to `off`:
 | `@agent-panes-toasts` | All toasts |
 | `@agent-panes-toast-input` | Agent needs input |
 | `@agent-panes-toast-turn` | Turn finished |
-| `@agent-panes-toast-error` | Agent exited with an error or signal |
+| `@agent-panes-toast-error` | Agent reported an error or exited with an error or signal |
 | `@agent-panes-toast-exit` | Agent exited normally |
 
 Include `#{@agent-panes-status}` in your tmux status format for a count such as

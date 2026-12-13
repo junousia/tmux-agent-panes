@@ -6,6 +6,7 @@ import shutil
 import subprocess as sp
 import sys
 
+from .attention_cli import main as attention_cli
 from .checkouts import WORKSPACE_API
 from .control import tmux
 from .process import output
@@ -49,6 +50,8 @@ def run_in_new_view(action, *args, opening=None):
 
 
 def main(args):
+    if args[:1] == ["hr"]:
+        return attention_cli(args[1:])
     if args == ["doctor"]:
         return doctor()
     if args == ["doctor", "--json"]:
@@ -123,9 +126,15 @@ def main(args):
         return attach(args[1])
     if len(args) in (2, 3) and args[0] == "attach-view":
         return run_in_new_view(attach, args[1], opening=args[2] if len(args) == 3 else None)
-    actions = ("agents", "attention", "back", "monitor", "pick-agents", "pick-attention")
+    actions = ("agents", "attention", "back", "monitor", "pick-agents", "pick-attention",
+               "open-inbox", "pick-inbox")
     if (len(args) == 4 and args[0] in actions) or (len(args) == 5 and args[0] == "pick-agents"):
         try:
+            if args[0] in ("open-inbox", "pick-inbox"):
+                from .inbox_ui import open_inbox, pick_inbox
+
+                action = open_inbox if args[0] == "open-inbox" else pick_inbox
+                return action(*args[1:])
             return navigate(*args)
         except (OSError, ValueError, sp.CalledProcessError) as error:
             message = "Agent panes: " + error_message(error)

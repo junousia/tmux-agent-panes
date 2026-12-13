@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.7.4 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.8.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -45,6 +45,10 @@ run-shell '~/.local/share/tmux-agent-panes/tmux-agent-panes.tmux'
    the same agent in a new split to the right.
 4. When you need to answer an agent, use **`prefix + Alt-a`** to jump to a
    waiting agent. Use **`prefix + Alt-b`** to return to your previous pane.
+
+Run `hr doctor` inside tmux to check the tool versions, bridge connection,
+live picker setting, and refresh counters. Use `hr doctor --json` for scripts.
+See [diagnosing picker load](docs/troubleshooting.md#diagnosing-picker-load).
 
 ### Agent commands
 
@@ -98,9 +102,20 @@ the latest snapshot each time you open the picker. Use
 `set -g @agent-panes-picker-live off` for the same snapshot behavior on slower
 machines. Waiting agents come first, oldest request first. The row
 shows how long each agent has waited and includes the reason or message the
-agent supplied. In both pickers, yellow marks blocked agents, cyan marks working
-agents, green marks done, and red marks errors. Idle agents and programs without
-a status report (live) use the default text color. The labels also work in
+agent supplied. In the live picker, rapidly changing terminal titles settle
+after a 750 ms quiet period for that agent. State changes such as a new request
+for input bypass the title delay. Press **Ctrl-R** to refresh the selected agent's
+preview at any time, including when live updates are disabled.
+
+The live picker keeps one attached pane preview in its private temporary
+directory while open. Changes to other agents and waiting times can reuse it.
+Moving to another agent or pressing **Ctrl-R** fetches fresh output. The
+preview file is removed when the popup closes normally.
+
+In both pickers, yellow marks blocked agents, cyan marks working agents,
+green marks done, and
+red marks errors. Idle agents and programs without a status report (live) use
+the default text color. The labels also work in
 monochrome with `NO_COLOR=1` in the tmux environment.
 
 The picker uses a rounded popup, a `Search ›` prompt,

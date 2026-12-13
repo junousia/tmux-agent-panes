@@ -16,6 +16,7 @@ from .lifecycle import restart_bridge, watch
 from .mouse import bind_overlay_clicks
 from .navigation import navigate
 from .notifications import render_toast
+from .doctor import main as doctor
 from .formatting import clean
 from .picker import follow_picker
 from .preview import preview_agent
@@ -48,6 +49,12 @@ def run_in_new_view(action, *args, opening=None):
 
 
 def main(args):
+    if args == ["doctor"]:
+        return doctor()
+    if args == ["doctor", "--json"]:
+        return doctor(json_output=True)
+    if args[:1] == ["doctor"]:
+        sys.exit("Usage: hr doctor [--json]")
     if args == ["bind-overlay-clicks"]:
         return bind_overlay_clicks()
     if len(args) == 4 and args[0] == "open-toast":
@@ -64,7 +71,7 @@ def main(args):
     local_bin = Path.home() / ".local" / "bin"
     if not shutil.which("hc") and os.access(local_bin / "hc", os.X_OK):
         os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", os.defpath), str(local_bin)])
-    if len(args) in (2, 3) and args[0] == "preview-agent":
+    if len(args) in (2, 3, 4) and args[0] == "preview-agent":
         return preview_agent(*args[1:])
     if args in (["follow-picker", "agents"], ["follow-picker", "attention"]):
         return follow_picker(args[1] == "attention")
@@ -133,7 +140,7 @@ def main(args):
                 tmux("display-message", "-c", args[1], "-d", "8000", "-l", message)
             return
 
-    sys.exit("Usage: tmux-agent-panes run PROGRAM [ARG ...] | attach ADDRESS | status | restart")
+    sys.exit("Usage: tmux-agent-panes run PROGRAM [ARG ...] | attach ADDRESS | status | restart | doctor [--json]")
 
 
 def entrypoint():

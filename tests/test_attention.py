@@ -16,7 +16,7 @@ import termios
 import tempfile
 import time
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,7 +26,7 @@ from agent_panes.bridge import Bridge
 from agent_panes.checkouts import CheckoutIndex, checkout_id, in_checkout
 from agent_panes.control import has_floating_panes
 from agent_panes.ipc import request
-from agent_panes.monitor import supports_monitor
+from agent_panes.monitor import frame_update, supports_monitor
 from agent_panes.picker import queue_row, supports_live_picker
 
 # Use Kiro's OSC 7501 wire format. Reading stdin also exercises hc attach.
@@ -43,6 +43,10 @@ for line in sys.stdin:
         report("blocked:kind=permission")
     elif line.strip() == "paint":
         print("\033[31mCOLOR-LINE" + "." * 180 + "END-OF-LINE\033[0m", flush=True)
+    elif line.strip() == "first-mark":
+        print("FIRST-AGENT-MARK", flush=True)
+    elif line.strip() == "second-mark":
+        print("SECOND-AGENT-MARK", flush=True)
     elif line.strip() == "title":
         print("\033]0;agent-busy-title\007TITLE-REPORTED", flush=True)
     elif line.strip() == "title-burst":
@@ -51,6 +55,12 @@ for line in sys.stdin:
             print(f"\033]0;Working {i}\007", flush=True)
             time.sleep(.025)
         print("\033[2J\033[H\033]0;LATEST-TITLE\007PREVIEW-UPDATED", flush=True)
+    elif line.strip() == "title-churn":
+        import time
+        for i in range(160):
+            print(f"\033]0;Working {i}\007", flush=True)
+            time.sleep(.025)
+        print("\033]0;LATEST-CHURN-TITLE\007TITLE-CHURN-DONE", flush=True)
     elif line.strip() == "auth":
         report("blocked:kind=auth")
     elif line.strip() == "answer":
@@ -75,6 +85,13 @@ class SnapshotTest(unittest.TestCase):
             self.assertFalse(in_checkout(term, str(outer)))
             self.assertTrue(in_checkout(term, str(inner)))
             self.assertEqual(checkout_id(str(alias)), str(inner))
+
+    def test_monitor_only_rewrites_changed_rows_and_clears_old_text(self):
+        before = ["Agents", "working long name", "working stable"]
+        after = ["Agents", "working x", "working stable"]
+        self.assertEqual(frame_update(before, before), "")
+        self.assertEqual(frame_update(before, after), "\x1b[2;1H\x1b[2Kworking x")
+        self.assertEqual(frame_update(before, after[:2]), frame_update(None, after[:2]))
 
     def test_state_colors_preserve_addresses_and_plain_text(self):
         for state, sgr in (("blocked", "1;33"), ("working", "36"), ("error", "1;31"),
@@ -140,12 +157,54 @@ class SnapshotTest(unittest.TestCase):
             state = Bridge(AsyncMock())
             await state.event({"seq": 0, "terminals": [{"address": "t1", "state": "live"}]})
             state.monitors.dirty.clear()
+            cursor = state.cursor
             event = {"terminal": "t1", "type": "title", "data": {"title": "Kiro"}}
             for seq in (1, 2):
                 await state.event(dict(event, seq=seq))
             self.assertEqual(state.core.terminals["t1"]["title"], "Kiro")
+            self.assertEqual(state.revision, 1)
+            await asyncio.wait_for(state.titles.pending["t1"], 2)
+            self.assertEqual(state.titles.visible["t1"], "Kiro")
+            self.assertEqual(state.cursor, cursor)
             self.assertEqual(state.revision, 2)
             self.assertFalse(state.monitors.dirty.is_set())
+        asyncio.run(run())
+
+    def test_other_agent_can_block_while_a_title_is_pending(self):
+        async def run():
+            state = Bridge(AsyncMock())
+            terms = [{"address": key, "state": "live", "cwd": "/nonexistent", "title": key}
+                     for key in ("t1", "t2")]
+            await state.event({"seq": 0, "terminals": terms})
+            await state.event({"seq": 1, "type": "title", "terminal": "t1",
+                               "data": {"title": "spinner"}})
+            await state.event({"seq": 2, "type": "status", "terminal": "t2",
+                               "data": {"status": {"state": "blocked"}}})
+            first, second = (await state.snapshot())["terminals"]
+            self.assertEqual(first["title"], "t1")
+            self.assertEqual(second["status"]["state"], "blocked")
+            self.assertEqual(state.count, 1)
+            await state.event({"seq": 3, "type": "removed", "terminal": "t1"})
+            self.assertFalse(state.titles.pending)
+            self.assertNotIn("t1", state.titles.visible)
+        asyncio.run(run())
+
+    def test_picker_subscription_rejects_unknown_versions_and_drops_stalled_writers(self):
+        async def run():
+            state = Bridge(AsyncMock())
+            feed = state.picker_feed
+            reader = asyncio.StreamReader()
+            writer = AsyncMock()
+            with self.assertRaisesRegex(ValueError, "version"):
+                await feed.serve(reader, writer, 999)
+            self.assertEqual(feed.subscribers, 0)
+            writer.write = Mock()
+            writer.transport = Mock()
+            writer.drain.side_effect = asyncio.TimeoutError
+            await asyncio.wait_for(feed.serve(reader, writer, 1), 2)
+            writer.transport.abort.assert_called_once()
+            self.assertEqual(feed.subscribers, 0)
+            self.assertEqual(feed.frames, 0)
         asyncio.run(run())
 
 
@@ -539,6 +598,127 @@ class AttentionTest(unittest.TestCase):
         self.wait_for_text(b"LATEST-TITLE", b"PREVIEW-UPDATED")
         self.assertLessEqual(captures() - before, 4)
 
+    def test_live_picker_debounces_four_seconds_of_title_churn_and_keeps_blocked_updates(self):
+        if not supports_live_picker():
+            self.skipTest("live reload requires fzf 0.73+")
+        pane = self.start_agent()
+        self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
+        self.tmux("set-option", "-s", "message-limit", "1000")
+
+        def captures():
+            return self.tmux("show-messages").count("capture-pane -J")
+
+        self.key(b"A")
+        self.wait_for_text(b"Terminal")
+        self.wait(lambda: captures() > 0)
+        before = captures()
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        self.wait(lambda: request(endpoint, "diagnostics")["frames"] >= 1)
+        baseline = request(endpoint, "diagnostics")
+        started = time.monotonic()
+        self.command(pane, "title-churn")
+        self.wait(lambda: "TITLE-CHURN-DONE" in self.tmux("capture-pane", "-p", "-t", pane))
+        elapsed = time.monotonic() - started
+        self.assertGreaterEqual(elapsed, 3.8, "the churn fixture should exercise a sustained update stream")
+
+        # A trailing update is useful for a fresh preview, while intermediate
+        # OSC title changes should be folded into one final preview capture.
+        self.wait_for_text(b"LATEST-CHURN-TITLE")
+        self.wait(lambda: captures() > before)
+        after_quiet = captures()
+        time.sleep(1.0)
+        self.assertEqual(captures(), after_quiet, "picker preview should settle after title churn stops")
+        self.assertLessEqual(after_quiet - before, 2, "title churn triggered repeated preview captures")
+        metrics = request(endpoint, "diagnostics")
+        self.assertEqual(metrics["subscribers"], 1)
+        self.assertEqual(metrics["frames"] - baseline["frames"], 1)
+        self.assertEqual(metrics["title_updates"] - baseline["title_updates"], 1)
+        self.assertGreater(metrics["title_events"], baseline["title_events"])
+
+        self.command(pane, "block")
+        self.wait_for_text(b"permission")
+        self.wait(lambda: captures() > after_quiet)
+
+    def test_live_picker_reconnects_after_bridge_restart_and_unsubscribes_on_close(self):
+        if not supports_live_picker():
+            self.skipTest("live reload requires fzf 0.73+")
+        pane = self.start_agent()
+        self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
+        self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
+        current = lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+
+        self.key(b"A")
+        self.wait_for_text(b"Search")
+        self.wait(lambda: request(current(), "diagnostics")["subscribers"] == 1)
+        old_endpoint = current()
+
+        self.tmux("run-shell", "tmux-agent-panes restart")
+        self.wait(lambda: not Path(old_endpoint).exists())
+        self.wait(lambda: current() != old_endpoint)
+        self.wait(lambda: request(current(), "diagnostics")["subscribers"] == 1)
+        env = {**self.env, "TMUX": self.tmux("display", "-p", "#{socket_path},#{pid},0")}
+        report = json.loads(sp.check_output(["hr", "doctor", "--json"], env=env, timeout=5))
+        self.assertTrue(report["bridge"]["available"])
+        self.assertEqual(report["bridge"]["subscribers"], 1)
+        frames = report["bridge"]["frames"]
+
+        # A status transition after the handoff must still reach the open UI.
+        self.command(pane, "block")
+        self.wait_for_text(b"permission")
+        self.wait(lambda: request(current(), "diagnostics")["frames"] > frames)
+
+        os.write(self.client, b"\x1b")
+        self.wait(lambda: request(current(), "diagnostics")["subscribers"] == 0)
+
+    def test_live_picker_reuses_selected_preview_for_other_agent_changes(self):
+        if not supports_live_picker():
+            self.skipTest("live reload requires fzf 0.73+")
+        self.tmux("setenv", "-t", "work", "TMPDIR", str(self.root))
+        first = self.start_agent()
+        second = self.start_agent()
+        self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
+        self.command(first, "first-mark")
+        self.wait(lambda: "FIRST-AGENT-MARK" in self.tmux("capture-pane", "-p", "-t", first))
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+
+        self.key(b"A")
+        self.wait_for_text(b"Search", b"FIRST-AGENT-MARK")
+        self.wait(lambda: request(endpoint, "diagnostics")["subscribers"] == 1)
+        self.wait(lambda: request(endpoint, "diagnostics")["preview_requests"] >= 1)
+        cache, = self.root.glob("agent-panes-*/preview")
+        self.assertEqual(cache.stat().st_mode & 0o077, 0)
+        self.assertEqual(cache.parent.stat().st_mode & 0o077, 0)
+        initial = request(endpoint, "diagnostics")["preview_requests"]
+
+        # A change to the other row should update the list without rerunning
+        # the selected agent's preview command.
+        before_frames = request(endpoint, "diagnostics")["frames"]
+        self.command(second, "block")
+        self.wait_for_text(b"permission")
+        self.wait(lambda: request(endpoint, "diagnostics")["frames"] > before_frames)
+        time.sleep(.75)
+        self.assertEqual(request(endpoint, "diagnostics")["preview_requests"], initial)
+
+        # Ctrl-R invalidates the cached preview after the selected pane changes.
+        self.command(first, "paint")
+        self.wait(lambda: "COLOR-LINE" in self.tmux("capture-pane", "-p", "-t", first))
+        os.write(self.client, b"\x12")
+        self.wait_for_text(b"COLOR-LINE")
+        self.wait(lambda: request(endpoint, "diagnostics")["preview_requests"] > initial)
+        refreshed = request(endpoint, "diagnostics")["preview_requests"]
+
+        # A newly selected row must render its own current terminal contents.
+        self.command(second, "second-mark")
+        self.wait(lambda: "SECOND-AGENT-MARK" in self.tmux("capture-pane", "-p", "-t", second))
+        # The blocked row moves ahead of the selected first agent, so move up
+        # to select that newly inserted row.
+        os.write(self.client, b"\x1b[A")
+        self.wait_for_text(b"SECOND-AGENT-MARK")
+        self.wait(lambda: request(endpoint, "diagnostics")["preview_requests"] > refreshed)
+        os.write(self.client, b"\x1b")
+        self.wait(lambda: request(endpoint, "diagnostics")["subscribers"] == 0)
+        self.wait(lambda: not cache.parent.exists())
+
     def test_empty_attention_picker_refills(self):
         if not supports_live_picker():
             self.skipTest("live reload requires fzf 0.73+")
@@ -596,6 +776,17 @@ class AttentionTest(unittest.TestCase):
         notice = " message: " + ROOT.name + " · kiro-cli needs input"
         self.assertIn(clients["work"] + notice, messages)
         self.assertNotIn(clients["monitor"] + notice, messages)
+
+    def test_manual_preview_refresh_in_snapshot_mode(self):
+        self.tmux("set-option", "-g", "@agent-panes-picker-live", "off")
+        agent = self.start_agent()
+        self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", agent))
+        self.key(b"A")
+        self.wait_for_text(b"AGENT-READY")
+        self.command(agent, "paint")
+        self.wait(lambda: "COLOR-LINE" in self.tmux("capture-pane", "-p", "-t", agent))
+        os.write(self.client, b"\x12")
+        self.wait_for_text(b"COLOR-LINE")
 
     def test_preview_keeps_colors_from_an_attached_pane(self):
         agent = self.start_agent()

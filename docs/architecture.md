@@ -42,8 +42,11 @@ or open another view in a split. New views register against the original Core
 address. The pane metadata also drives automatic naming and attached previews.
 View registration disables terminal-driven tmux pane titles while attached
 when the pane inherits its setting. Matching view cleanup restores inheritance.
-Core title changes still reach the picker, and repeated titles leave its
-revision alone.
+Core title events update the bridge's current terminal state. For picker
+snapshots, a title must remain unchanged for 750 ms before it is exposed, so
+rapid progress-title churn does not repeatedly rebuild the list. Status and
+attention changes bypass this delay. Title events do not advance the workspace
+feed cursor, so Workspaces does not wake for title-only updates.
 
 `panes.py` ranks views for both focus and preview. It prefers the invoking
 session, then an attached view, and favors the current pane or window.
@@ -72,9 +75,11 @@ Agents to attach it elsewhere.
   the snapshot without replaying old toasts. The bridge publishes state and
   enqueues delivery separately so a stale tmux toast target can lose the
   toast while consumers still receive the transition.
-- `picker.py` combines bursts of Core revisions into at most two row updates
-  per second per open picker. It compares rendered rows before asking fzf to
-  reload and lets fzf refresh the selected preview.
+- `subscriptions.py` combines bursts of Core revisions into at most two frames
+  per second per open picker. `live_picker.py` compares rendered rows before asking fzf to
+  reload. Ctrl-R explicitly refreshes the selected preview, including when
+  automatic live updates are disabled. The title quiet period is tracked per
+  terminal. Status changes keep the normal picker pacing.
 - `rpc.py` uses a separate, lazily opened `hc connect` for serialized request
   and reply calls. The event connection carries only notifications after its
   initial snapshot. Keeping the two connections independent lets launch and
@@ -89,7 +94,10 @@ Agents to attach it elsewhere.
   toast goes through the same navigation path as Agents.
 - `monitor.py` renders the current Core state into an empty floating tmux
   pane through `display-message -I`. An event wakes the renderer when
-  Core state or the tmux layout changes. The pane option
+  Core state or the tmux layout changes. At a fixed size, a single pane
+  write replaces just the rows that changed. Initial paints and resizes
+  redraw the whole panel. Click targets update even when the displayed
+  labels are identical. The pane option
   `@agent-panes-monitor` lets the bridge recover an existing panel after a
   restart and lets Workspaces omit it from navigation.
 
@@ -99,8 +107,8 @@ describes the wire protocol. Use `hc schema` to inspect the installed version.
 ## Local interfaces and extension points
 
 The plugin socket is a Unix socket in a private temporary directory. Its
-path is published in `@agent-panes-bridge`. Each connection exchanges one
-newline-delimited JSON request and response. Responses contain `result`
+path is published in `@agent-panes-bridge`. Each connection accepts one newline-delimited JSON request. Most commands
+return a single response. A subscription returns a stream of responses. Responses contain `result`
 or `error`. The socket is an internal, same-user interface.
 
 `lifecycle.py` compares the installed bridge fingerprint with the one reported
@@ -114,6 +122,8 @@ job environment and reconstructs its state from Core and tmux.
 | --- | --- |
 | `capabilities`, `shutdown` | Read the running build and request a graceful handoff. |
 | `snapshot`, `wait` | Read live Core state and revisions for Agents, Attention, and Workspaces. Snapshots also advertise the attachment API version. |
+| `subscribe-picker` | Stream versioned live snapshots for Agents and Attention. |
+| `diagnostics` | Return versioned, process-local counters and Core readiness for `hr doctor`. |
 | `workspace-feed` | Read or long-poll the versioned checkout-scoped agent projection. |
 | `workspace-launch` | Open a tmux pane in the selected checkout and start the regular foreground launch flow in it. |
 | `launch` | Start a Core terminal and register its initial view. |
@@ -149,3 +159,62 @@ terminals would need endpoint-aware identity and explicit handling for
 unavailable machines. PR creation and CI results would need their own event
 source, such as a GitHub integration or an explicit agent hook. Core's terminal
 status remains the source for waiting and turn-state notifications.
+
+## Live picker subscriptions
+
+The bridge advertises `picker_api: 1` in `capabilities`. A client opens a
+dedicated connection and sends `{"method":"subscribe-picker","version":1}`.
+Each newline-delimited frame contains `version` and a complete snapshot in
+`result`. The first snapshot establishes the baseline. Reconnects start from
+a new baseline, so a client never has to replay missed events or compare
+revision numbers across bridge generations.
+
+- `subscriptions.py` waits on bridge revisions and sends at most two frames
+  per second per subscriber. It reads the newest state after pacing and
+  bounds writes with a timeout. Client EOF cancels idle waits. Existing
+  one-shot requests and the Workspaces cursor keep their own contracts.
+- `live_picker.py` runs in the popup's existing Python process. It passes
+  snapshots to the row renderer, updates waiting ages locally every 15 seconds
+  when needed, and atomically replaces the rows file only on a visible change.
+  A private FIFO wakes the fzf load binding. The shell reads a newline and
+  returns a fixed reload action. Agent output stays in the data file.
+- `picker.py` owns row layout, filtering and compatibility. An older bridge
+  uses the previous long-poll helper. An older fzf or disabled live mode
+  uses a snapshot. The preview command remains independent of the feed.
+- `preview_cache.py` gives each live row a hidden key based on the terminal
+  identity, title, status, attachment and Core snapshot generation. The key
+  excludes formatted age and the global revision. On asynchronous list
+  reloads the fzf shell reads the key and content from one file descriptor.
+  A match skips Python startup, view resolution and pane capture. A fresh
+  capture uses the shared view policy and atomically replaces the file.
+  Selection changes bypass reuse and Ctrl-R explicitly clears the file.
+  Detached Core reads stream directly, without writing a preview file.
+  Keep the cache inside the private popup directory. Terminal contents may
+  be sensitive and must stay out of shared state, logs and diagnostics.
+
+Keep new consumers independent of fzf. Reuse the snapshot stream for the
+same state, or define a separate versioned projection when a consumer needs
+different fields or wakeup rules. Keep terminal content out of diagnostics.
+
+## Checking picker refresh costs
+
+Run the isolated regression with fzf 0.73 or newer.
+
+```sh
+python3 -B tests/test_attention.py AttentionTest.test_live_picker_debounces_four_seconds_of_title_churn_and_keeps_blocked_updates
+```
+
+The probe changes its title 160 times over four seconds. The test counts
+preview captures in the tmux command log, checks that the final title appears,
+then checks that a permission request still updates the picker.
+
+In a separate two-agent comparison, the picker previewed one agent while the
+other emitted that burst. Version 0.7.4 captured the selected pane six times
+during the burst and once more afterward. With per-terminal title settling,
+the same run produced zero captures during the burst and one afterward.
+That comparison preceded preview reuse. With the cache enabled, a second
+test kept the first agent selected while another agent alternated between
+blocked and working four times. The preview request count stayed at one
+until Ctrl-R raised it to two.
+These counts measure redundant work. CPU usage and input latency depend on
+the host and workload.

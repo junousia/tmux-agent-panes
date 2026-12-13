@@ -235,15 +235,18 @@ class Monitors:
             self.dirty.clear()
             async with self.lock:
                 try:
-                    blocking = core.ready and any(blocked(t) for t in core.terminals.values())
+                    # Core can reconnect while tmux commands are in flight. Keep
+                    # readiness and blocked state from the same revision.
+                    ready = core.ready
+                    blocking = ready and any(blocked(t) for t in core.terminals.values())
                     changed = self.blocking != blocking
                     self.blocking = blocking
-                    if core.ready and not blocking:
+                    if ready and not blocking:
                         self.suppressed.clear()
                     if self.visible or changed or (self.settings.auto and blocking):
                         await self.read_settings()
                         if self.visible or self.settings.auto:
-                            await self.refresh(core)
+                            await self.refresh(core, ready)
                 except (OSError, ValueError, asyncio.TimeoutError):
                     logging.getLogger(__name__).debug("Unable to refresh Agents monitors", exc_info=True)
 
@@ -256,9 +259,9 @@ class Monitors:
                     targets[window] = (pane, int(columns), int(rows))
         return targets
 
-    async def refresh(self, core):
+    async def refresh(self, core, ready):
         panes = await self.tmux.command("list-panes", "-a", "-f", FILTER, "-F", FIELDS)
-        targets = await self.auto_targets(core.ready)
+        targets = await self.auto_targets(ready)
         active = {}
         visible = False
         for line in dict.fromkeys(panes):
@@ -275,7 +278,7 @@ class Monitors:
                 if width < 4 or height < 3:
                     continue  # Wait for the next layout change in a tiny window.
                 mode = "attention" if marker == "auto" else self.settings.mode
-                lines, addresses = frame(core.terminals.values(), core.ready, width - 2, height - 2, theme, mode)
+                lines, addresses = frame(core.terminals.values(), ready, width - 2, height - 2, theme, mode)
                 width, height, x, y = self.settings.geometry(columns, rows, len(lines) + 2)
                 resized = (old_width, old_height) != (width - 2, height - 2)
                 if resized:

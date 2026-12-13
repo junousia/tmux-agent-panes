@@ -213,6 +213,9 @@ class SnapshotTest(unittest.TestCase):
 
 class AttentionTest(unittest.TestCase):
     def setUp(self):
+        # Leave room for the detached badge after long checkout and branch names.
+        if self._testMethodName == "test_selecting_a_detached_agent_from_workspace_details":
+            self.client_width = 300
         tmp = tempfile.TemporaryDirectory()
         def cleanup():
             # A stopping daemon can still write its last state file.
@@ -247,7 +250,7 @@ class AttentionTest(unittest.TestCase):
 
     def attach_client(self, session):
         master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, getattr(self, "client_width", 160), 0, 0))
         os.set_blocking(master, False)
         self.addCleanup(os.close, master)
         try:

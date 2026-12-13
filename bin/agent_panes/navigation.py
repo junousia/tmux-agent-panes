@@ -1,4 +1,5 @@
 """Agent picker entry points and tmux pane navigation."""
+import asyncio
 import os
 import subprocess as sp
 
@@ -46,9 +47,15 @@ def navigate(action, client, client_pid, source, cwd=None):
              "-b", "rounded", "-T", title,
              LAUNCHER, "pick-" + action, client, client_pid, source)
         return
+    native = False
+    if action == "pick-agents" and output("tmux", "show-option", "-gqv", "@agent-panes-ui") != "fzf":
+        try:
+            native = (bridge_request("capabilities") or {}).get("dashboard_api") == 1
+        except (OSError, ValueError):
+            pass
     track = (action.startswith("pick-")
              and output("tmux", "show-option", "-gqv", "@agent-panes-picker-live") != "off"
-             and supports_live_picker())
+             and (native or supports_live_picker()))
     if not terms and not track:
         message = "No agents need input" if attention else "No live local Core terminals"
         tmux("display-message", "-c", client, message)
@@ -56,7 +63,11 @@ def navigate(action, client, client_pid, source, cwd=None):
     if action == "attention":
         term = terms[0]
     else:
-        selected = choose(terms, attention, track, client, cwd)
+        if native:
+            from .dashboard import choose_native
+            selected = asyncio.run(choose_native(terms, client, cwd, track))
+        else:
+            selected = choose(terms, attention, track, client, cwd)
         if not selected or not selected[0]:
             return
         address, split = selected

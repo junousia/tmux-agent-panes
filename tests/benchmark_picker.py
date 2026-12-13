@@ -62,6 +62,8 @@ def benchmark(root):
         parents = {}
         for role in (b"watch", b"pick-agents", b"fzf"):
             matches = [path for path, command in tasks if command == role]
+            if role == b"fzf" and not matches:
+                continue  # Native dashboard runs inside pick-agents.
             if len(matches) != 1:
                 raise RuntimeError(f"Expected one isolated {role!r} process, found {len(matches)}")
             parents[role.decode()] = matches[0]

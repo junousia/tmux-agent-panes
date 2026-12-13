@@ -14,6 +14,7 @@ import subprocess as sp
 import sys
 import termios
 import tempfile
+import errno
 import time
 import unittest
 from unittest.mock import AsyncMock, Mock
@@ -211,7 +212,17 @@ class SnapshotTest(unittest.TestCase):
 class AttentionTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
+        def cleanup():
+            # A stopping daemon can still write its last state file.
+            for attempt in range(6):
+                try:
+                    return tmp.cleanup()
+                except OSError as exc:
+                    if exc.errno != errno.ENOTEMPTY or attempt == 5:
+                        raise
+                    time.sleep(0.05)
+
+        self.addCleanup(cleanup)
         self.root = Path(tmp.name)
         self.env = {k: v for k, v in os.environ.items()
                     if not k.startswith(("HC_", "TMUX"))}
@@ -597,8 +608,7 @@ class AttentionTest(unittest.TestCase):
 
         self.wait(live_rows)
         os.write(self.client, b"\x0f")
-        self.wait(lambda: any("permission" in path.read_text()
-                              for path in self.root.glob("agent-panes-*/rows")))
+        self.wait_for_text(b"permission", b"Terminal")
         self.wait(lambda: any("capture-pane -J" in line for line in self.tmux("show-messages").splitlines()))
         os.write(self.client, b"\r")
         self.wait(lambda: self.active() == agent)
@@ -765,6 +775,7 @@ class AttentionTest(unittest.TestCase):
     def test_live_picker_reuses_selected_preview_for_other_agent_changes(self):
         if not supports_live_picker():
             self.skipTest("live reload requires fzf 0.73+")
+        self.tmux("set-option", "-g", "@agent-panes-ui", "fzf")
         self.tmux("setenv", "-t", "work", "TMPDIR", str(self.root))
         first = self.start_agent()
         second = self.start_agent()

@@ -4,7 +4,7 @@ Run a coding agent interactively in the current tmux pane. Herdr Core owns
 the terminal so you can leave the pane and reattach later. The plugin browses
 local Core terminals across all sessions on the current tmux server.
 
-![Agents popup showing a waiting Kiro agent, a working Codex agent, a completed Claude agent, and a terminal preview](docs/screenshots/agents.png)
+![Native Agents dashboard with status groups and a terminal preview](docs/screenshots/dashboard.png)
 
 ## Install
 
@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.9.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.10.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -92,41 +92,67 @@ redraw the status bar. The Agents picker still displays Core's titles. Set
 | W | Toggle the floating Agents monitor in this window. | @agent-panes-monitor-key |
 
 Set binding options before loading the plugin. Use `off` to skip a binding.
-Only attachments made through this plugin register their pane. The original
-launch directory identifies the checkout in the picker. With fzf 0.73 or newer,
-the open picker follows Core events. Agents can appear, change state, move, or
-exit while you search. It combines bursts of events and reloads at most twice
-per second. Your query stays in place, and the cursor follows the
-selected terminal as long as it still matches. An open attention picker can
-empty and refill as agents resume or request input. Earlier fzf versions show
-the latest snapshot each time you open the picker. Use
-`set -g @agent-panes-picker-live off` for the same snapshot behavior on slower
-machines. Waiting agents come first, oldest request first. The row
-shows how long each agent has waited and includes the reason or message the
-agent supplied. In the live picker, rapidly changing terminal titles settle
-after a 750 ms quiet period for that agent. State changes such as a new request
-for input bypass the title delay. Press **Ctrl-R** to refresh the selected agent's
-preview at any time, including when live updates are disabled.
 
-The live picker keeps one attached pane preview in its private temporary
-directory while open. Changes to other agents and waiting times can reuse it.
-Moving to another agent or pressing **Ctrl-R** fetches fresh output. The
-preview file is removed when the popup closes normally.
+## Agents dashboard
 
-In both pickers, yellow marks blocked agents, cyan marks working agents,
-green marks done, and
-red marks errors. Idle agents and programs without a status report (live) use
-the default text color. The labels also work in
-monochrome with `NO_COLOR=1` in the tmux environment.
+Open **prefix + A** to browse the current server's local agents. Type to
+filter by name, address, checkout, status or title. Search matches characters
+in order, and separate words can match different fields. The selection stays
+with the same agent as the list changes. Use **Ctrl-U** to clear the query.
 
-The picker uses a rounded popup, a `Search ›` prompt,
-and a terminal preview that moves below the list when space is tight. Ctrl-/
-toggles the preview. An attached agent's preview preserves tmux pane colours
-and clips long lines to the preview width. Detached agents use Core's
-plain-text snapshot. The picker inherits the Axolotl palette when available.
+| Key | Action |
+| --- | --- |
+| ↑ / ↓ or Page Up / Page Down | Select an agent |
+| Enter / Ctrl-S | Focus or attach the agent / open another view in a split |
+| Tab | Cycle through status, workspace, repository and ungrouped views |
+| Ctrl-N | Edit the selected agent's display name. Enter saves and Esc cancels. Clear the name to restore the default. |
+| Ctrl-O | Open the actions menu |
+| Ctrl-/ | Hide or show the preview |
+| Ctrl-L | Toggle continuous preview of the selected agent |
+| Ctrl-R | Refresh the list and selected preview immediately |
+| Esc | Close the dashboard |
 
-A single waiting agent is a direct jump. The picker opens when several agents
-need input. Back keeps up to 32 jumps per tmux client.
+With mouse reporting enabled, click a row to select, double-click to open
+or right-click for actions. The wheel changes selection over the list and
+scrolls terminal output over the preview.
+
+Workspace grouping uses the launch checkout. Repository grouping puts linked
+Git worktrees under their shared repository while retaining the individual
+checkout on each row. Grouping never changes Workspaces navigation.
+
+Use `hr list` to find an agent's address. For example, `hr name t3 "API review"`
+sets a display name and `hr name t3` clears it. Names appear in the dashboard,
+monitor, inbox and workspace feed. They survive bridge restarts on the same
+tmux server. Your shell prompt, tmux window name and Core command stay intact.
+
+### Live updates and compatibility
+
+The default dashboard updates on bridge events and holds the selected
+preview in memory. It redraws only changed rows in each column. Terminal
+colors are preserved and long lines are clipped. Narrow windows put the
+preview below the list when there is room. Set `NO_COLOR=1` for monochrome.
+
+For continuous output, press **Ctrl-L**. This mode checks only the selected
+agent, starting at one second and backing off to eight seconds when unchanged.
+It stops when you hide the preview or close the popup. On slower hosts,
+leave it off and use **Ctrl-R** when you need fresh output.
+
+```tmux
+# Optional defaults
+set -g @agent-panes-group workspace
+set -g @agent-panes-preview-live on
+```
+
+`@agent-panes-group` accepts `status` (default), `workspace`, `repository`
+or `none`. Use `set -g @agent-panes-picker-live off` for a snapshot on open.
+The native dashboard requires a 0.10 or newer bridge. Older bridges and
+`set -g @agent-panes-ui fzf` use the [classic picker](docs/screenshots/agents.png).
+
+The classic Agents picker and the multiple-agent **prefix + Alt-a** picker
+follow events with fzf 0.73 or newer. Their live preview cache keeps one
+attached screen in the private popup directory until normal close. With an
+older fzf they open a snapshot. A single waiting agent remains a direct jump.
+**Prefix + Alt-b** retraces up to 32 jumps per tmux client.
 
 ## Attention inbox
 
@@ -207,6 +233,11 @@ They survive a bridge restart. The bridge keeps recent history (normally
 that may be sensitive. A new tmux server starts with separate state.
 
 ## Agents monitor
+
+Choose a compact count, waiting-only panel or expanded list with all live
+agents. You can also choose a corner, set the maximum dimensions or open
+the panel automatically when an agent needs input.
+See [monitor options and examples](docs/monitor.md).
 
 On tmux 3.8 or newer, press **`prefix + W`** (uppercase) to toggle a live summary in the
 lower-right corner. It stays open in that window, including over a zoomed
@@ -296,7 +327,7 @@ notifications. It also shows how to verify which plugin is loaded.
 ## Development
 
 See the [architecture guide](docs/architecture.md) and [repository instructions](AGENTS.md).
-Run the integration suite with `python3 -B tests/test_attention.py`. It starts
+Run the integration suite with `python3 -B -m unittest discover -s tests`. It starts
 its own tmux server and Core session. Set `TEST_TMUX_WORKSPACES` to a
 tmux-git-workspaces checkout to include the combined picker workflow.
 

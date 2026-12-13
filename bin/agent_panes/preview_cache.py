@@ -8,7 +8,7 @@ import tempfile
 
 def preview_key(terminal):
     # Exclude formatted waiting ages and other terminals' revisions.
-    fields = ("address", "cwd", "name", "agent", "labels", "status", "status_ms",
+    fields = ("address", "cwd", "name", "display_name", "agent", "labels", "status", "status_ms",
               "title", "attached", "created_ms", "turn_announced", "preview_epoch")
     data = [terminal.get(key) for key in fields]
     return hashlib.blake2s(json.dumps(data, sort_keys=True).encode(), digest_size=16).hexdigest()

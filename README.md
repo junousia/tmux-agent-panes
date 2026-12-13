@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.11.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.12.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -186,10 +186,19 @@ older fzf they open a snapshot. A single waiting agent remains a direct jump.
 Press **prefix + Alt-i** to see pending requests, errors, completed turns and
 exits across all sessions on this tmux server. Requests for input come first,
 oldest first. The inbox uses the reason Core reports. An unspecified request
-appears as **input**. The popup shows a snapshot so the selection stays put
-as you read. Press **Ctrl-R** to refresh.
+appears as **input**. The native popup follows incoming requests and changes
+from other clients. Selection stays on the same item while it remains visible,
+even when several requests come from the same agent.
 
-![Attention inbox with permission, question, error and completion rows](docs/screenshots/inbox.png)
+Search by typing, or combine filters like `kind:permission id:t1`. Here
+`id:` matches the terminal address. In History, try `state:snoozed` or
+`state:acknowledged`. Press **Ctrl-U** to clear the search. Use the arrow
+keys, Page Up and Page Down, or the mouse wheel to move. Double-click to open.
+
+Set `@agent-panes-picker-live off` for manual refresh. Older bridges and
+`@agent-panes-ui fzf` use the classic snapshot popup.
+
+![Live Inbox with permission, question and completion rows](docs/screenshots/native-inbox.png)
 
 | Key | Action |
 | --- | --- |

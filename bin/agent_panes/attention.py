@@ -10,12 +10,14 @@ import time
 from .core import agent_name
 from .inbox import Inbox, INPUT, PRIORITY
 from .policies import Policies
+from .subscriptions import InboxFeed
 
 
 class Attention:
     def __init__(self, bridge):
         self.bridge = bridge
         self.inbox = Inbox()
+        self.feed = InboxFeed(bridge)
         self.policies = Policies()
         self.path = None
         self.server = None
@@ -60,6 +62,7 @@ class Attention:
                 pass
 
     def save(self):
+        self.feed.invalidate()
         if self.path is None:
             return
         data = dict(aliases=self.bridge.names.aliases if self.bridge else {},

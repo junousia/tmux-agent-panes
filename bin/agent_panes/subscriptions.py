@@ -8,10 +8,11 @@ from .ipc import socket_path
 
 
 PICKER_API = 1
+INBOX_STREAM = 1
 MIN_INTERVAL = 0.5
 
 
-class PickerFeed:
+class Subscription:
     """One producer per listener. Slow readers skip intermediate revisions."""
 
     def __init__(self, bridge):
@@ -20,8 +21,8 @@ class PickerFeed:
         self.frames = 0
 
     async def serve(self, reader, writer, version):
-        if version != PICKER_API:
-            raise ValueError("Unsupported picker subscription version")
+        if version != self.version:
+            raise ValueError("Unsupported subscription version")
         self.subscribers += 1
         # The subscriber sends no more requests. EOF cancels an idle wait.
         tasks = (asyncio.create_task(self.send(writer)), asyncio.create_task(reader.read(1)))
@@ -34,6 +35,21 @@ class PickerFeed:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             self.subscribers -= 1
+
+    async def write_frame(self, writer, result):
+        frame = {"version": self.version, "result": result}
+        writer.write(json.dumps(frame).encode() + b"\n")
+        try:
+            await asyncio.wait_for(writer.drain(), 5)
+        except asyncio.TimeoutError:
+            writer.transport.abort()
+            return False
+        self.frames += 1
+        return True
+
+
+class PickerFeed(Subscription):
+    version = PICKER_API
 
     async def send(self, writer):
         bridge = self.bridge
@@ -52,19 +68,46 @@ class PickerFeed:
                 return
             snapshot = await bridge.snapshot()
             revision = snapshot["revision"]
-            frame = {"version": PICKER_API, "result": snapshot}
-            writer.write(json.dumps(frame).encode() + b"\n")
-            try:
-                await asyncio.wait_for(writer.drain(), 5)
-            except asyncio.TimeoutError:
-                # A non-reading client must not hold up bridge replacement.
-                writer.transport.abort()
+            if not await self.write_frame(writer, snapshot):
                 return
-            self.frames += 1
             next_frame = time.monotonic() + MIN_INTERVAL
 
 
-async def picker_snapshots(path):
+class InboxFeed(Subscription):
+    """Send wakeups only. Clients always read the current view by item ID."""
+
+    version = INBOX_STREAM
+
+    def __init__(self, bridge):
+        super().__init__(bridge)
+        self.listeners = set()
+
+    def invalidate(self):
+        for listener in self.listeners:
+            listener.set()
+
+    async def send(self, writer):
+        changed = asyncio.Event()
+        self.listeners.add(changed)
+        try:
+            changed.set()
+            while not self.bridge.stopping.is_set():
+                await changed.wait()
+                if self.bridge.stopping.is_set():
+                    return
+                changed.clear()
+                if not await self.write_frame(writer, True):
+                    return
+                await asyncio.sleep(MIN_INTERVAL)
+        finally:
+            self.listeners.discard(changed)
+
+
+def picker_snapshots(path):
+    return snapshots(path, "subscribe-picker", PICKER_API)
+
+
+async def snapshots(path, method, version):
     """Reconnect with a complete snapshot, even if the new revision repeats."""
     while True:
         try:
@@ -72,7 +115,7 @@ async def picker_snapshots(path):
                 raise ConnectionError
             reader, writer = await asyncio.open_unix_connection(path, limit=LINE_LIMIT)
             try:
-                request = {"method": "subscribe-picker", "version": PICKER_API}
+                request = {"method": method, "version": version}
                 writer.write(json.dumps(request).encode() + b"\n")
                 await writer.drain()
                 while True:
@@ -80,8 +123,8 @@ async def picker_snapshots(path):
                     if not line:
                         break
                     frame = json.loads(line)
-                    if frame.get("version") != PICKER_API:
-                        raise ValueError("Unsupported picker subscription version")
+                    if frame.get("version") != version:
+                        raise ValueError("Unsupported subscription version")
                     yield frame["result"]
             finally:
                 writer.close()

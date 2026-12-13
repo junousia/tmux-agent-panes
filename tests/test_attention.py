@@ -303,6 +303,43 @@ class AttentionTest(unittest.TestCase):
                "TMUX_PANE": self.active()}
         return sp.check_output(["hr", *args], env=env, text=True, timeout=6)
 
+    def test_filtered_inbox_dismisses_only_the_selected_item(self):
+        self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
+        first, second = self.start_agent(), self.start_agent()
+        self.command(first, "block")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status") == "1 needs input")
+        self.command(second, "block")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status") == "2 need input")
+        items = json.loads(self.hr("inbox", "--json"))["items"]
+        self.key(b"\x1bi")
+        self.wait_for_text(b"Inbox", b"2/2")
+        os.write(self.client, ("id:" + items[1]["address"]).encode())
+        self.wait_for_text(b"1/2")
+        os.write(self.client, b"\x18")
+        self.wait_for_text(b"Dismissed")
+        remaining, = json.loads(self.hr("inbox", "--json"))["items"]
+        self.assertEqual(remaining["id"], items[0]["id"])
+
+    def test_native_inbox_follows_other_clients_and_bridge_restart(self):
+        self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
+        pane = self.start_agent()
+        self.key(b"\x1bi")
+        self.wait_for_text(b"caught up")
+        self.command(pane, "block")
+        self.wait_for_text(b"permission")
+        item, = json.loads(self.hr("inbox", "--json"))["items"]
+        self.hr("ack", item["id"])
+        self.wait_for_text(b"caught up")
+        old = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        self.tmux("run-shell", "tmux-agent-panes restart")
+        self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge") != old)
+        self.command(pane, "answer")
+        self.wait(lambda: not self.tmux("show-option", "-gqv", "@agent-panes-status"))
+        self.command(pane, "block")
+        self.wait_for_text(b"permission")
+        os.write(self.client, b"\r")
+        self.wait(lambda: self.active() == pane)
+
     def test_inbox_shortcuts_history_and_navigation(self):
         self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
         source = self.active()

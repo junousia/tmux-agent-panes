@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.14.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.15.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -88,8 +88,23 @@ redraw the status bar. The Agents picker still displays Core's titles. Set
 Run `hr forge` for the current checkout or
 `hr forge t3` for a live agent.
 The bridge uses `gh` or `glab` to find open pull or merge requests from
-the same project and branch. Use `--refresh` to bypass the one-minute cache. Nothing is polled
-in the background. See the [setup, limitations and roadmap](docs/forge.md).
+the same project and branch. Use `--refresh` to bypass the one-minute cache.
+
+Use `hr forge --ci` to include checks and jobs once. Background requests
+start only when you explicitly watch a checkout.
+
+```sh
+hr forge t3 --watch     # follow the branch in agent t3's checkout
+hr forge --watches      # list watches on this tmux server
+hr forge t3 --unwatch   # stop watching that checkout
+```
+
+![Agents showing CI results alongside independent agent states](docs/screenshots/agents-ci.png)
+
+The same status appears in [tmux-git-workspaces](https://github.com/junousia/tmux-git-workspaces)
+v0.14.0 and newer. A watch lasts until you stop it, the bridge restarts,
+or the next refresh detects a different branch or project. See the
+[setup, limitations and roadmap](docs/forge.md).
 
 ## Controls
 

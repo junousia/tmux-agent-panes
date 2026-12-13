@@ -139,6 +139,17 @@ job environment and reconstructs its state from Core and tmux.
 Add new Core actions at the bridge boundary and leave interactive I/O with
 `hc attach`. Agents and Attention share the snapshot protocol.
 
+## Checkout CI watches
+
+`forge_ci` version 1 adds optional `ci`, `watch`, `watches` and `unwatch`
+modes to the existing forge request. The bridge owns a cancellable task per
+watched checkout. It rechecks the branch and project before each provider
+request cycle. Changes use `advance_revision` so they never change agent
+attention or toast state. Agents read a terminal's optional `forge` badge.
+The version 1 workspace feed carries a separate optional `forge` map keyed
+by checkout path, including checkouts without live terminals. Consumers
+use the label, state and stale flag. See [CI watches](forge.md#checks-and-watches).
+
 ## Diagnostic versions
 
 The `version` in diagnostics identifies the JSON schema. The separate

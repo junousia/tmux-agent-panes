@@ -133,3 +133,21 @@ echo '[{"iid":19,"source_branch":"feature/test","source_project_id":3,"target_pr
         self.assertEqual(data["project"], "team/sub/repo")
         self.assertEqual([r["number"] for r in data["reviews"]], [19])
         self.assertIn("!19  Update tests", tm.hr("forge", address))
+
+        glab.write_text("""#!/bin/sh
+case "$6" in
+  */merge_requests/19) echo '{"source_branch":"feature/test","state":"opened","head_pipeline":{"id":12,"status":"failed"}}' ;;
+  */pipelines/12/jobs*) echo '[{"name":"unit tests","status":"failed"}]' ;;
+  *) echo '[{"iid":19,"source_branch":"feature/test","source_project_id":3,"target_project_id":3,
+"web_url":"https://gitlab.com/team/sub/repo/-/merge_requests/19","target_branch":"main","title":"Update tests"}]' ;;
+esac
+""")
+        self.assertIn("unit tests", tm.hr("forge", address, "--watch"))
+        endpoint = tm.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        feed = test_attention.request(endpoint, "workspace-feed")
+        self.assertEqual(feed["forge"][str(checkout)]["label"], "!19 failed")
+        self.assertIn("!19 failed", tm.hr("forge", "--watches"))
+        tm.key(b"A")
+        tm.wait_for_text(b"!19 failed")
+        self.assertIn("Stopped watching", tm.hr("forge", address, "--unwatch"))
+        self.assertFalse(test_attention.request(endpoint, "workspace-feed")["forge"])

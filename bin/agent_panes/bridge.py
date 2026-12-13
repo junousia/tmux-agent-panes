@@ -39,7 +39,7 @@ class Bridge:
         self.requests = set()
         self.core = TerminalState()
         self.names = Names()
-        self.forge = Forge()
+        self.forge = Forge(publish=self.advance_revision)
         self.attention = Attention(self)
         self.revision = 0
         self.workspace_revision = 0
@@ -159,8 +159,12 @@ class Bridge:
         terminals = [dict(t, attached=key in self.attached, preview_epoch=self.preview_epoch,
                           title=self.titles.visible.get(key))
                      for key, t in self.core.terminals.items()]
+        state["forge"] = self.forge.watches.values.copy()
         state["terminals"] = await asyncio.get_running_loop().run_in_executor(
             None, self.checkouts.decorate, terminals)
+        for terminal in state["terminals"]:
+            if terminal["checkout"] in state["forge"]:
+                terminal["forge"] = state["forge"][terminal["checkout"]]
         return state
 
     async def create_view(self, source, address, terminal, split):
@@ -377,7 +381,7 @@ class Bridge:
             elif method in ("snapshot", "wait"):
                 result = dict(await self.snapshot(), view_api=VIEW_API, core_route=core_route())
             elif method == "capabilities":
-                result = {"forge_api": 1, "inbox_stream": INBOX_STREAM, "dashboard_api": 1, "attention_api": 1, "picker_api": PICKER_API, "view_api": VIEW_API,
+                result = {"forge_ci": 1, "forge_api": 1, "inbox_stream": INBOX_STREAM, "dashboard_api": 1, "attention_api": 1, "picker_api": PICKER_API, "view_api": VIEW_API,
                           "core_route": core_route(), "build": self.build}
             elif method == "shutdown":
                 self.stopping.set()
@@ -389,7 +393,7 @@ class Bridge:
                 snapshot = await self.snapshot()
                 result = {"version": WORKSPACE_API, "cursor": snapshot["cursor"],
                           "state": "live" if snapshot["ready"] else "reconnecting",
-                          "view_actions": True,
+                          "view_actions": True, "forge": snapshot["forge"],
                           "agents": workspace_agents(snapshot["terminals"])}
             elif method == "launch":
                 result = await self.launch(data)
@@ -463,6 +467,7 @@ async def serve(tmux_socket, path, build, ready):
                             task.cancel()
                         await asyncio.gather(*pending, return_exceptions=True)
             finally:
+                await bridge.forge.watches.close()
                 bridge.titles.reset()
                 for task in workers:
                     task.cancel()

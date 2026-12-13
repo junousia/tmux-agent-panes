@@ -12,12 +12,20 @@ def register(commands):
     sub.add_argument("--remote", default="origin", help="Git remote to inspect")
     sub.add_argument("--gitlab-host", metavar="HOST", help="Allow this self-managed GitLab host")
     sub.add_argument("--refresh", action="store_true", help="Bypass the one-minute result cache")
+    modes = sub.add_mutually_exclusive_group()
+    for mode, help_text in (("ci", "Include checks and jobs once"),
+                            ("watches", "List watched checkouts and cached CI status"),
+                            ("watch", "Follow this checkout on the current tmux server"),
+                            ("unwatch", "Stop following this checkout")):
+        modes.add_argument("--" + mode, dest="mode", action="store_const", const=mode, help=help_text)
     sub.add_argument("--json", action="store_true")
 
 
 def show(args):
     try:
-        result = bridge_request("forge", version=1, address=args.address,
+        if args.mode and (bridge_request("capabilities") or {}).get("forge_ci") != 1:
+            raise ValueError("Reload the updated plugin to enable CI monitoring.")
+        result = bridge_request("forge", version=1, address=args.address, mode=args.mode,
                                 cwd=None if args.address else os.getcwd(), remote=args.remote,
                                 gitlab_host=args.gitlab_host, refresh=args.refresh)
     except ValueError as error:
@@ -29,8 +37,19 @@ def show(args):
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
         return
+    if args.mode == "watches":
+        if not result["watches"]:
+            print("No watched checkouts.")
+        for path, badge in result["watches"].items():
+            print(f"{clean(path)}  {badge['label']}")
+        return
+    if args.mode == "unwatch":
+        print("Stopped watching this checkout." if result["stopped"] else "Checkout was not watched.")
+        return
     prefix = "#" if result["provider"] == "github" else "!"
     heading = f"{result['host']}/{result['project']} · {result['branch']}"
+    if args.mode == "watch":
+        heading += " · watching"
     if args.address:
         heading = args.address + " · " + heading
     print(clean(heading) + (" · cached" if result["cached"] else ""))
@@ -40,3 +59,10 @@ def show(args):
         state = "draft" if review["draft"] else "open"
         print(f"{prefix}{review['number']}  {review['title']}  → {review['target']}  · {state}")
         print("  " + review["url"])
+        ci = review.get("ci")
+        if ci:
+            print("  CI · " + ci["state"])
+            for job in ci["jobs"]:
+                print(f"    {job['state']:<10} {job['name']}")
+            if ci.get("jobs_unavailable"):
+                print("    Job details unavailable")

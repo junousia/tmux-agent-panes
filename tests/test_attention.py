@@ -42,6 +42,8 @@ print("AGENT-READY", flush=True)
 for line in sys.stdin:
     if line.strip() == "block":
         report("blocked:kind=permission")
+    elif line.strip() == "pages":
+        print("\033[2J\033[H" + "\n".join(f"preview-row-{i}" for i in range(32)), flush=True)
     elif line.strip() == "paint":
         print("\033[31mCOLOR-LINE" + "." * 180 + "END-OF-LINE\033[0m", flush=True)
     elif line.strip() == "first-mark":
@@ -823,8 +825,6 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: not cache.parent.exists())
 
     def test_empty_attention_picker_refills(self):
-        if not supports_live_picker():
-            self.skipTest("live reload requires fzf 0.73+")
         self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
         first = self.start_agent()
         second = self.start_agent()
@@ -832,7 +832,7 @@ class AttentionTest(unittest.TestCase):
         self.command(second, "block")
         self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-status") == "2 need input")
         self.key(b"\x1ba")
-        self.wait_for_text(b"permission")
+        self.wait_for_text(b"permission", b"Search", b"2/2")
         self.command(first, "answer")
         self.command(second, "answer")
         self.wait_for_text(b"0/0")

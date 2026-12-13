@@ -4,7 +4,7 @@ import os
 import time
 
 from .checkouts import in_checkout
-from .core import agent_name
+from .core import agent_name, blocked
 from .dashboard_layout import GROUP_MODES, fit, layout, sgr
 from .dashboard_preview import Preview
 from .dashboard_screen import MOUSE, Screen, clipped
@@ -17,16 +17,18 @@ from .subscriptions import picker_snapshots
 
 ACTIONS = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-N", "Rename", "\x0e"),
            ("Tab", "Group", "\t"), ("Ctrl-/", "Preview", "\x1f"), ("Ctrl-L", "Follow", "\x0c"),
+           ("Ctrl-Y", "Preview up", "\x19"), ("Ctrl-V", "Preview down", "\x16"),
            ("Ctrl-R", "Refresh", "\x12"))
 
 
 class Dashboard:
-    def __init__(self, screen, terms, client, cwd, path, group, follow, active, accent):
+    def __init__(self, screen, terms, client, cwd, path, group, follow, active, accent, attention=False):
         self.screen = screen
         self.color = picker_color()
         self.highlight = sgr_color(active, "colour237", background=True) + ";38;5;255"
         self.accent = sgr_color(accent, "cyan")
         self.preview = Preview(path, client, self.color, screen.events)
+        self.attention = attention
         self.cwd = cwd
         self.terms = terms
         self.group = group if group in GROUP_MODES else "status"
@@ -35,7 +37,7 @@ class Dashboard:
         self.selected = self.last_key = self.edit = self.menu = None
         self.query = self.notice = ""
         self.lines = []
-        self.scroll = 0
+        self.scroll = None
         self.last_click = (None, 0)
         self.ready = True
 
@@ -58,7 +60,7 @@ class Dashboard:
         if key != self.last_key:
             self.last_key = key
             self.lines = []
-            self.scroll = 0
+            self.scroll = None
             self.preview.select(self.selected if key else None, self.follow)
         query = "Search › " + self.query if self.edit is None else "Rename › " + self.edit
         label = f"{len(self.order)}/{len(self.terms)}  ·  Group by {self.group}"
@@ -83,6 +85,7 @@ class Dashboard:
                                   sgr(fit(label, width), "2", self.color)]),
                    (0, 2, left, (lines + [""] * rows)[:rows]),
                    (0, height - 1, width, [sgr(fit(footer, width), self.accent, self.color)])]
+        self.page = 0
         if side or below:
             x, y = (left, 2) if side else (0, 2 + rows)
             cols, high = width - x, height - y - 1
@@ -91,13 +94,24 @@ class Dashboard:
                 heading += " · " + clean(agent_name(term)) + " · " + clean(term["address"])
                 if term.get("title"):
                     heading += " · " + clean(term["title"])
-            self.scroll = min(self.scroll, max(0, len(self.lines) - high + 1))
+            self.page = max(1, high - 1)
+            self.bottom = max(0, len(self.lines) - self.page)
+            start = self.bottom if self.scroll is None else min(self.bottom, self.scroll)
+            if self.bottom:
+                heading = f"{start + 1}–{min(len(self.lines), start + self.page)}/{len(self.lines)} · " + heading
             content = [sgr(fit(heading, cols - 2), "1;" + self.accent, self.color)]
             content.extend(clipped(line, cols - 2, self.color)
-                           for line in self.lines[self.scroll:self.scroll + high - 1])
+                           for line in self.lines[start:start + high - 1])
             border = sgr("│ " if side else "  ", "2", self.color)
             regions.append((x, y, cols, [border + line for line in (content + [""] * high)[:high]]))
         self.screen.paint(regions, reset)
+
+    def scroll_preview(self, step):
+        if not self.page:
+            return
+        start = self.bottom if self.scroll is None else min(self.bottom, self.scroll)
+        target = max(0, start + step)
+        self.scroll = target if target < self.bottom else None
 
     def mouse(self, match):
         button, x, y = map(int, match.groups()[:3])
@@ -106,7 +120,7 @@ class Dashboard:
         row = y - 3
         if button in (64, 65):
             if x > self.left or row >= self.rows:
-                self.scroll = max(0, self.scroll + (-3 if button == 64 else 3))
+                self.scroll_preview(-3 if button == 64 else 3)
                 return
             return "\033[A" if button == 64 else "\033[B"
         if x > self.left or row < 0:
@@ -171,6 +185,8 @@ class Dashboard:
             offset = step if key.endswith(("B", "6~")) else -step
             index = min(len(self.order) - 1, max(0, self.order.index(self.selected) + offset))
             self.selected = self.order[index]
+        elif key in ("\x19", "\x16"):
+            self.scroll_preview(-self.page if key == "\x19" else self.page)
         elif key == "\t":
             self.group = GROUP_MODES[(GROUP_MODES.index(self.group) + 1) % len(GROUP_MODES)]
         elif key == "\x0f":
@@ -197,7 +213,8 @@ class Dashboard:
 
     def update(self, snapshot):
         self.ready = snapshot["ready"]
-        self.terms = [t for t in snapshot["terminals"] if in_checkout(t, self.cwd)]
+        self.terms = [t for t in snapshot["terminals"] if in_checkout(t, self.cwd)
+                      and (not self.attention or blocked(t))]
 
     def refresh(self):
         try:
@@ -238,11 +255,11 @@ class Dashboard:
                 await asyncio.gather(worker, return_exceptions=True)
 
 
-async def choose_native(terms, client, cwd, live):
+async def choose_native(terms, client, cwd, live, attention=False):
     path = socket_path()
     options = output("tmux", "display-message", "-p", "-c", client,
                      "#{@agent-panes-group}|#{@agent-panes-preview-live}|" + axolotl_color_fields("active", "accent"))
     group, follow, active, accent = options.split("|")
     with Screen() as screen:
-        app = Dashboard(screen, terms, client, cwd, path, group, live and follow == "on", active, accent)
+        app = Dashboard(screen, terms, client, cwd, path, group, live and follow == "on", active, accent, attention)
         return await app.run(path, live)

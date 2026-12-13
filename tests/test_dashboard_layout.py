@@ -17,6 +17,15 @@ def agent(address, name, state, *, checkout="/work/api", repository="/work/api",
 
 
 class DashboardLayoutTest(unittest.TestCase):
+    def test_exact_filters_combine_with_fuzzy_search(self):
+        term = agent("t11", "Review API", "blocked")
+        term["status"].update(kind="permission", app="kiro-cli")
+        def search(query):
+            return layout([term], "none", query, None, 4, 60, 2000)[2]
+        self.assertEqual(search("state:Waiting kind:permission agent:kiro-cli id:t11 rvw"), ["t11"])
+        for query in ("id:t1", "state:working", "kind:perm", "agent:kiro", "state:blocked xyz"):
+            self.assertEqual(search(query), [])
+
     def setUp(self):
         self.terms = [
             agent("t1", "Builder", "working"),

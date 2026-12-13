@@ -102,8 +102,20 @@ def searchable(term):
 def matches(term, tokens):
     if not tokens:
         return True
-    content = searchable(term)
+    content = None
     for token in tokens:
+        field, _, value = token.partition(":")
+        if value and field in ("state", "kind", "agent", "id"):
+            status = term.get("status") or {}
+            actual = {"state": state_of(term), "kind": status.get("kind"),
+                      "agent": term.get("agent") or status.get("app"), "id": term["address"]}[field]
+            if field == "state" and value == "waiting":
+                value = "blocked"
+            if unicodedata.normalize("NFC", actual or "").casefold() != value:
+                return False
+            continue
+        if content is None:
+            content = searchable(term)
         characters = iter(content)
         if not all(character in characters for character in token):
             return False

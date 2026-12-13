@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.13.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.14.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -82,6 +82,14 @@ tmux resumes its usual naming for the active pane. Agent attachments suppress
 terminal-driven tmux pane title changes so rapid updates do not repeatedly
 redraw the status bar. The Agents picker still displays Core's titles. Set
 `@agent-panes-terminal-titles on` to allow applications to set the tmux pane title.
+
+## GitHub and GitLab
+
+Run `hr forge` for the current checkout or
+`hr forge t3` for a live agent.
+The bridge uses `gh` or `glab` to find open pull or merge requests from
+the same project and branch. Use `--refresh` to bypass the one-minute cache. Nothing is polled
+in the background. See the [setup, limitations and roadmap](docs/forge.md).
 
 ## Controls
 

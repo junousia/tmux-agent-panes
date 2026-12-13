@@ -1,0 +1,85 @@
+# GitHub and GitLab roadmap
+
+The goal is to show whether work is progressing toward merge while keeping
+tmux responsive. Core owns agent sessions. Git identifies the checkout and
+branch. The provider reports review and CI state. An agent finishing a turn
+and a pipeline passing are separate events.
+
+## Planned milestones
+
+| Target | Scope | Acceptance check |
+| --- | --- | --- |
+| 0.14 | Read-only discovery via `hr forge`, explicit host selection, authentication errors and a shared cache | Verify GitHub and GitLab responses, worktrees, forks, missing tools and concurrent requests. Check a real self-managed GitLab account before claiming live compatibility. |
+| 0.15 | CI results, shared background refresh and display in Agents and Workspaces | A slow provider never delays rendering. Several agents sharing a branch trigger one lookup. Show stale results and back off on rate limits. |
+| 0.16 | Review, approval and pipeline changes in Inbox and toasts | Deduplicate by provider, project, review and event. Reconnects do not replay history. Respect quiet settings. |
+| 0.17 | User-initiated investigation of a selected job or review thread | Show the context and destination before sending anything to an agent. Treat review content and job logs as untrusted data. |
+| 0.18 | Evaluate opt-in automation after manual workflows prove reliable | Require explicit scope, rate limits, audit history and a stop control. No automatic approvals or merges by default. |
+
+Version 0.14 implements the first milestone. Later targets are proposals.
+We verified public GitHub and GitLab.com lookups through the bridge. Private
+and self-managed GitLab installations remain unverified.
+
+## Try the current implementation
+
+Update the plugin to v0.14.0 or later and reload tmux configuration.
+Use `hr doctor` to check that your shell and bridge use the same build. Use Git and the appropriate provider CLI
+on the bridge's PATH. Authenticate with `gh auth login` or `glab auth login`
+for the intended host. The plugin does not store tokens.
+
+```sh
+hr forge                              # current directory, origin
+hr forge t3                           # live terminal's Core-reported directory
+hr forge t3 --remote upstream --json
+hr forge --gitlab-host gitlab.example.org
+hr forge --refresh
+```
+
+![Demo GitLab merge request and cached result in an isolated tmux session](screenshots/forge.png)
+
+With a cold cache, the command sends the project path and current branch to
+the selected host. GitHub.com and GitLab.com are recognized automatically.
+For self-managed GitLab, explicitly supply the trusted hostname on each
+request. It must match the Git remote. HTTPS and SSH remotes are supported.
+Custom HTTPS ports, SSH aliases, separate push destinations and detached
+HEADs are outside the first milestone. Use `hr -- forge` for an unrelated
+executable named forge.
+
+Only open same-project reviews are considered, including drafts. A remote
+identifies the project to query. A branch match is evidence of shared
+checkout context, not authorship. Several agents can share a branch, and
+more than one review can target different base branches. All matching rows
+from the first page (up to 100 candidates) are returned. Fork-based reviews
+are deliberately excluded until source and target remotes can be resolved
+separately. An empty result does not indicate a successful pipeline.
+
+## Data flow
+
+1. The CLI sends a version 1 `forge` request with a terminal address or an
+   absolute directory. An address always takes precedence over a supplied
+   directory. The bridge validates the address against the local Core state.
+2. `forge/discovery.py` resolves the remote and symbolic branch locally.
+   Its key contains only provider, hostname, project and branch. Raw remote
+   URLs can contain credentials and never belong in results or diagnostics.
+3. `forge/service.py` shares a lock per key and a bounded in-memory cache
+   across clients on one bridge. Successful responses, including empty
+   results, are reusable for 60 seconds. Errors are not cached. A network
+   lookup rechecks the branch and remote before returning. The request
+   deadline is 20 seconds, with a seven-second timeout per command.
+4. `forge/providers.py` builds GET requests and validates source identity.
+   The response contains `version`, `address`, `provider`, `host`, `project`,
+   `branch`, `cached` and `reviews`. Each review has `number`, `title`,
+   `url`, `target` and `draft`. JSON schema versions are independent of
+   release tags.
+
+There are no provider calls during startup, dashboard drawing or normal
+Core event processing. The first milestone does not post comments, trigger
+jobs, modify reviews or send agent input.
+
+## References
+
+The independent Python implementation uses the
+[GitHub pull requests API](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests)
+and [GitLab merge requests API](https://docs.gitlab.com/api/merge_requests/).
+The community [GitHub Tools](https://github.com/JJLiebig/herdr-plugins/tree/main/github-tools)
+and [GitLab panel](https://github.com/rem-aster/herdr-gitlab) demonstrate
+related workflows in Herdr. The tmux plugin does not load either project.

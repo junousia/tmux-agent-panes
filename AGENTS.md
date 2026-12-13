@@ -32,9 +32,13 @@ defines the user-facing commands and key bindings.
   and scoped Agents. A nested Git repository and another worktree each have
   their own identity. Keep the workspace feed distinct from toast delivery.
 
+- Keep inbox actions scoped to item IDs. An acknowledgment must never respond
+  to Core or change the blocked count. Respect per-server quiet settings and
+  preserve the distinction between notification history and terminal state.
+
 ## Verification and releases
 
-- Run `python3 -B tests/test_attention.py` and `python3 -B tests/test_doctor.py`. The suite uses a private tmux
+- Run `python3 -B -m unittest discover -s tests`. The suite uses a private tmux
   socket, a real terminal client, and a scratch Core session and XDG directories.
   Use the same isolation for manual tests. Leave the user's live session and
   Core agents alone unless they request a live change.

@@ -1,10 +1,16 @@
 #!/bin/sh
-if [ "${1-}" = doctor ]; then
-    shift
-    exec "$(dirname "$0")/tmux-agent-panes" doctor "$@"
-fi
+case ${1-} in
+    doctor)
+        shift
+        exec "$(dirname "$0")/tmux-agent-panes" doctor "$@"
+        ;;
+    list|next|back|inbox|history|ack|dismiss|snooze|dnd|policy|-h|--help)
+        exec "$(dirname "$0")/tmux-agent-panes" hr "$@"
+        ;;
+    --) shift ;;
+esac
 if [ "$#" -eq 0 ]; then
-    printf 'Usage: hr PROGRAM [ARG ...] | doctor [--json]\n' >&2
+    printf 'Usage: hr PROGRAM [ARG ...] | hr --help | hr doctor [--json]\n' >&2
     exit 2
 fi
 exec "$(dirname "$0")/tmux-agent-panes" run "$@"

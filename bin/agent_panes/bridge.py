@@ -9,6 +9,7 @@ import time
 from uuid import uuid4
 
 from . import LAUNCHER, LINE_LIMIT
+from .attention import Attention
 from .checkouts import CheckoutIndex, WORKSPACE_API, workspace_agents
 from .control import connect
 from .process import stop_process
@@ -35,6 +36,7 @@ class Bridge:
         self.stopping = asyncio.Event()
         self.requests = set()
         self.core = TerminalState()
+        self.attention = Attention(self)
         self.revision = 0
         self.workspace_revision = 0
         self.titles = PickerTitles(self.title_changed)
@@ -89,9 +91,15 @@ class Bridge:
             await self.tmux.command("set-option", "-g", "@agent-panes-status", summary)
             self.count = count
 
-    async def toast(self, terminal, category, message):
+    def enqueue(self, terminal, category, message, item_id):
+        if self.notices.full():
+            self.notices.get_nowait()
+        self.notices.put_nowait((terminal, category, message, item_id))
+
+    async def toast(self, terminal, category, message, item_id):
         await self.refresh_panes()
-        await self.notifications.show(terminal, category, message, self.panes)
+        if await self.attention.allows(terminal, category, item_id):
+            await self.notifications.show(terminal, category, message, self.panes, item_id)
 
     async def deliver_notifications(self):
         while True:
@@ -116,11 +124,8 @@ class Bridge:
                 self.titles.reset(self.core.terminals.values())
             elif kind in ("created", "restarted", "finished", "removed"):
                 self.titles.replace(address, self.core.terminals.get(address))
+            self.attention.observe(event, notice)
             await self.publish()
-        if notice:
-            if self.notices.full():
-                self.notices.get_nowait()
-            self.notices.put_nowait(notice)
 
     async def disconnected(self):
         self.titles.reset()
@@ -212,6 +217,10 @@ class Bridge:
             terminal = self.core.terminals.get(address)
             if terminal is None:
                 raise ValueError("Agent has exited or Core is reconnecting")
+            if args.get("item_id"):
+                item = self.attention.inbox.find(args["item_id"])
+                if item["closed"] or item["address"] != address:
+                    raise ValueError("The original agent has exited")
             if args.get("attention") and not blocked(terminal):
                 raise ValueError("Agent is no longer waiting")
             await self.refresh_panes()
@@ -330,12 +339,14 @@ class Bridge:
             if method == "subscribe-picker":
                 await self.picker_feed.serve(reader, writer, data.get("version"))
                 return
-            if method == "diagnostics":
+            if method == "attention":
+                result = await self.attention.request(data)
+            elif method == "diagnostics":
                 result = self.diagnostics()
             elif method in ("snapshot", "wait"):
                 result = dict(await self.snapshot(), view_api=VIEW_API, core_route=core_route())
             elif method == "capabilities":
-                result = {"picker_api": PICKER_API, "view_api": VIEW_API,
+                result = {"attention_api": 1, "picker_api": PICKER_API, "view_api": VIEW_API,
                           "core_route": core_route(), "build": self.build}
             elif method == "shutdown":
                 self.stopping.set()
@@ -396,6 +407,8 @@ async def serve(tmux_socket, path, build, ready):
     control = await connect(tmux_socket)
     try:
         bridge = Bridge(control, build)
+        identity, = await control.command("display-message", "-p", "#{pid}:#{start_time}")
+        bridge.attention.load(tmux_socket, identity)
         server = await asyncio.start_unix_server(bridge.handle, path, limit=LINE_LIMIT)
         async with server:
             await control.command("set-option", "-g", "@agent-panes-bridge", path)
@@ -422,6 +435,7 @@ async def serve(tmux_socket, path, build, ready):
                 for task in workers:
                     task.cancel()
                 await asyncio.gather(*workers, return_exceptions=True)
+                bridge.attention.close(tmux_socket)
                 await bridge.rpc.close()
     finally:
         await stop_process(control.process)

@@ -30,8 +30,9 @@ class Notifications:
         self.tmux = tmux
         self.floating = None
         self.toasts = {}
+        self.items = {}
 
-    async def show(self, terminal, category, message, panes):
+    async def show(self, terminal, category, message, panes, item_id=None):
         fields = "|".join(f"#{{@agent-panes-{name}}}" for name in TOAST_OPTIONS)
         settings = await self.tmux.command("display-message", "-p", fields)
         options = dict(zip(TOAST_OPTIONS, settings[0].split("|"))) if settings else {}
@@ -61,6 +62,7 @@ class Notifications:
                     else:
                         message_text = message
                     await self.corner(window, pane, int(width), label, message_text, clickable)
+                    self.items[item_id] = self.items.get(item_id, set()) | {self.toasts[window]}
                     shown.add(window)
                     continue
                 except ValueError:
@@ -109,6 +111,15 @@ class Notifications:
         except ValueError:
             pass  # The timer may have already closed it.
 
+    async def dismiss_item(self, item_id):
+        for pane in self.items.pop(item_id, ()):
+            if pane in self.toasts.values():
+                await self.dismiss(pane)
+
     def forget(self, window, target):
+        for item_id, panes in list(self.items.items()):
+            panes.discard(target)
+            if not panes:
+                del self.items[item_id]
         if self.toasts.get(window) == target:
             del self.toasts[window]

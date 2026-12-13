@@ -67,3 +67,17 @@ def view_request(method, **params):
         if method == "launch":
             raise ValueError("The bridge did not confirm the launch. Check Agents before retrying.") from error
         raise
+
+
+def attention(action, **params):
+    try:
+        result = bridge_request("attention", version=1, action=action, **params)
+    except ValueError as error:
+        if str(error) == "Unknown Agent Panes request":
+            raise ValueError("This bridge does not support attention. Reload the plugin after upgrading.") from error
+        raise
+    if not result:
+        raise ValueError("The Agent Panes bridge is unavailable.")
+    if result.get("version") != 1:
+        raise ValueError("Unsupported attention API version. Reload the plugin after upgrading.")
+    return result

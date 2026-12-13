@@ -3,6 +3,7 @@ import asyncio
 from functools import partial
 import subprocess as sp
 
+from .dashboard_screen import SGR
 from .ipc import request, socket_path
 from .process import stop_process
 
@@ -15,7 +16,10 @@ async def capture(*cmd):
         await stop_process(process)
     if process.returncode:
         raise ValueError("Terminal is unavailable")
-    return data.decode(errors="replace").rstrip("\n").split("\n")
+    lines = data.decode(errors="replace").rstrip("\n").split("\n")
+    while lines and not SGR.sub("", lines[-1]).strip():
+        lines.pop()
+    return lines
 
 
 class Preview:

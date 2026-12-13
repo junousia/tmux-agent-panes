@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.10.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.11.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -108,6 +108,7 @@ with the same agent as the list changes. Use **Ctrl-U** to clear the query.
 | Ctrl-N | Edit the selected agent's display name. Enter saves and Esc cancels. Clear the name to restore the default. |
 | Ctrl-O | Open the actions menu |
 | Ctrl-/ | Hide or show the preview |
+| Ctrl-Y / Ctrl-V | Page up / down in the preview |
 | Ctrl-L | Toggle continuous preview of the selected agent |
 | Ctrl-R | Refresh the list and selected preview immediately |
 | Esc | Close the dashboard |
@@ -125,12 +126,38 @@ sets a display name and `hr name t3` clears it. Names appear in the dashboard,
 monitor, inbox and workspace feed. They survive bridge restarts on the same
 tmux server. Your shell prompt, tmux window name and Core command stay intact.
 
+### Find a specific request
+
+Press **prefix + Alt-a** to jump straight to a single waiting agent. When
+several need input, Attention opens the dashboard with only waiting agents.
+As you answer requests elsewhere, those rows disappear. Leave the live
+dashboard open to see new requests arrive.
+
+![Attention filtered to permission requests in a demo session](docs/screenshots/attention.png)
+
+Both native dashboards accept exact, case-insensitive filters alongside
+fuzzy search. Every word must match. **Ctrl-U** clears the search.
+
+| Search | Matches |
+| --- | --- |
+| `kind:permission api` | Permission requests matching the fuzzy text `api` |
+| `state:waiting agent:kiro-cli` | Waiting agents reporting the program name `kiro-cli` |
+| `state:working` | Agents currently working |
+| `id:t1` | Only terminal t1, even if t10 is also open |
+
+Use the state names `waiting` (or `blocked`), `working`, `error`, `done`,
+`idle` or `live`. Agent names and request kinds depend on what Core reports.
+
 ### Live updates and compatibility
 
 The default dashboard updates on bridge events and holds the selected
 preview in memory. It redraws only changed rows in each column. Terminal
 colors are preserved and long lines are clipped. Narrow windows put the
 preview below the list when there is room. Set `NO_COLOR=1` for monochrome.
+
+The preview starts at the last nonblank line of the captured screen. When
+the screen is taller than the preview, the heading shows the visible range.
+Use **Ctrl-Y** and **Ctrl-V** or the mouse wheel to review the captured rows.
 
 For continuous output, press **Ctrl-L**. This mode checks only the selected
 agent, starting at one second and backing off to eight seconds when unchanged.
@@ -148,7 +175,7 @@ or `none`. Use `set -g @agent-panes-picker-live off` for a snapshot on open.
 The native dashboard requires a 0.10 or newer bridge. Older bridges and
 `set -g @agent-panes-ui fzf` use the [classic picker](docs/screenshots/agents.png).
 
-The classic Agents picker and the multiple-agent **prefix + Alt-a** picker
+The classic Agents and Attention pickers
 follow events with fzf 0.73 or newer. Their live preview cache keeps one
 attached screen in the private popup directory until normal close. With an
 older fzf they open a snapshot. A single waiting agent remains a direct jump.

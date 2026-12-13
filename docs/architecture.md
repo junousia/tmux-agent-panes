@@ -141,8 +141,11 @@ Add new Core actions at the bridge boundary and leave interactive I/O with
 
 When the bridge advertises `dashboard_api` version 1, navigation opens the
 native dashboard for Agents, including checkout-scoped requests. Older
-bridges and `@agent-panes-ui fzf` select the classic picker. Attention
-continues to use fzf when several agents are waiting.
+bridges and `@agent-panes-ui fzf` select the classic picker. Attention uses
+the same dashboard when several agents need input. It applies the blocked
+predicate to every snapshot, including manual refreshes. The bridge checks
+the waiting state again on focus. Search filters only affect local rendering
+and never create a new subscription or a Core query.
 
 - `dashboard.py` combines input and subscription events. Selection follows
   the Core address across group changes, filtering and snapshot updates.

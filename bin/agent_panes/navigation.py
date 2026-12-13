@@ -48,7 +48,7 @@ def navigate(action, client, client_pid, source, cwd=None):
              LAUNCHER, "pick-" + action, client, client_pid, source)
         return
     native = False
-    if action == "pick-agents" and output("tmux", "show-option", "-gqv", "@agent-panes-ui") != "fzf":
+    if action in ("pick-agents", "pick-attention") and output("tmux", "show-option", "-gqv", "@agent-panes-ui") != "fzf":
         try:
             native = (bridge_request("capabilities") or {}).get("dashboard_api") == 1
         except (OSError, ValueError):
@@ -65,7 +65,7 @@ def navigate(action, client, client_pid, source, cwd=None):
     else:
         if native:
             from .dashboard import choose_native
-            selected = asyncio.run(choose_native(terms, client, cwd, track))
+            selected = asyncio.run(choose_native(terms, client, cwd, track, attention))
         else:
             selected = choose(terms, attention, track, client, cwd)
         if not selected or not selected[0]:

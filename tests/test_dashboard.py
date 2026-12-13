@@ -66,6 +66,18 @@ class DashboardTest(unittest.TestCase):
         self.addCleanup(self.tm.doCleanups)
         self.tm.setUp()
 
+    def test_preview_opens_at_bottom_and_pages(self):
+        tm = self.tm
+        pane = tm.start_agent()
+        tm.command(pane, "pages")
+        tm.wait(lambda: "preview-row-31" in tm.tmux("capture-pane", "-p", "-t", pane))
+        tm.key(b"A")
+        tm.wait_for_text(b"preview-row-31")
+        os.write(tm.client, b"\x19")
+        tm.wait_for_text(b"preview-row-0")
+        os.write(tm.client, b"\x16")
+        tm.wait_for_text(b"preview-row-31")
+
     def test_rename_group_follow_and_handoff(self):
         tm = self.tm
         pane = tm.start_agent()

@@ -9,6 +9,7 @@ class Event:
     message: str
     ref: str
     url: str
+    source: Optional[tuple] = None
 
 
 @dataclass(frozen=True)
@@ -64,18 +65,20 @@ class Changes:
             number = row["number"]
             ref = prefix + str(number)
             live.add(number)
+            jobs = row.get("ci", {}).get("jobs", [])
+            source = (result["provider"], result["host"], result["project"], jobs) if jobs else None
             new = self.open_numbers is not None and number not in self.open_numbers
             if new:
-                events.append(Event("review", f"{ref} opened", ref, row["url"]))
+                events.append(Event("review", f"{ref} opened", ref, row["url"], source))
             if row.get("ci", {}).get("state") in (None, "unavailable"):
                 continue
             before = self.previous.get(number)
             current = Observation.read(row, before)
             if before:
                 for kind, text in current.changes(before):
-                    events.append(Event(kind, f"{ref} {text}", ref, row["url"]))
+                    events.append(Event(kind, f"{ref} {text}", ref, row["url"], source))
             elif new and current.state == "failed":
-                events.append(Event("ci", f"{ref} CI failed", ref, row["url"]))
+                events.append(Event("ci", f"{ref} CI failed", ref, row["url"], source))
             self.previous[number] = current
         for number in self.previous.keys() - live:
             del self.previous[number]

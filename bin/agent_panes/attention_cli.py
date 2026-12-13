@@ -39,6 +39,10 @@ def parser():
     )
     commands = command.add_subparsers(dest="action", required=True)
     forge.register(commands)
+    jobs = commands.add_parser("jobs", help="Inspect CI jobs captured for an Inbox item")
+    jobs.add_argument("id", metavar="ITEM_ID")
+    jobs.add_argument("--log", type=int, metavar="JOB_ID", help="Show the bounded log tail for one job")
+    jobs.add_argument("--json", action="store_true")
     for name, description in (
         ("list", "Show live agents"),
         ("inbox", "Show pending attention items"),
@@ -176,7 +180,16 @@ def main(argv):
     action = args.action
     if not os.environ.get("TMUX"):
         raise ValueError("Run this command inside tmux.")
-    if action == "forge":
+    if action == "jobs":
+        result = ipc.attention("jobs", id=args.id, job_id=args.log)
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False))
+        elif args.log is not None:
+            print("\n".join(result["lines"]))
+        else:
+            for job in result["jobs"]:
+                print(f"{job.get('id', '-')}\t{job['state']}\t{job['name']}")
+    elif action == "forge":
         forge.show(args)
     elif action == "list":
         show_agents(args.json)

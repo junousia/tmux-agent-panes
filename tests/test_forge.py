@@ -1,15 +1,17 @@
 """Read-only forge discovery, matching, cache and isolated shell/bridge tests."""
 import asyncio
 import json
+import os
+import tempfile
 from pathlib import Path
 import subprocess as sp
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import test_attention
-from agent_panes.forge.discovery import identify
+from agent_panes.forge.discovery import discover, identify
 from agent_panes.forge.providers import normalize, github, gitlab
-from agent_panes.forge.service import Forge
+from agent_panes.forge.service import Forge, run
 
 
 REMOTE = "https://github.com/acme/api.git"
@@ -48,11 +50,35 @@ class DiscoveryTest(unittest.TestCase):
 
 
 class ServiceTest(unittest.IsolatedAsyncioTestCase):
+    async def test_linked_worktree_branch_with_matching_tag(self):
+        with tempfile.TemporaryDirectory() as root:
+            main = Path(root) / "main"
+            work = Path(root) / "linked"
+            sp.run(["git", "init", "-q", "-b", "main", main], check=True)
+            git = ["git", "-C", main]
+            sp.run([*git, "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                    "commit", "-qm", "base", "--allow-empty"], check=True)
+            sp.run([*git, "remote", "add", "upstream", REMOTE], check=True)
+            sp.run([*git, "worktree", "add", "-qb", "feature/api", work], check=True)
+            sp.run([*git, "tag", "feature/api"], check=True)
+            with patch.dict(os.environ, GIT_DIR=str(main / ".git")):
+                key = await discover(run, str(work), "upstream", None)
+                self.assertEqual(key.branch, "feature/api")
+                self.assertEqual((await discover(run, str(main), "upstream", None)).branch, "main")
+
+    async def test_missing_tool_and_malformed_response(self):
+        with self.assertRaisesRegex(ValueError, "tmux server PATH"):
+            await run("agent-panes-missing-forge-tool")
+        service = Forge(AsyncMock(side_effect=[REMOTE, "refs/heads/main", "bad response"]))
+        with self.assertRaisesRegex(ValueError, "Unexpected gh"):
+            await service.lookup("/api")
+        self.assertFalse(service.cache)
+
     async def test_cache_coalesces_and_refresh_bypasses(self):
         calls = []
         async def run(*args):
             if args[0] == "git":
-                return REMOTE if "remote" in args else "topic"
+                return REMOTE if "remote" in args else "refs/heads/topic"
             calls.append(args)
             await asyncio.sleep(.01)
             return "[]"
@@ -65,7 +91,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(calls), 2)
 
     async def test_changed_branch_and_detached_head(self):
-        runner = AsyncMock(side_effect=[REMOTE, "a", "[]", REMOTE, "b", REMOTE, None])
+        runner = AsyncMock(side_effect=[REMOTE, "refs/heads/a", "[]", REMOTE, "refs/heads/b", REMOTE, None])
         service = Forge(runner)
         with self.assertRaisesRegex(ValueError, "changed"):
             await service.lookup("/api")
@@ -73,7 +99,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
             await service.lookup("/api")
 
     async def test_auth_failure_does_not_cache_or_leak_details(self):
-        runner = AsyncMock(side_effect=[REMOTE, "a", None, None, REMOTE, "a", None, "logged in"])
+        runner = AsyncMock(side_effect=[REMOTE, "refs/heads/a", None, None, REMOTE, "refs/heads/a", None, "logged in"])
         service = Forge(runner)
         for expected in ("gh auth login", "project access"):
             with self.assertRaisesRegex(ValueError, expected):

@@ -13,6 +13,9 @@ from .providers import reviews
 async def run(*args):
     env = dict(os.environ, GH_PROMPT_DISABLED="1", GIT_TERMINAL_PROMPT="0", NO_COLOR="1",
                GLAB_NO_UPDATE_NOTIFIER="1", GH_NO_UPDATE_NOTIFIER="1")
+    # An inherited Git hook environment must not override the selected worktree.
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
+        env.pop(name, None)
     try:
         process = await asyncio.create_subprocess_exec(
             *args, cwd="/", env=env, stdin=asyncio.subprocess.DEVNULL,

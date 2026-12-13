@@ -15,12 +15,14 @@ and a pipeline passing are separate events.
 | 0.17 | User-initiated investigation of a selected job or review thread | Show the context and destination before sending anything to an agent. Treat review content and job logs as untrusted data. |
 | 0.18 | Evaluate opt-in automation after manual workflows prove reliable | Require explicit scope, rate limits, audit history and a stop control. No automatic approvals or merges by default. |
 
-Targets are proposals. Only the first milestone has implementation on this branch.
+Version 0.14 implements the first milestone. Later targets are proposals.
+We verified public GitHub and GitLab.com lookups through the bridge. Private
+and self-managed GitLab installations remain unverified.
 
 ## Try the current implementation
 
-Load the plugin from this checkout in tmux. The shell's `hr` and the bridge
-must both contain the new command. Use Git and the appropriate provider CLI
+Update the plugin to v0.14.0 or later and reload tmux configuration.
+Use `hr doctor` to check that your shell and bridge use the same build. Use Git and the appropriate provider CLI
 on the bridge's PATH. Authenticate with `gh auth login` or `glab auth login`
 for the intended host. The plugin does not store tokens.
 

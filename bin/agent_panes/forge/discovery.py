@@ -37,7 +37,9 @@ def identify(remote, branch, gitlab_host=None):
         raise ValueError("Invalid repository path.")
     if gitlab_host and host != gitlab_host.lower():
         raise ValueError("The requested GitLab host does not match the remote.")
-    if host == "github.com" and len(parts) == 2:
+    if host == "github.com" and (gitlab_host or len(parts) != 2):
+        raise ValueError("Expected a GitHub owner/repository remote without --gitlab-host.")
+    if host == "github.com":
         provider = "github"
     elif host == "gitlab.com" or gitlab_host:
         provider = "gitlab"
@@ -53,7 +55,8 @@ async def discover(run, cwd, remote, gitlab_host):
     url = await run(*git, "remote", "get-url", remote)
     if not url:
         raise ValueError("No matching Git remote in this checkout. Check --remote.")
-    branch = await run(*git, "symbolic-ref", "--quiet", "--short", "HEAD")
-    if not branch:
+    # --short can return heads/topic when a tag has the same name.
+    ref = await run(*git, "symbolic-ref", "--quiet", "HEAD")
+    if not ref or not ref.startswith("refs/heads/"):
         raise ValueError("No current branch. Check whether HEAD is detached.")
-    return identify(url, branch, gitlab_host)
+    return identify(url, ref[len("refs/heads/"):], gitlab_host)

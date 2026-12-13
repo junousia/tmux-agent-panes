@@ -15,6 +15,7 @@ from .process import output
 
 
 KIND_COLORS = {
+    "ci": "1;33", "review": "1;36", "approval": "32",
     "permission": "1;33", "question": "1;36", "input": "1;33",
     "completion": "32", "error": "1;31", "exit": "2",
 }
@@ -41,7 +42,7 @@ def inbox_rows(items, now_ms, color=True):
             label = f"\x1b[{KIND_COLORS[kind]}m{label}\x1b[0m"
         agent = styled(item["name"] or item["address"], "1", color)
         checkout = clean(Path(item["cwd"]).name) or item["cwd"] or "/"
-        availability = "live" if item["live"] else "exited"
+        availability = "checkout" if not item["address"] else "live" if item["live"] else "exited"
         details = f"{checkout} · {age_label(item['time_ms'], now_ms)} · {availability}"
         if item["state"] != "pending":
             details += f" · {item['state']}"
@@ -145,7 +146,7 @@ def perform(key, item, client, pid, source):
                 return
             notice = "The Agent Panes bridge is unavailable. Press Ctrl-R to retry."
         else:
-            notice = "This agent has exited."
+            notice = "This agent has exited." if item["address"] else "No agent linked to this checkout."
     except (OSError, ValueError, sp.CalledProcessError) as error:
         notice = str(error)
 

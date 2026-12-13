@@ -8,7 +8,7 @@ from .checkouts import checkout_id
 
 SCOPES = frozenset(("agent", "workspace"))
 MODES = frozenset(("all", "input", "off", "default"))
-CATEGORIES = frozenset(("input", "turn", "error", "exit"))
+CATEGORIES = frozenset(("input", "turn", "error", "exit", "forge"))
 
 
 class Policies:

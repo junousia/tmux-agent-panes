@@ -59,6 +59,11 @@ def show(args):
         state = "draft" if review["draft"] else "open"
         print(f"{prefix}{review['number']}  {review['title']}  → {review['target']}  · {state}")
         print("  " + review["url"])
+        verdict = review.get("review") or {}
+        if verdict.get("decision"):
+            count = verdict.get("approvals")
+            tally = f" · {count} approval{'s' if count != 1 else ''}" if count is not None else ""
+            print(f"  Review · {verdict['decision']}{tally}")
         ci = review.get("ci")
         if ci:
             print("  CI · " + ci["state"])

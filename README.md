@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.15.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.16.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -105,6 +105,21 @@ The same status appears in [tmux-git-workspaces](https://github.com/junousia/tmu
 v0.14.0 and newer. A watch lasts until you stop it, the bridge restarts,
 or the next refresh detects a different branch or project. See the
 [setup, limitations and roadmap](docs/forge.md).
+
+### Review and pipeline alerts
+
+After `hr forge t3 --watch`, the first lookup is quiet. Subsequent checks
+report newly opened reviews, failed or recovered CI, review decisions and
+approval changes. Press **prefix + Alt-i** and search for `kind:ci`,
+`kind:review` or `kind:approval`. Enter opens a linked agent. Acknowledging
+an alert only changes your Inbox.
+
+![Demo Inbox with a permission prompt, CI failure, change request and approval](docs/screenshots/forge-inbox.png)
+
+A watch started without an address links to the only live agent in the
+checkout, if there is one. With no clear target, the Inbox shows a checkout
+alert. Set `@agent-panes-toast-forge off` to silence these toasts while
+keeping Inbox updates. See [alert behavior and limits](docs/forge.md#alerts).
 
 ## Controls
 
@@ -363,6 +378,7 @@ All categories default to on. Set any of these tmux options to `off`:
 | Option | Messages |
 | --- | --- |
 | `@agent-panes-toasts` | All toasts |
+| `@agent-panes-toast-forge` | Watched review and CI changes |
 | `@agent-panes-toast-input` | Agent needs input |
 | `@agent-panes-toast-turn` | Turn finished |
 | `@agent-panes-toast-error` | Agent reported an error or exited with an error or signal |

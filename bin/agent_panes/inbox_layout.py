@@ -10,7 +10,7 @@ from .inbox_ui import age_label, KIND_COLORS
 def _searchable(item):
     values = (item.get("id"), item.get("address"), item.get("name"), item.get("cwd"),
               item.get("kind"), item.get("state"), item.get("message"),
-              "live" if item.get("live") else "exited")
+              "checkout" if not item.get("address") else "live" if item.get("live") else "exited")
     return unicodedata.normalize("NFC", " ".join(clean(str(v)) for v in values if v is not None)).casefold()
 
 
@@ -45,10 +45,13 @@ def _row(item, selected, width, now_ms, color, highlight):
     state = clean(item["state"])
     if until * 1000 > now_ms:
         state += " until " + time.strftime("%H:%M", time.localtime(until))
-    availability = "live" if item.get("live") else "exited"
+    availability = "checkout" if not item.get("address") else "live" if item.get("live") else "exited"
     detail = " · ".join(part for part in (item["address"], cwd, elapsed, availability, state) if part)
     prefix = f"{marker} {kind:<10}  {name}  {detail}"
     message = clean(str(item.get("message", "")))
+    if item.get("ref"):
+        prefix = f"{marker} {kind:<10}  {message}  ·  {name}  {detail}"
+        message = ""
     separator = "  " if message and width > text_width(prefix) else ""
     line = fit(prefix + separator + message, width)
     if selected and color:

@@ -150,6 +150,21 @@ The version 1 workspace feed carries a separate optional `forge` map keyed
 by checkout path, including checkouts without live terminals. Consumers
 use the label, state and stale flag. See [CI watches](forge.md#checks-and-watches).
 
+### Review transitions
+
+`forge/reviews.py` normalizes provider decisions. `forge/events.py` compares
+observations by review number within a provider, host, project and branch.
+A shared baseline lives as long as its watches. A failed or partial lookup
+cannot clear a known approval count. The initial result is silent, including
+when a watch is recreated after a bridge restart.
+
+`Attention.forge_events` links events to an explicit agent or a unique
+checkout match. `Inbox.add_forge` stores non-current records with review
+references, independent of the current Core episode. Checkout-only records
+use an empty address and cannot be focused. Toast delivery uses the normal
+policy path with category `forge`. Neither the UI nor the toast renderer
+queries a provider.
+
 ## Diagnostic versions
 
 The `version` in diagnostics identifies the JSON schema. The separate

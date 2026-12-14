@@ -74,7 +74,7 @@ class InboxDashboard:
 
     async def handle(self, key):
         self.notice = ""
-        if key in ("\x03", "\x04"):
+        if key == "\x03" or (key == "\x04" and not self.panel):
             return True
         if self.panel:
             action = self.panel.handle(key)

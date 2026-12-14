@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import test_attention
 from agent_panes.forge.discovery import identify
+from agent_panes.forge.events import Source
 from agent_panes.forge.logs import JobStore, github_id, sanitize, MAX_BYTES, MAX_LINES
 from agent_panes.inbox_actions import ActionPanel, actions
 
@@ -34,7 +35,7 @@ class JobTest(unittest.IsolatedAsyncioTestCase):
     async def test_only_captured_ids_are_fetchable(self):
         store = JobStore()
         item = {"id": "episode"}
-        store.remember(item, ("gitlab", "gitlab.com", "group/team/api", [{"id": 77}]))
+        store.remember(item, Source("gitlab", "gitlab.com", "group/team/api", [{"id": 77}], "topic", "origin", 3))
         with patch("agent_panes.forge.logs.download", return_value=["failure"]) as fetch:
             with self.assertRaises(ValueError):
                 await store.inspect(item, 78)

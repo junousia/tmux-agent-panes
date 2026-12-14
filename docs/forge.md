@@ -18,13 +18,13 @@ and a pipeline passing are separate events.
 | 0.17.3 | Start an investigation in a new agent or worktree | Confirm the destination and scope. |
 | 0.18 | Evaluate opt-in automation after manual workflows prove reliable | Require explicit scope, rate limits, audit history and a stop control. No automatic approvals or merges by default. |
 
-Versions 0.14 through 0.17.0 implement the first four milestones. Later targets are proposals.
+Version 0.17.3 includes all three investigation steps together. Version 0.18 remains a proposal.
 We verified public GitHub and GitLab.com lookups through the bridge. Private
 and self-managed GitLab installations remain unverified.
 
 ## Try the current implementation
 
-Update the plugin to v0.17.0 or later and reload tmux configuration.
+Update the plugin to v0.17.3 or later and reload tmux configuration.
 Use `hr doctor` to check that your shell and bridge use the same build. Use Git and the appropriate provider CLI
 on the bridge's PATH. Authenticate with `gh auth login` or `glab auth login`
 for the intended host. The plugin does not store tokens.
@@ -136,7 +136,7 @@ No action in the Inbox approves a review or modifies the remote.
 
 There are no provider calls during startup, dashboard drawing or normal
 Core event processing. The bridge does not post comments, trigger
-jobs, modify reviews or send agent input.
+jobs or modify reviews. Sending an investigation requires confirmation.
 
 ## Job inspection
 
@@ -150,6 +150,34 @@ The provider CLI may transfer the full log. The bridge keeps a rolling
 It strips terminal controls and masks common credentials. Review the
 output before sharing it. Logs stay out of Inbox history and agent input.
 Shell output can remain in terminal scrollback.
+
+## Investigations
+
+In the native Inbox or History, **Ctrl-O** opens the actions for a watch
+alert. Review inspection fetches the first 50 GitHub inline comments or
+GitLab discussions on demand. GitHub replies are grouped by root ID within
+that page. General PR conversation and later pages are outside this view.
+GitLab system notes are skipped. A thread preview includes up to 20 notes
+and 5,000 characters, with the same per-note line and redaction limits as
+job logs. Responses above 2 MiB are rejected. Treat all text as untrusted.
+
+From a log or thread press **Ctrl-D**. Choose a destination with **Enter**.
+The preview shows the local branch and current HEAD, which may have moved
+since CI ran. **Ctrl-Y** sends the displayed prompt once. **Esc** backs out.
+The prompt names the project, review and job or comment ID. Agents need
+their own provider access to investigate. The agent retains its normal permissions.
+
+Existing destinations must report an app and exactly `idle` in Core in the
+watched checkout. A completed agent reporting `done` is ineligible. Starting
+a new agent uses `codex`, `claude` or `kiro-cli chat` from PATH. Open it in
+Agents to handle any login or trust prompts. Check Agents before retrying
+an interrupted request. Acknowledgment and investigation are independent.
+
+Separate worktrees are siblings named `<checkout>-investigate-<suffix>`.
+They start at the confirmed local commit with detached HEAD. Save wanted
+changes on a branch. Worktrees remain after exit or a failed launch.
+Inspect them with `git worktree list` and remove an unused clean checkout
+with `git worktree remove PATH` from the original repository.
 
 ## References
 

@@ -4,12 +4,23 @@ from typing import Optional
 
 
 @dataclass(frozen=True)
+class Source:
+    provider: str
+    host: str
+    project: str
+    jobs: list
+    branch: str
+    remote: str
+    number: int
+
+
+@dataclass(frozen=True)
 class Event:
     kind: str
     message: str
     ref: str
     url: str
-    source: Optional[tuple] = None
+    source: Optional[Source] = None
 
 
 @dataclass(frozen=True)
@@ -57,7 +68,7 @@ class Changes:
         self.previous = {}
         self.open_numbers = None
 
-    def observe(self, result):
+    def observe(self, result, remote="origin"):
         events = []
         prefix = "#" if result["provider"] == "github" else "!"
         live = set()
@@ -66,7 +77,8 @@ class Changes:
             ref = prefix + str(number)
             live.add(number)
             jobs = row.get("ci", {}).get("jobs", [])
-            source = (result["provider"], result["host"], result["project"], jobs) if jobs else None
+            source = Source(result["provider"], result["host"], result["project"], jobs,
+                            result["branch"], remote, number)
             new = self.open_numbers is not None and number not in self.open_numbers
             if new:
                 events.append(Event("review", f"{ref} opened", ref, row["url"], source))

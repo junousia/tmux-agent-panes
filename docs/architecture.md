@@ -376,3 +376,26 @@ snapshots. History contains neither log content nor job lists.
 The bridge allows two simultaneous downloads with a 15-second deadline
 including queue time. Leaving the view closes the client connection,
 cancelling the request. The panel ignores late responses.
+
+## Confirmed investigations
+
+The version 1 attention endpoint also accepts `threads`, `destinations`,
+`prepare` and `confirm`. The bridge binds each source to its original
+remote, host, project, branch and review number. Read requests can be
+cancelled on disconnect. Thread contents go to the viewer. Only numeric
+comment IDs remain in bridge memory for up to 200 alerts.
+
+`investigations.py` constructs the prompt from validated metadata. Preparation
+checks the captured job or comment ID, the checkout and the destination.
+It returns a single-use token and a preview. The bridge keeps at most 64
+plans, valid for two minutes. Confirmation consumes the token before any
+await and checks the destination and HEAD again. Never accept arbitrary
+prompt text, paths or executable arguments from the panel.
+
+For an existing agent verify the Core address, creation timestamp, app
+presence, checkout and idle status. Use `terminal.send` with `if=idle`.
+Never force input or answer a blocked dialog. New sessions use
+`terminal.run` with an argument vector, optionally after a detached Git
+worktree is created. The ordinary Agents picker owns attachment. The
+bridge finishes confirmed work even on client disconnect. Never replay a
+send, launch or worktree creation after an ambiguous reply.

@@ -68,8 +68,8 @@ class Watches:
             self.values[root] = value
             await self.publish()
 
-    async def observe(self, root, address, changes, result):
-        events = changes.observe(result)
+    async def observe(self, root, address, changes, result, remote):
+        events = changes.observe(result, remote)
         if events and self.notify:
             await self.notify(root, address, events)
 
@@ -81,7 +81,7 @@ class Watches:
         key = identity(result)
         changes = self.baselines.setdefault(key, Changes())
         self.tasks[root] = asyncio.create_task(self.follow(root, remote, host, key, rows, changes, address))
-        await self.observe(root, address, changes, result)
+        await self.observe(root, address, changes, result, remote)
         await self.update(root, badge(rows))
 
     async def follow(self, root, remote, host, key, rows, changes, address):
@@ -92,7 +92,7 @@ class Watches:
                 try:
                     async with self.slots:
                         result = await self.lookup(root, remote, host, refresh=True, ci=True, expected=key)
-                    await self.observe(root, address, changes, result)
+                    await self.observe(root, address, changes, result, remote)
                     fresh = summary(result)
                     if any(row["state"] == "unavailable" for row in fresh):
                         raise ValueError("Checks unavailable")

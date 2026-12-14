@@ -116,6 +116,9 @@ class ShellTest(unittest.TestCase):
         sp.run(["git", "init", "-q", "-b", "feature/test", checkout], check=True)
         sp.run(["git", "-C", checkout, "remote", "add", "origin",
                 "git@gitlab.com:team/sub/repo.git"], check=True)
+        sp.run(["git", "-C", checkout, "-c", "user.name=Test", "-c", "user.email=t@example.org",
+                "commit", "-q", "--allow-empty", "-m", "fixture"], check=True)
+        (tm.root / "kiro-cli").write_text(test_attention.PROBE.replace('report("done")', 'report("idle")'))
         glab = tm.root / "glab"
         glab.write_text("""#!/bin/sh
 test "$1 $2 $3 $4 $5" = "api --hostname gitlab.com --method GET" || exit 1
@@ -137,6 +140,8 @@ echo '[{"iid":19,"source_branch":"feature/test","source_project_id":3,"target_pr
         glab.write_text("""#!/bin/sh
 case "$6" in
   */merge_requests/19) echo '{"source_branch":"feature/test","state":"opened","head_pipeline":{"id":12,"status":"failed"}}' ;;
+  */discussions*) echo '[{"notes":[{"id":123,"author":{"username":"alice"},"body":"Please check expiry"},
+    {"id":124,"author":{"username":"bob"},"body":"second-comment"}]}]' ;;
   */jobs/913/trace) echo "diagnostic-line"; echo "TOKEN=do-not-display" ;;
   */pipelines/12/jobs*) echo '[{"id":913,"name":"unit tests","status":"failed"}]' ;;
   *) echo '[{"iid":19,"source_branch":"feature/test","source_project_id":3,"target_project_id":3,
@@ -177,12 +182,59 @@ esac
         tm.wait_for_text(b"unit tests")
         os.write(tm.client, b"\r")
         tm.wait_for_text(b"diagnostic-line", b"[redacted]")
+        os.write(tm.client, b"\x04")
+        tm.wait_for_text(b"Destination")
+        os.write(tm.client, b"\r")
+        tm.wait_for_text(b"Exact prompt", b"CI job 913")
+        os.write(tm.client, b"\x1b")
+        tm.wait_for_text(b"Destination")
+        for label in (b"Log tail", b"CI jobs", b"Inspect review threads"):
+            os.write(tm.client, b"\x1b")
+            tm.wait_for_text(label)
+        os.write(tm.client, b"\x1b[B\r")
+        tm.wait_for_text(b"@alice")
+        os.write(tm.client, b"\r")
+        tm.wait_for_text(b"second-comment")
         os.write(tm.client, b"\x03")
+
         tm.hr("ack", ci["id"])
         glab.write_text(script.replace('"approved":false,"approved_by":[]', '"approved":true,"approved_by":[{}]'))
         tm.hr("forge", address, "--watch", "--refresh")
         items = json.loads(tm.hr("inbox", "--json"))["items"]
         self.assertCountEqual([item["kind"] for item in items], ["permission", "approval"])
         self.assertEqual(tm.tmux("show-option", "-gqv", "@agent-panes-status"), "1 needs input")
+
+        def investigate(action, **params):
+            return test_attention.request(endpoint, "attention", version=1, action=action,
+                                          id=ci["id"], **params)
+
+        self.assertFalse(any(t.startswith(address + "/") for t, _ in investigate("destinations")["targets"]))
+        tm.command(pane, "done")
+        tm.wait(lambda: any(t.startswith(address + "/") for t, _ in investigate("destinations")["targets"]))
+        existing = investigate("destinations")["targets"][0][0]
+        preview = investigate("prepare", target=existing, comment=123)
+        self.assertIn("review comment 123", preview["preview"][-1])
+        self.assertNotIn("Please check", str(preview))
+        sent = investigate("confirm", token=preview["token"])
+        self.assertIn(address, sent["result"])
+        with self.assertRaises(ValueError):
+            investigate("confirm", token=preview["token"])
+
+        with self.assertRaises(ValueError):
+            investigate("prepare", target="tree/kiro-cli", comment=999)
+        stale = investigate("prepare", target="new/kiro-cli", job_id=913)
+        sp.run(["git", "-C", checkout, "switch", "-q", "-c", "another"], check=True)
+        with self.assertRaisesRegex(ValueError, "checkout changed"):
+            investigate("confirm", token=stale["token"])
+        sp.run(["git", "-C", checkout, "switch", "-q", "feature/test"], check=True)
+        probe = tm.root / "kiro-cli"
+        probe.write_text("#!/bin/sh\nprintf '%s' \"$2\" > received\n")
+        plan = investigate("prepare", target="tree/kiro-cli", job_id=913)
+        dest = Path(plan["preview"][1])
+        self.assertFalse(dest.exists())
+        investigate("confirm", token=plan["token"])
+        tm.wait(lambda: (dest / "received").exists())
+        self.assertEqual((dest / "received").read_text(), plan["preview"][-1])
+        self.assertTrue((dest / ".git").is_file())
         self.assertIn("Stopped watching", tm.hr("forge", address, "--unwatch"))
         self.assertFalse(test_attention.request(endpoint, "workspace-feed")["forge"])

@@ -418,3 +418,21 @@ A lost reply consumes the attempt. Never automatically retry. The bridge
 keeps the most recent 100 decisions and three attempt timestamps and job
 identities with the per-server Inbox. Active rules never survive restart.
 No watch, policy change, notification or recovery should implicitly arm one.
+
+## Git controls in Agents
+
+The native Agents dashboard and checkout-scoped Agents from Workspaces
+both use `forge/panel.py`. Inbox and Git controls share `action_panel.py`
+for drawing, viewport movement, mouse selection and keyboard navigation.
+Keep each feature's available actions, confirmation logic and task ownership
+in its own panel. The dashboard suspends the terminal preview, keeps its
+existing agent subscription and ignores responses for a closed panel.
+
+The version 1 `forge-controls` bridge endpoint takes a Core address, creation
+time, cwd and checkout. Status returns cached watch results and server-wide
+automation history. Only explicit actions change state. Mutations check
+the bridge generation, checkout, watch token and rule expiry from the
+displayed snapshot. Validate the selected agent again after a slow lookup.
+Each watch owns its latest provider result in memory until replacement or
+stop. The compact badges in periodic dashboard and Workspaces feeds remain
+unchanged. Never fetch reviews from a draw callback.

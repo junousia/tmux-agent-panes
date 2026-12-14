@@ -17,6 +17,7 @@ from .core import TerminalState, attachment_name, blocked, subscribe
 from .monitor import Monitors
 from .forge.service import Forge
 from .forge.automation import Automation
+from .forge.controls import controls
 from .names import Names
 from .notifications import Notifications
 from .ipc import VIEW_API, core_route
@@ -392,6 +393,8 @@ class Bridge:
                     await asyncio.gather(fetch, disconnect, return_exceptions=True)
             elif method == "attention":
                 result = await self.attention.request(data)
+            elif method == "forge-controls":
+                result = await controls(self, data)
             elif method == "automation":
                 result = self.automation.request(data)
             elif method == "forge":

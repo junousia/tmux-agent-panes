@@ -4,8 +4,8 @@ import subprocess
 import time
 import textwrap
 
-from .dashboard_layout import fit, sgr
-from .dashboard_screen import MOUSE
+from .dashboard_layout import fit
+from .action_panel import Panel
 from .formatting import clean
 from .ipc import inspect_job
 
@@ -27,7 +27,7 @@ def actions(item):
     return options
 
 
-class ActionPanel:
+class ActionPanel(Panel):
     def __init__(self, item, events):
         self.item = item
         self.events = events
@@ -128,11 +128,7 @@ class ActionPanel:
             body = [fit(line[self.offset:], width) for line in lines[self.index:self.index + self.rows]]
         else:
             self.count = len(self.options)
-            self.start = max(0, self.index - self.rows + 1)
-            body = []
-            for i, (_, label) in enumerate(self.options[self.start:self.start + self.rows], self.start):
-                style = highlight if i == self.index else ("31" if label.startswith("failed ") else "")
-                body.append(sgr(fit(("▌ " if i == self.index else "  ") + label, width), style, color))
+            body = self.choices(width, color, highlight)
             footer = "↑ ↓ select · Enter open · Esc back"
             hint = {"CI jobs": "Jobs captured when this alert arrived",
                     "Review threads": "Untrusted comments · First 50 provider records",
@@ -140,10 +136,7 @@ class ActionPanel:
                     }.get(self.page, "")
         if self.task:
             hint = "Submitting… · Check Agents if interrupted" if self.sending else "Loading… · Esc cancel"
-        content = [sgr(fit(head, width), "1;" + accent, color), sgr(fit(sub, width), "2", color)]
-        content.extend((body + [""] * self.rows)[:self.rows])
-        content.extend([fit(self.notice or hint, width), sgr(fit(footer, width), accent, color)])
-        screen.paint([(0, 0, width, content[:height])], reset)
+        self.paint(screen, width, height, color, accent, reset, head, sub, body, hint, footer)
 
     def handle(self, key):
         self.notice = ""
@@ -162,25 +155,7 @@ class ActionPanel:
         if key == "\x04" and self.page in ("Log tail", "Review thread"):
             self.request("destinations")
             return
-        count = len(self.options) if not self.lines else self.count
-        mouse = MOUSE.fullmatch(key)
-        if mouse:
-            button, _, y = map(int, mouse.groups()[:3])
-            if mouse[4] == "m":
-                return
-            if button in (64, 65):
-                key = "\033[A" if button == 64 else "\033[B"
-            elif not self.lines and button == 0 and 0 <= y - 3 < self.rows and self.start + y - 3 < count:
-                self.index = self.start + y - 3
-                return
-        if key in ("\033[A", "\033[B", "\033[5~", "\033[6~"):
-            step = self.rows if key.endswith("~") else 1
-            delta = step if key.endswith(("B", "6~")) else -step
-            self.index = max(0, min(count - (self.rows if self.lines else 1), self.index + delta))
-        elif self.lines and self.page != "Confirm investigation" and key in ("\033[C", "\033[D"):
-            limit = max(map(len, self.lines), default=0)
-            self.offset = max(0, min(limit - 1, self.offset + (16 if key.endswith("C") else -16)))
-        elif not self.lines and key == "\r" and count:
+        if self.activate(key, pan=self.page != "Confirm investigation"):
             action = self.options[self.index][0]
             if self.page == "Actions":
                 if action not in ("jobs", "threads"):

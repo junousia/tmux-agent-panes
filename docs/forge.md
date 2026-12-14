@@ -17,6 +17,7 @@ and a pipeline passing are separate events.
 | 0.17.2 | Inspect review threads | Preview comments as untrusted text. |
 | 0.17.3 | Start an investigation in a new agent or worktree | Confirm the destination and scope. |
 | 0.18 | Opt-in CI investigations for an existing idle agent | Require explicit scope, rate limits, audit history and a stop control. No automatic approvals or merges by default. |
+| 0.19 | Git & CI controls in Agents | Inspect cached results and manage watches, dry runs and automation with explicit confirmation. |
 
 Version 0.17.3 includes all three investigation steps together. Version 0.18 adds time-limited CI automation.
 We verified public GitHub and GitLab.com lookups through the bridge. Private
@@ -24,7 +25,7 @@ and self-managed GitLab installations remain unverified.
 
 ## Try the current implementation
 
-Update the plugin to v0.18.0 or later and reload tmux configuration.
+Update the plugin to v0.19.0 or later and reload tmux configuration.
 Use `hr doctor` to check that your shell and bridge use the same build. Use Git and the appropriate provider CLI
 on the bridge's PATH. Authenticate with `gh auth login` or `glab auth login`
 for the intended host. The plugin does not store tokens.
@@ -180,6 +181,12 @@ Inspect them with `git worktree list` and remove an unused clean checkout
 with `git worktree remove PATH` from the original repository.
 
 ## CI automation
+
+The [native Git & CI panel](../README.md#git--ci-in-agents) provides the
+same rule controls. Press **Ctrl-G** in Agents. Status and history are
+snapshots. Press **Ctrl-R** to read the latest bridge state without
+contacting the provider. A changed agent, watch or server rule invalidates
+an open confirmation. Check the current scope before confirming again.
 
 1. Start an agent-addressed watch with `hr forge t3 --watch`. Specify the
    Git remote and any self-managed host here. An unaddressed watch cannot

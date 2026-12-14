@@ -85,18 +85,22 @@ def attention(action, **params):
     return result
 
 async def inspect_job(item_id, job_id, action="jobs", **params):
-    """Closing the connection also cancels an active download in the bridge."""
+    return await panel_request("attention", action=action, id=item_id, job_id=job_id, **params)
+
+
+async def panel_request(method, **params):
+    """One asynchronous local request per action, independent of dashboard refreshes."""
     path = socket_path()
     if not path:
         raise ValueError("The bridge is unavailable.")
     reader, writer = await asyncio.open_unix_connection(path, limit=LINE_LIMIT)
     try:
-        data = dict(method="attention", version=1, action=action, id=item_id, job_id=job_id, **params)
+        data = dict(method=method, version=1, **params)
         writer.write(json.dumps(data).encode() + b"\n")
         await writer.drain()
-        line = await asyncio.wait_for(reader.readline(), 20)
+        line = await asyncio.wait_for(reader.readline(), 30)
         if not line:
-            raise ValueError("Bridge disconnected. Retry this action.")
+            raise ValueError("Bridge disconnected. Check status before retrying.")
         response = json.loads(line)
         if "error" in response:
             raise ValueError(response["error"])

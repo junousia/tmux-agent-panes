@@ -9,13 +9,15 @@ from .dashboard_layout import GROUP_MODES, fit, layout, sgr
 from .dashboard_preview import Preview
 from .dashboard_screen import MOUSE, Screen, clipped
 from .formatting import axolotl_color_fields, clean, picker_color, sgr_color, short_path
+from .forge.panel import ForgePanel
 from .ipc import bridge_request, socket_path
 from .preview_cache import preview_key
 from .process import output
 from .subscriptions import picker_snapshots
 
 
-ACTIONS = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-N", "Rename", "\x0e"),
+ACTIONS = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-G", "Git & CI", "\x07"),
+           ("Ctrl-N", "Rename", "\x0e"),
            ("Tab", "Group", "\t"), ("Ctrl-/", "Preview", "\x1f"), ("Ctrl-L", "Follow", "\x0c"),
            ("Ctrl-Y", "Preview up", "\x19"), ("Ctrl-V", "Preview down", "\x16"),
            ("Ctrl-R", "Refresh", "\x12"))
@@ -24,6 +26,7 @@ ACTIONS = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-N", "Ren
 class Dashboard:
     def __init__(self, screen, terms, client, cwd, path, group, follow, active, accent, attention=False):
         self.screen = screen
+        self.panel = None
         self.color = picker_color()
         self.highlight = sgr_color(active, "colour237", background=True) + ";38;5;255"
         self.accent = sgr_color(accent, "cyan")
@@ -44,6 +47,8 @@ class Dashboard:
     def draw(self, reset=False):
         width, height = os.get_terminal_size()
         width = max(1, width - 1)
+        if self.panel:
+            return self.panel.draw(self.screen, width, height, self.color, self.accent, self.highlight, reset)
         body = max(1, height - 3)
         side = self.show_preview and width >= 88
         below = self.show_preview and not side and body >= 7
@@ -144,6 +149,12 @@ class Dashboard:
         self.notice = ""
         if key in ("\x03", "\x04"):
             return False
+        if self.panel:
+            if self.panel.handle(key) == "back":
+                self.panel = None
+                self.screen.cells.clear()
+                self.refresh()
+            return
         mouse = MOUSE.fullmatch(key)
         if mouse:
             key = self.mouse(mouse)
@@ -154,6 +165,10 @@ class Dashboard:
                 self.menu = (self.menu + (1 if key.endswith("B") else -1)) % len(ACTIONS)
                 return
             if key == "\r":
+                if self.selected != self.menu_agent:
+                    self.menu = None
+                    self.notice = "Selection changed. Reopen actions."
+                    return
                 key = ACTIONS[self.menu][2]
             elif key in ("\033", "\x0f"):
                 self.menu = None
@@ -191,6 +206,12 @@ class Dashboard:
             self.group = GROUP_MODES[(GROUP_MODES.index(self.group) + 1) % len(GROUP_MODES)]
         elif key == "\x0f":
             self.menu = 0
+            self.menu_agent = self.selected
+        elif key == "\x07" and self.selected:
+            term = next(t for t in self.terms if t["address"] == self.selected)
+            self.panel = ForgePanel(term, self.screen.events)
+            self.preview.select(None, False)
+            self.screen.cells.clear()
         elif key == "\x0e" and self.selected:
             self.edit_address = self.selected
             self.edit = next(t.get("display_name", "") for t in self.terms if t["address"] == self.selected)
@@ -241,7 +262,9 @@ class Dashboard:
                 if isinstance(event, tuple):
                     if event[0] == "snapshot":
                         self.update(event[1])
-                    elif event[1] == self.preview.serial:
+                    elif event[0] is self.panel and self.panel:
+                        self.panel.loaded(*event[1:])
+                    elif event[0] == "preview" and event[1] == self.preview.serial:
                         self.lines = event[2]
                 elif event not in ("tick", "resize"):
                     result = self.handle(event)
@@ -249,6 +272,8 @@ class Dashboard:
                         return result or None
                 self.draw(event == "resize")
         finally:
+            if self.panel and self.panel.task:
+                self.panel.task.cancel()
             self.preview.select(None, False)
             if worker:
                 worker.cancel()

@@ -1,4 +1,5 @@
 """Local durable mail. No terminal injection, implicit reads or automatic execution."""
+from contextvars import ContextVar
 import os
 import re
 import sqlite3
@@ -9,6 +10,7 @@ from .headless import Failure, require
 from .task_store import ledger, now
 
 OPERATOR = "operator"
+EXPECTED = ContextVar("expected_mailbox", default=None)
 
 
 def install(db):
@@ -96,6 +98,13 @@ def deliver(db, sender, recipient, text, kind="note", parent=None, payload=None,
 
 
 def operate(db, me, action, p):
+    if action in ("overview", "inspect"):
+        permit(me == OPERATOR)
+        if action == "overview":
+            return conversations.overview(db, p.get("limit", 50))
+        return [conversations.decode(row) for row in db.execute(
+            "SELECT * FROM messages WHERE thread_id=(SELECT thread_id FROM messages WHERE message_id=?) ORDER BY rowid",
+            (p["message_id"],))]
     if action == "team":
         permit(me == OPERATOR and p["name"] != OPERATOR)
         identity(db, p["name"])
@@ -138,8 +147,11 @@ async def dispatch(action, p, execute):
             install(db)
             with db:
                 db.execute("BEGIN IMMEDIATE")
+                me = OPERATOR if action in ("bind", "unbind") else actor(db, terminal)
+                if EXPECTED.get() is not None:
+                    permit(EXPECTED.get() == me, "MCP mailbox does not match the caller.")
                 if action in ("bind", "unbind"):
                     return bind(db, action, p, terminal)
-                return operate(db, actor(db, terminal), action, p)
+                return operate(db, me, action, p)
     except sqlite3.Error as error:
         raise Failure("unavailable", "Mailbox storage unavailable.") from error

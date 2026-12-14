@@ -541,3 +541,8 @@ and children share mail. Never execute or paste message text implicitly.
 conversations.py owns request trees and explicit result handoff. teams.py
 enforces permissions and delivery budgets inside the same transaction as
 message insertion. Keep direct mail visibility scoped by participant.
+
+MessagePanel uses operator-only overview and inspect operations. It refreshes
+on demand and never acknowledges on view. MCP pins the expected mailbox
+using a request-local context variable. Check the pin inside the same
+transaction as the mailbox operation. Keep mail tools opt-in.

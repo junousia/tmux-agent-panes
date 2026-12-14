@@ -73,3 +73,9 @@ repository controls. Keep the runner opt-in. Use stable occurrence keys,
 pin approval to one timestamp and enforce budgets in the reservation
 transaction. Exercise both the private tmux dashboard and the optional
 MCP SDK without granting write operations to default clients.
+
+Read docs/messaging.md for agent conversations. Keep mailbox identity
+bound to live address and creation time, with an explicit operator transfer.
+Check MCP identity inside the same transaction. Exercise real Core child
+environments without tmux and the private dashboard. Never inject mailbox
+contents into terminals or treat an agent's result as independent proof.

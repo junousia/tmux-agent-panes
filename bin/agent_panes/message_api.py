@@ -3,6 +3,8 @@ import json
 
 
 METHODS = {
+    "message.overview": ((), ("limit",)),
+    "message.inspect": (("message_id",), ()),
     "message.team": (("name", "team", "role"), ("daily",)),
     "message.broadcast": (("text",), ("team",)),
     "message.delegate": (("message_id", "to", "text"), ("data",)),

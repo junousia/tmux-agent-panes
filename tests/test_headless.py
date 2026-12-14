@@ -172,3 +172,39 @@ subprocess.check_call([hr,'message','send','operator',mail[0]['text']+' back'])
         ready.touch()
         self.invoke("agent", "wait", addr, "--timeout", "8")
         self.assertEqual(self.invoke("message", "inbox")[0]["text"], "ping back")
+
+    def test_two_agents_exchange_structured_result(self):
+        script = self.root / "peer.py"
+        script.write_text(f"""
+import json, pathlib, subprocess, sys, time
+def mail(*args):
+    return json.loads(subprocess.check_output([{self.hr!r}, "message", *args]))["result"]
+for _ in range(120):
+    if pathlib.Path({str(self.root / "ready")!r}).exists():
+        break
+    time.sleep(.05)
+if sys.argv[1] == "lead":
+    mid = mail("request", "review", "Run checks")["message_id"]
+    for _ in range(25):
+        state = mail("status", mid)
+        if state["state"] == "done":
+            assert state["result"]["data"]["output"]["passed"] == 10
+            mail("send", "operator", "checked")
+            break
+        time.sleep(.1)
+else:
+    for _ in range(25):
+        items = mail("inbox")
+        if items:
+            mail("result", items[0]["message_id"], "done", "Green", "--data", json.dumps(dict(passed=10)))
+            break
+        time.sleep(.1)
+""")
+        for name in ("lead", "review"):
+            addr = self.invoke("agent", "start", "--", sys.executable, str(script), name)["address"]
+            self.invoke("message", "bind", name, addr)
+            if name == "lead":
+                lead = addr
+        (self.root / "ready").touch()
+        self.invoke("agent", "wait", lead, "--timeout", "11")
+        self.assertEqual(self.invoke("message", "inbox")[0]["text"], "checked")

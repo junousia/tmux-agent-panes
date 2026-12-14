@@ -38,9 +38,20 @@ OS account can alter its environment or database. This is not a security
 boundary. Never put secrets in messages.
 
 Each subcommand maps to message.ACTION in hr api. Inspect hr capabilities
-for field names. Enable individual MCP tools with --allow message.inbox
-and --allow message.send. Launch the MCP server inside the bound terminal
-and preserve its Core environment. Without that context it acts as operator.
+for field names. Launch the MCP server inside the bound terminal and preserve its Core
+environment. Enable only the operations needed by that agent. For example,
+
+```sh
+hr mcp --mailbox claude --allow message.inbox --allow message.ack \
+  --allow message.reply --allow message.result --allow message.request
+```
+
+As of v0.32 the MCP adapter requires a pinned mailbox whenever mail tools
+are enabled. The name must match the calling terminal. It cannot select
+another identity. Keep operator tools out of agent clients. See the
+[MCP setup guide](automation.md#mcp) for installation. Tool names use
+underscores, e.g. hr_message_result takes
+`{"params":{"message_id":"…","status":"done","text":"Reviewed"}}`.
 
 ## Requests and results
 
@@ -100,3 +111,17 @@ root. Each non-operator defaults to 100 deliveries per UTC day. Each
 broadcast recipient counts once. Broadcasts commit as a unit. The limit
 also covers replies and results. The operator can change it with team.
 Mail never launches programs. Saved-task execution budgets remain separate.
+
+## Operator dashboard
+
+From Agents press **Ctrl-F** to see the latest 100 conversations in this
+Core session. Enter shows the full thread, including delegated work
+between other participants. Ctrl-R reloads and Esc goes back. Reading
+the dashboard does not acknowledge messages. The state summarizes the
+root request. A completed child does not close its parent automatically.
+
+![Thread rendered from an isolated demo mailbox](screenshots/message-thread.png)
+
+The operator can also use `hr message overview --limit 100` and
+`hr message inspect "$id"`. Team members use thread for their own
+exchanges. This view is separate from the attention inbox and task outbox.

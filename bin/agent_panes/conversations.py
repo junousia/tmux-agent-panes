@@ -72,3 +72,20 @@ def handle(db, me, action, p, deliver):
     require(isinstance(p.get("data", {}), dict), "Expected a JSON object for data.")
     payload = encode(dict(status=p["status"], output=p.get("data", {})))
     return deliver(db, me, parent["sender"], p["text"], "result", parent, payload, parent["depth"])
+
+
+def overview(db, limit):
+    rows = db.execute("""SELECT root.*, summary.entries, summary.updated, result.payload AS final
+        FROM (SELECT thread_id,count(*) AS entries,max(sent_ms) AS updated,max(rowid) AS last
+              FROM messages GROUP BY thread_id ORDER BY last DESC LIMIT ?) summary
+        JOIN messages root ON root.message_id=summary.thread_id
+        LEFT JOIN messages result ON result.parent_id=root.message_id AND result.kind='result'
+        ORDER BY summary.last DESC""", (limit,))
+    result = []
+    for row in rows:
+        item = decode(row)
+        final = item.pop("final")
+        item["state"] = (json.loads(final)["status"] if final else
+                         "open" if item["kind"] == "request" else item["kind"])
+        result.append(item)
+    return result

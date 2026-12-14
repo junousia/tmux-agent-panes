@@ -1,7 +1,5 @@
 import asyncio
-import json
 import os
-from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -95,3 +93,62 @@ class MailTest(unittest.TestCase):
         with patch.dict(os.environ, HC_TERMINAL_ID="t3"):
             with self.assertRaises(Failure):
                 self.mail("send", to="operator", text="No")
+
+    def test_operator_overview(self):
+        with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
+            req = self.mail("request", to="claude", text="Review")
+            with self.assertRaises(Failure):
+                self.mail("overview")
+        with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
+            self.mail("result", message_id=req["message_id"], status="done", text="Reviewed")
+        row = self.mail("overview")[0]
+        self.assertEqual((row["state"], row["entries"]), ("done", 2))
+        self.assertEqual(len(self.mail("inspect", message_id=row["message_id"])), 2)
+
+
+    def test_depth_and_atomic_broadcast(self):
+        for i in (4, 5):
+            self.stamps[f"t{i}"] = i * 10
+            self.mail("bind", name=f"agent{i}", address=f"t{i}")
+        mid = self.mail("request", to="codex", text="Root")["message_id"]
+        for i, name in enumerate(("claude", "kiro", "agent4"), 1):
+            with patch.dict(os.environ, HC_TERMINAL_ID=f"t{i}"):
+                mid = self.mail("delegate", message_id=mid, to=name, text="Next")["message_id"]
+        with patch.dict(os.environ, HC_TERMINAL_ID="t4"):
+            with self.assertRaisesRegex(Failure, "depth"):
+                self.mail("delegate", message_id=mid, to="agent5", text="Too far")
+        self.mail("team", name="agent5", team="default", role="coordinator", daily=2)
+        with patch.dict(os.environ, HC_TERMINAL_ID="t5"):
+            with self.assertRaisesRegex(Failure, "budget"):
+                self.mail("broadcast", text="Too many")
+            self.assertEqual(self.mail("sent"), [])
+
+
+class PanelTest(unittest.TestCase):
+    def test_conversations_panel(self):
+        tm = test_attention.AttentionTest()
+        tm.setUp()
+        self.addCleanup(tm.doCleanups)
+        pane = tm.start_agent()
+        addr = tm.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}")
+        tm.hr("message", "bind", "kiro", addr)
+        tm.hr("message", "request", "kiro", "Verify retries", "--data", '{"branch":"topic-32"}')
+        tm.key(b"A")
+        tm.wait_for_text(b"AGENT-READY")
+        os.write(tm.client, b"\x06")
+        tm.wait_for_text(b"Conversations", b"Verify")
+        os.write(tm.client, b"\r")
+        tm.wait_for_text(b"Thread", b"topic-32")
+
+
+class PinnedTest(unittest.TestCase):
+    def test_no_operator_fallback(self):
+        from agent_panes.mailbox import EXPECTED
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, XDG_STATE_HOME=d):
+            os.environ.pop("HC_TERMINAL_ID", None)
+            token = EXPECTED.set("claude")
+            try:
+                with self.assertRaisesRegex(Failure, "does not match"):
+                    asyncio.run(execute("message.inbox", {}))
+            finally:
+                EXPECTED.reset(token)

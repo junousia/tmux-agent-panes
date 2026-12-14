@@ -31,27 +31,34 @@ async def attempt(db, row, execute, live):
     mid, address = row["message_id"], row["address"]
     if not current(db, mid):
         return record(db, mid, "cancelled", "read_or_completed")
+    def defer(reason):
+        if row["detail"] != reason:
+            with db:
+                db.execute("""UPDATE wakes SET detail=?,updated_ms=?
+                              WHERE message_id=? AND state='queued'""", (reason, now(), mid))
+        return reason
+
     if wake_policy.quiet_now(row["quiet"]):
-        return "quiet"
+        return defer("quiet")
     start = now() // guard.DAY * guard.DAY
     used = db.execute("SELECT count(*) FROM wakes WHERE recipient=? AND attempted_ms>=?",
                       (row["recipient"], start)).fetchone()[0]
     if used >= row["daily"]:
-        return "daily_limit"
+        return defer("daily_limit")
     try:
         if live is None:
             term = await execute("get", dict(address=address))
         else:
             term = await live(address)
             if term is None:
-                return "unavailable"
+                return defer("unavailable")
         if term["created_ms"] != row["created_ms"] or term["state"] != "live":
             return record(db, mid, "cancelled", "stale_target")
         if not term["can_send"]:
-            return "waiting"
+            return defer("waiting")
         root = guard.root_for(term["cwd"])
     except Failure as err:
-        return err.kind
+        return defer(err.kind)
     if not current(db, mid):
         return record(db, mid, "cancelled", "read_or_completed")
     record(db, mid, "sending", attempt=True)
@@ -76,9 +83,10 @@ async def dispatch(action, params, execute):
             db = store.db
             with store.lock("wake"):
                 with db:
-                    db.execute("UPDATE wakes SET state='uncertain',updated_ms=? WHERE state='sending'", (now(),))
+                    db.execute("UPDATE wakes SET state='uncertain',detail='interrupted',updated_ms=? WHERE state='sending'", (now(),))
                     if action != "tick":
                         return wake_policy.manage(db, action, params)
+                    wake_policy.promote_due(db)
                 rows = db.execute("""SELECT w.*,r.quiet,r.daily FROM wakes w
                     JOIN wake_routes r ON r.name=w.recipient
                     JOIN identities i ON i.name=w.recipient AND i.address=w.address AND i.created_ms=w.created_ms

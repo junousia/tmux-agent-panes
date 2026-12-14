@@ -13,7 +13,13 @@ def read(db, key, revision=None):
                         AND (? IS NULL OR revision=?) ORDER BY revision DESC LIMIT 1""",
                      (*key, revision, revision)).fetchone()
     if not row:
-        raise Failure("not_found", "No such artifact revision in this team and repository.")
+        team, root, name = key
+        if not db.execute("SELECT 1 FROM artifacts WHERE team=? AND root=? LIMIT 1", (team, root)).fetchone():
+            raise Failure("not_found", f"No artifacts for team {team} in this repository. Check --team and checkout.")
+        if revision is not None and db.execute(
+                "SELECT 1 FROM artifacts WHERE team=? AND root=? AND name=?", key).fetchone():
+            raise Failure("not_found", f"No revision {revision} for {name}. Check hr artifact history.")
+        raise Failure("not_found", f"No artifact named {name} for team {team} in this repository.")
     return dict(row)
 
 
@@ -36,7 +42,8 @@ def operate(db, user, team, location, action, p):
         raise Failure("forbidden", "Observers cannot publish artifacts.")
     text, kind = p["text"], p.get("kind", "note")
     require(kind in KINDS, "Expected one of " + ", ".join(KINDS))
-    require(isinstance(text, str) and text.strip() and len(text.encode()) <= 131072
+    require(isinstance(text, str) and text.strip(), "Artifact text cannot be empty.")
+    require(len(text.encode()) <= 131072
             and all(c.isprintable() or c in "\n\r\t" for c in text), "Expected up to 128 KiB of text.")
     latest = db.execute("SELECT max(revision) FROM artifacts WHERE team=? AND root=? AND name=?", key).fetchone()[0] or 0
     expected = p.get("expected", 0)

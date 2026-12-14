@@ -9,7 +9,7 @@ from agent_panes.storage.task_store import ledger, now
 COUNTS = {
     "runs": ("starting", "running", "uncertain", "rejected"),
     "deliveries": ("uncertain", "limited", "blocked"),
-    "wakes": ("pending", "queued", "sending", "uncertain", "failed", "blocked"),
+    "wakes": ("scheduled", "pending", "queued", "sending", "uncertain", "failed", "blocked"),
 }
 
 

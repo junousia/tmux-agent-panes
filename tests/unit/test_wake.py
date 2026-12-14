@@ -93,3 +93,61 @@ class WakeTest(unittest.TestCase):
         self.assertEqual(report["runners"]["wake"], "stopped")
         self.assertEqual(report["counts"]["wakes"]["uncertain"], 1)
         self.assertEqual(self.calls, 0)
+
+    def test_route_changes_and_history(self):
+        mid = self.request()
+        pending = self.call("message.request", to="worker", text="approval")["message_id"]
+        route = self.call("wake.set", name="worker", mode="auto", sender="lead", daily=2)
+        self.assertEqual(route["cancelled"], 0)
+        self.call("wake.tick")
+        history = {r["message_id"]: r for r in self.call("wake.history")}
+        self.assertEqual(history[mid]["detail"], "waiting")
+        self.assertEqual(history[pending]["state"], "pending")
+        self.call("wake.tick")
+        self.assertEqual(self.call("wake.history")[0]["updated_ms"], history[mid]["updated_ms"])
+        changed = self.call("wake.set", name="worker", mode="approval")
+        self.assertEqual(changed["cancelled"], 2)
+        self.assertEqual({r["detail"] for r in self.call("wake.history")}, {"route_changed"})
+
+    def test_scheduled_approval(self):
+        self.idle = True
+        mid = self.call("message.request", to="worker", text="test")["message_id"]
+        with self.assertRaises(Failure):
+            self.call("wake.approve", message_id=mid, not_before="2099-01-01T04:00")
+        scheduled = self.call("wake.approve", message_id=mid, not_before="2099-01-01T04:00+02:00")
+        self.assertEqual(scheduled["not_before"], "2099-01-01T02:00:00.000000+00:00")
+        self.assertEqual(self.call("wake.tick"), [])
+        self.assertEqual(self.calls, 0)
+        with patch("agent_panes.communication.wake_policy.utc_stamp", return_value=scheduled["not_before"]):
+            self.assertEqual(self.call("wake.tick")[0]["state"], "submitted")
+            self.assertEqual(self.call("wake.tick"), [])
+        self.assertEqual(self.calls, 1)
+
+    def test_delayed_request_and_cancellation(self):
+        args = dict(to="worker", text="test", wake_not_before="2099-01-01T02:00Z")
+        with self.assertRaises(Failure):
+            self.call("message.request", **args)
+        self.assertEqual(self.call("message.sent"), [])
+        with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
+            mid = self.call("message.request", **args)["message_id"]
+        with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
+            self.assertEqual(self.call("message.inbox")[0]["message_id"], mid)
+        self.assertEqual(self.call("wake.history")[0]["state"], "scheduled")
+        self.call("wake.cancel", message_id=mid)
+        self.assertEqual(self.call("wake.history")[0]["detail"], "operator_cancelled")
+
+    def test_guard_reset_preserves_audit(self):
+        self.call("guard.set", cwd=self.cwd, mode="deny")
+        with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
+            with self.assertRaises(Failure):
+                self.call("guard.reset", cwd=self.cwd)
+        self.assertTrue(self.call("guard.reset", cwd=self.cwd)["removed"])
+        self.assertEqual(self.call("guard.list"), [])
+        self.assertEqual([x["event"] for x in self.call("guard.audit")], ["reset", "deny"])
+
+    def test_runner_conflict_names_service(self):
+        from agent_panes.storage.task_store import ledger
+        with ledger() as store, store.lock("trigger-runner"):
+            with self.assertRaisesRegex(Failure, "trigger runner"):
+                with store.lock("trigger-runner"):
+                    self.fail("duplicate runner")

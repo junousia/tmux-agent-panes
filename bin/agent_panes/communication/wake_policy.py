@@ -1,10 +1,10 @@
 """Transactional, opt-in wake routes and per-request decisions."""
+from datetime import datetime, timezone
 import re
 import time
 
 from agent_panes.communication.teams import identity
-
-from agent_panes.shared.errors import require
+from agent_panes.shared.errors import Failure, require
 from agent_panes.storage.task_store import now
 
 
@@ -16,10 +16,10 @@ def quiet_now(span):
     return start <= clock < end if start < end else clock >= start or clock < end
 
 
-def reset(db, name):
+def reset(db, name, reason="binding_changed"):
     db.execute("DELETE FROM wake_routes WHERE name=?", (name,))
-    db.execute("""UPDATE wakes SET state='cancelled',updated_ms=? WHERE recipient=?
-                  AND state IN ('pending','queued')""", (now(), name))
+    return db.execute("""UPDATE wakes SET state='cancelled',updated_ms=?,detail=? WHERE recipient=?
+                  AND state IN ('pending','queued','scheduled')""", (now(), reason, name)).rowcount
 
 
 def configure(db, p):
@@ -42,9 +42,12 @@ def configure(db, p):
             cursor = routes.get(cursor)
     else:
         require(sender is None, "Sender applies only to auto.")
-    reset(db, name)
-    db.execute("INSERT INTO wake_routes VALUES (?,?,?,?,?)", (name, mode, sender, quiet, daily))
-    return dict(name=name, mode=mode, sender=sender, quiet=quiet, daily=daily)
+    previous = db.execute("SELECT mode,sender FROM wake_routes WHERE name=?", (name,)).fetchone()
+    cancelled = 0
+    if previous and tuple(previous) != (mode, sender):
+        cancelled = reset(db, name, "route_changed")
+    db.execute("INSERT OR REPLACE INTO wake_routes VALUES (?,?,?,?,?)", (name, mode, sender, quiet, daily))
+    return dict(name=name, mode=mode, sender=sender, quiet=quiet, daily=daily, cancelled=cancelled)
 
 
 def enqueue(db, mid, sender, recipient):
@@ -54,6 +57,35 @@ def enqueue(db, mid, sender, recipient):
     state = "queued" if route["mode"] == "auto" and sender == route["sender"] else "pending"
     db.execute("""INSERT INTO wakes SELECT ?,name,address,created_ms,?,?,NULL,NULL
                   FROM identities WHERE name=? AND address IS NOT NULL""", (mid, state, now(), recipient))
+
+
+def utc_stamp():
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+def schedule(db, mid, when):
+    """Only queued decisions can be delayed. Never upgrade pending approval."""
+    require(isinstance(when, str), "Expected an ISO 8601 timestamp with timezone.")
+    try:
+        stamp = datetime.fromisoformat(when.removesuffix("Z") + ("+00:00" if when.endswith("Z") else ""))
+        if stamp.tzinfo is None:
+            raise ValueError
+        deadline = stamp.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    except (ValueError, OverflowError):
+        raise Failure("invalid_request", "Expected ISO 8601 with timezone, e.g. 2030-01-02T03:04:05Z.") from None
+    require(deadline > utc_stamp(), "Choose a future wake time.")
+    changed = db.execute("""UPDATE wakes SET state='scheduled',detail=?,updated_ms=?
+                            WHERE message_id=? AND state='queued'""", (deadline, now(), mid))
+    require(changed.rowcount, "Delayed requests need an automatic route trusting the sender. "
+            "For approval routes, use hr wake approve ID --not-before TIME.")
+    return dict(message_id=mid, state="scheduled", not_before=deadline)
+
+
+def promote_due(db):
+    # Scheduled rows store a canonical UTC deadline in detail until promotion.
+    # Older dispatchers select only queued rows and cannot deliver them early.
+    db.execute("""UPDATE wakes SET state='queued',detail=NULL,updated_ms=?
+                  WHERE state='scheduled' AND detail<=?""", (now(), utc_stamp()))
 
 
 def manage(db, action, p):
@@ -68,7 +100,10 @@ def manage(db, action, p):
     require(isinstance(mid, str), "Invalid message ID.")
     state = "queued" if action == "approve" else "cancelled"
     row = db.execute("SELECT state FROM wakes WHERE message_id=?", (mid,)).fetchone()
-    require(row and (row[0] == "pending" or (action == "cancel" and row[0] == "queued")),
+    require(row and (row[0] == "pending" or (action == "cancel" and row[0] in ("queued", "scheduled"))),
             "Check wake history for pending requests.")
-    db.execute("UPDATE wakes SET state=?,updated_ms=? WHERE message_id=?", (state, now(), mid))
+    detail = "operator_cancelled" if action == "cancel" else None
+    db.execute("UPDATE wakes SET state=?,updated_ms=?,detail=? WHERE message_id=?", (state, now(), detail, mid))
+    if action == "approve" and "not_before" in p:
+        return schedule(db, mid, p["not_before"])
     return dict(message_id=mid, state=state)

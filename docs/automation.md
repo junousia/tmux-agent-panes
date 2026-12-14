@@ -64,6 +64,9 @@ Install the optional SDK in a dedicated Python 3.10+ environment with
 as its command, arguments `["mcp"]` and PATH with that environment first.
 Use the same Core route and state directories as the interactive account.
 Transport is local stdio. There is no network listener.
+Run the same arguments with `hr mcp --check` in the server environment
+to validate options and SDK availability and list enabled methods before
+connecting a client. Actual identity and permissions are checked per call.
 
 Start with hr_capabilities. Tool names replace dots with underscores and
 take a params object, e.g. hr_get with `{"params":{"address":"t1"}}`.
@@ -73,6 +76,13 @@ Each additional operation requires an explicit argument such as
 `--allow task.run`. Enabling tick or workflow.step can indirectly launch
 saved commands. Enabling start permits arbitrary program execution.
 Avoid giving the client approval or policy controls.
+
+Failed MCP calls set isError. SDK 1.19 and later return the same JSON
+error envelope in structuredContent and text. Older clients running
+older servers can read the envelope in the tool error text. Capture
+server stderr for setup failures before the stdio handshake. Mailbox
+binding, unbinding, role changes, operator overview and inspection are
+CLI/API operations outside the agent tool list.
 
 ## Agents dashboard
 
@@ -101,7 +111,11 @@ Existing processes continue. Use Git on PATH for repository discovery.
 Linked worktrees share the primary repository rule. Submodules have their
 own rules. Outside Git the workspace marker or exact directory is used.
 
-The daily budget counts launch attempts since midnight UTC, including
+Use `hr guard reset "$PWD"` from an operator shell to remove the rule.
+This restores unlimited allowance and retains the audit trail.
+
+The daily budget counts saved task and wake attempts together for the
+same repository and ledger since midnight UTC, including
 failed and ambiguous reservations. Reusing an existing task key consumes
 no additional slot. New policy changes count prior reservations recorded
 since installing v0.28. A denial returns policy_denied or budget_exhausted

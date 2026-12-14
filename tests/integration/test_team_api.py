@@ -30,8 +30,14 @@ class TeamTest(unittest.TestCase):
         return asyncio.run(execute(method, kw))
 
     def test_artifacts(self):
+        with self.assertRaisesRegex(Failure, "Check --team"):
+            self.call("artifact.get", team="misspelled", name="plan")
+        with self.assertRaisesRegex(Failure, "empty"):
+            self.call("artifact.put", team="app", name="blank", text=" ")
         p = dict(team="app", name="plan")
         self.call("artifact.put", **p, text="first")
+        with self.assertRaisesRegex(Failure, "No revision 2"):
+            self.call("artifact.get", **p, revision=2)
         with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
             with self.assertRaises(Failure):
                 self.call("artifact.put", **p, text="lost")
@@ -64,6 +70,9 @@ class TeamTest(unittest.TestCase):
                 result = self.call("mission.step", mission_id=mid)
         self.assertEqual(result["state"], "review")
         self.assertEqual(self.call("mission.accept", team="app", mission_id=mid)["state"], "accepted")
+
+        with self.assertRaisesRegex(Failure, "already accepted"):
+            self.call("mission.accept", team="app", mission_id=mid)
 
     def test_atomic_stale(self):
         nodes = {"a": {"to":"dev", "text":"A"}, "b": {"to":"qa", "text":"B"}}

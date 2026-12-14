@@ -9,7 +9,7 @@ import uuid
 from agent_panes.communication import mailbox
 from agent_panes.forge.discovery import discover
 from agent_panes.forge.service import run
-from agent_panes.shared.errors import Failure, require
+from agent_panes.shared.errors import Conflict, Failure, require
 from agent_panes.storage.task_store import ledger
 
 EVENTS = ("ci.failed", "review.opened", "review.comment", "agent.done", "agent.exited", "agent.blocked")
@@ -29,6 +29,7 @@ async def define(store, p, execute):
     if "task_id" in p:
         rule["task_id"] = store.tasks(p["task_id"])[0]["task_id"]
     if event.startswith("agent."):
+        require("to" not in p, "Agent events cannot use --to. Choose a saved task or operator output.")
         require("address" in p and not {"cwd", "remote", "gitlab_host", "to"}.intersection(p),
                 "Agent events require --address and support a saved task or operator output.")
         term = await execute("get", dict(address=p["address"]))
@@ -64,7 +65,7 @@ async def define(store, p, execute):
         store.db.execute("BEGIN IMMEDIATE")
         for saved in rules(store.db):
             if dict(saved, trigger_id=rule["trigger_id"]) == rule:
-                raise Failure("busy", "Identical trigger already exists.")
+                raise Conflict("Identical trigger already exists.")
         store.db.execute("INSERT INTO triggers VALUES (?,?)", (rule["trigger_id"], json.dumps(rule)))
     return rule
 

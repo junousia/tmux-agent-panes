@@ -5,7 +5,7 @@ import re
 import uuid
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from agent_panes.shared.errors import Failure, require
+from agent_panes.shared.errors import Conflict, Failure, require
 from agent_panes.storage.task_store import ledger, now
 
 
@@ -56,7 +56,7 @@ def change(store, action, p):
                 db.execute("INSERT INTO schedules VALUES (?,?,?,?,?,?,?,1,?,NULL,NULL)",
                            (sid, p["task_id"], every, daily, zone, missed, due, p.get("approval", False)))
         except sqlite3.IntegrityError:
-            raise Failure("busy", "This task already has a schedule.") from None
+            raise Conflict("This task already has a schedule.") from None
     else:
         sid = p["schedule_id"]
         row = next((s for s in listing(db) if s["schedule_id"] == sid), None)

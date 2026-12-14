@@ -14,7 +14,8 @@ def profile(db, name):
 
 
 def assign(db, p):
-    require(p["role"] in ("coordinator", "worker", "observer"), "Unknown role.")
+    require(p["role"] in ("peer", "coordinator", "worker", "observer"),
+            "Choose peer, coordinator, worker or observer.")
     daily = p.get("daily", 100)
     require(type(daily) is int and 1 <= daily <= 10000, "Expected daily delivery budget 1 to 10000.")
     db.execute("INSERT OR REPLACE INTO memberships VALUES (?,?,?,?)", (p["name"], p["team"], p["role"], daily))

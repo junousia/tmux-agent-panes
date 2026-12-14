@@ -5,7 +5,7 @@ import json
 import sys
 
 from agent_panes.api.headless import execute
-from agent_panes.shared.errors import Failure, require
+from agent_panes.shared.errors import Failure, error_body, require
 
 
 class Parser(argparse.ArgumentParser):
@@ -146,6 +146,8 @@ def parse(argv):
                 sub.add_argument("--quiet")
             elif name in ("approve", "cancel"):
                 sub.add_argument("message_id")
+                if name == "approve":
+                    sub.add_argument("--not-before", help="ISO 8601 time with UTC offset")
         args = vars(cmd.parse_args(argv[1:]))
         args["method"] = "wake." + args["method"]
     elif argv[0] == "message":
@@ -155,6 +157,8 @@ def parse(argv):
         cmd = Parser(prog="hr guard", description="Repository controls for saved task launches")
         methods = cmd.add_subparsers(dest="method", required=True)
         methods.add_parser("list")
+        reset = methods.add_parser("reset", help="Remove this repository rule and restore unlimited allowance")
+        reset.add_argument("cwd")
         audit = methods.add_parser("audit")
         audit.add_argument("--cwd")
         audit.add_argument("--limit", type=int)
@@ -227,13 +231,13 @@ def main(argv):
         else:
             result = asyncio.run(execute(method, params))
     except Failure as error:
-        kind, message = error.kind, str(error)
+        body = error_body(error)
     except (ValueError, RecursionError):
-        kind, message = "invalid_request", "Expected valid UTF-8 input and well-formed JSON."
+        body = dict(kind="invalid_request", message="Expected valid UTF-8 input and well-formed JSON.")
     except OSError:
-        kind, message = "unavailable", "Local I/O failed. Check Core before retrying."
+        body = dict(kind="unavailable", message="Local I/O failed. Check Core before retrying.")
     else:
         print(json.dumps(dict(version=1, ok=True, result=result)))
         return 0
-    print(json.dumps(dict(version=1, ok=False, error=dict(kind=kind, message=message))))
-    return 2 if kind == "invalid_request" else 1
+    print(json.dumps(dict(version=1, ok=False, error=body)))
+    return 2 if body["kind"] == "invalid_request" else 1

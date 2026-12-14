@@ -140,6 +140,8 @@ class TriggerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await execute("trigger.history", {}))[0]["state"], "uncertain")
 
     async def test_controls_are_operator_only(self):
+        with self.assertRaisesRegex(Failure, "cannot use --to"):
+            await execute("trigger.add", dict(event="agent.done", address="t1", to="worker"))
         with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
             with self.assertRaises(Failure) as failure:
                 await execute("trigger.list", {})

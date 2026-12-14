@@ -156,6 +156,12 @@ Do not blindly replay a write after losing a reply or interrupting the
 caller. Direct agent operations have no retry ledger. The tmux outbox,
 Inbox and forge watches remain bridge-local.
 
+Permanent duplicate bindings, results, schedules and trigger rules keep
+the v1 busy kind and add `reason="conflict"` and `retryable=false`.
+Inspect the existing record before changing it. An agent may report
+idle while its application is locked. Confirm work via a result or
+independent evidence. Avoid repeating a send based on idle alone.
+
 ## Automation milestones
 
 See [automation](automation.md) for implemented milestones.

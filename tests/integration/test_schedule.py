@@ -36,7 +36,10 @@ class AutomationTest(unittest.TestCase):
             self.call("schedule.create", task_id=self.tid, daily="25:10")
 
     def test_approval_and_control(self):
+        from agent_panes.shared.errors import Conflict
         row = self.call("schedule.create", task_id=self.tid, every=10, approval=True, missed="once")
+        with self.assertRaises(Conflict):
+            self.call("schedule.create", task_id=self.tid, every=10)
         sid = row["schedule_id"]
         self.clock.return_value = 42000
         self.assertEqual(self.call("schedule.tick")[0]["result"], "approval")
@@ -109,6 +112,7 @@ class GuardTest(unittest.TestCase):
             with self.assertRaises(Failure) as denied:
                 call("task.run", task_id=tid)
             self.assertEqual(denied.exception.kind, "policy_denied")
+            self.assertIn("denies", str(denied.exception))
             call("guard.set", cwd=d, mode="allow", daily=1)
             with patch("agent_panes.api.headless.CoreRPC.call", new=AsyncMock(return_value=dict(
                     address="t1", created_ms=1, cwd=d, state="finished", exit_code=0))) as rpc:

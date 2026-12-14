@@ -9,7 +9,7 @@ local Core terminals across all sessions on the current tmux server.
 ## Install
 
 Requires tmux 3.6+, [Herdr Core](https://github.com/herdrdev/herdr-core#install)
-(`hc`), Python 3, Bash, and fzf on PATH. Tested with Herdr Core 0.1.20 and 0.1.21.
+(`hc`), Python 3, Bash, and fzf on PATH. Tested with Herdr Core 0.1.20, 0.1.21 and 0.1.23.
 
 With [TPM](https://github.com/tmux-plugins/tpm), add this to your tmux configuration
 and press `prefix + I`. Add `~/.tmux/plugins/tmux-agent-panes/bin` to your shell
@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.47.1 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.48.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -134,6 +134,7 @@ See [agent mailboxes](docs/messaging.md) for team roles, forwarding and
 MCP setup. Use `hr -- message` to launch a program literally named message.
 
 [Optional wake-ups](docs/messaging.md#optional-wake-ups) can notify idle agents of new requests after approval or from a trusted sender.
+Use [delayed wake-ups](docs/messaging.md#delayed-wake-ups) to make a request visible now and notify the recipient later. Keep `hr wake serve` running or schedule `hr wake tick`.
 
 ![Reviewing a pending wake-up in an isolated demo](docs/screenshots/wake-review.png)
 

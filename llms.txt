@@ -1,4 +1,4 @@
-# tmux-agent-panes v0.47.1
+# tmux-agent-panes v0.48.0
 
 > Use hr to inspect local Herdr Core terminals, coordinate bound agents and run tasks.
 > tmux provides the interactive interface. Headless commands also work outside tmux.
@@ -15,17 +15,17 @@
 
 ## Guides
 
-- [headless](https://github.com/junousia/tmux-agent-panes/blob/v0.47.1/docs/headless.md) — Inspect terminals, start agents, send input, run saved tasks and handle retries
-- [interactive](https://github.com/junousia/tmux-agent-panes/blob/v0.47.1/README.md#quick-start) — Launch in tmux, navigate panes, inspect GitHub and GitLab checks and manage attention
-- [profiles](https://github.com/junousia/tmux-agent-panes/blob/v0.47.1/docs/profiles.md) — Configure Codex, Claude or Kiro workers and mailbox permissions
-- [messaging](https://github.com/junousia/tmux-agent-panes/blob/v0.47.1/docs/messaging.md) — Exchange requests, acknowledge messages, report results and configure wakes
-- [teams](https://github.com/junousia/tmux-agent-panes/blob/v0.47.1/docs/teams.md) — Share artifacts, supervise missions and inspect operations and runner health
-- [automation](https://github.com/junousia/tmux-agent-panes/blob/v0.47.1/docs/automation.md) — Schedule tasks, run workflows, apply repository budgets and configure MCP
-- [triggers](https://github.com/junousia/tmux-agent-panes/blob/v0.47.1/docs/triggers.md) — React to Core and forge events with explicit delivery rules
-- [troubleshooting](https://github.com/junousia/tmux-agent-panes/blob/v0.47.1/docs/troubleshooting.md) — Diagnose PATH, bridge, Core and attachment problems
-- [api](https://github.com/junousia/tmux-agent-panes/blob/v0.47.1/bin/agent_panes/api/registry.py) — Run `hr --llms api` for every method, field and MCP permission
-- [Interactive commands and keybindings](https://github.com/junousia/tmux-agent-panes/blob/v0.47.1/README.md)
+- [headless](https://github.com/junousia/tmux-agent-panes/blob/v0.48.0/docs/headless.md) — Inspect terminals, start agents, send input, run saved tasks and handle retries
+- [interactive](https://github.com/junousia/tmux-agent-panes/blob/v0.48.0/README.md#quick-start) — Launch in tmux, navigate panes, inspect GitHub and GitLab checks and manage attention
+- [profiles](https://github.com/junousia/tmux-agent-panes/blob/v0.48.0/docs/profiles.md) — Configure Codex, Claude or Kiro workers and mailbox permissions
+- [messaging](https://github.com/junousia/tmux-agent-panes/blob/v0.48.0/docs/messaging.md) — Exchange requests, acknowledge messages, report results and configure wakes
+- [teams](https://github.com/junousia/tmux-agent-panes/blob/v0.48.0/docs/teams.md) — Share artifacts, supervise missions and inspect operations and runner health
+- [automation](https://github.com/junousia/tmux-agent-panes/blob/v0.48.0/docs/automation.md) — Schedule tasks, run workflows, apply repository budgets and configure MCP
+- [triggers](https://github.com/junousia/tmux-agent-panes/blob/v0.48.0/docs/triggers.md) — React to Core and forge events with explicit delivery rules
+- [troubleshooting](https://github.com/junousia/tmux-agent-panes/blob/v0.48.0/docs/troubleshooting.md) — Diagnose PATH, bridge, Core and attachment problems
+- [api](https://github.com/junousia/tmux-agent-panes/blob/v0.48.0/bin/agent_panes/api/registry.py) — Run `hr --llms api` for every method, field and MCP permission
+- [Interactive commands and keybindings](https://github.com/junousia/tmux-agent-panes/blob/v0.48.0/README.md)
 
 ## Full reference
 
-- [llms-all.txt](https://raw.githubusercontent.com/junousia/tmux-agent-panes/v0.47.1/bin/llms-all.txt) — Same content as `hr --llms all`
+- [llms-all.txt](https://raw.githubusercontent.com/junousia/tmux-agent-panes/v0.48.0/bin/llms-all.txt) — Same content as `hr --llms all`

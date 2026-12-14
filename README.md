@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.19.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.20.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -165,6 +165,36 @@ checkout to open its Agents dashboard, then **Ctrl-G** on the agent.
 The native dashboard pauses preview capture while this panel is open.
 Opening the panel adds no polling. The classic fzf picker is unchanged.
 
+### Delegate a task
+
+Open **prefix + A**, select an agent in the checkout and press **Ctrl-T**
+or choose **Tasks** under **Ctrl-O**. The same panel is available from
+checkout-scoped Agents in Workspaces.
+
+1. Choose **Compose task**, enter one line of up to 2,000 characters and
+   press **Enter** to save. Leave drafts here while agents are busy.
+2. Open a draft with **Enter**. Highlight one idle agent or use **Space**
+   to mark up to three in this checkout. Press **Enter** to preview.
+3. Check every recipient and the exact prompt. **Ctrl-Y** submits the same
+   prompt to each selected agent. **Esc** returns to the queue without
+   sending. No transcript or terminal output is included.
+4. Check **Delivery history**. *Submitted* means Core accepted input.
+   *Skipped* means the bridge withheld it. For *unconfirmed*, check the
+   agent before repeating the task. Results appear in each agent's terminal.
+
+![Two isolated Core agents selected for a parallel review](docs/screenshots/task-preview.png)
+
+**Ctrl-E** edits a saved draft, **Ctrl-X** opens a discard confirmation
+and **Ctrl-R** refreshes the queue. In the editor, use the arrows to move,
+**Ctrl-A** or **Ctrl-E** to jump to either end and **Ctrl-U** to clear.
+
+The queue is manual. Drafts never send automatically when an agent becomes
+idle. The bridge keeps up to 64 drafts and 50 delivery receipts per server
+in memory, shared between clients and filtered by checkout. Restarting it
+clears both. Avoid secrets. Agents share the working tree and retain their
+usual permissions. For parallel reviews, ask for findings only to avoid
+conflicting edits.
+
 ## Controls
 
 | Key after prefix | Action | Override |
@@ -192,6 +222,7 @@ with the same agent as the list changes. Use **Ctrl-U** to clear the query.
 | Ctrl-N | Edit the selected agent's display name. Enter saves and Esc cancels. Clear the name to restore the default. |
 | Ctrl-O | Open the actions menu |
 | Ctrl-G | Open Git & CI for this agent |
+| Ctrl-T | Compose a task, choose recipients or check delivery history |
 | Ctrl-/ | Hide or show the preview |
 | Ctrl-Y / Ctrl-V | Page up / down in the preview |
 | Ctrl-L | Toggle continuous preview of the selected agent |

@@ -10,6 +10,7 @@ from .dashboard_preview import Preview
 from .dashboard_screen import MOUSE, Screen, clipped
 from .formatting import axolotl_color_fields, clean, picker_color, sgr_color, short_path
 from .forge.panel import ForgePanel
+from .task_panel import TaskPanel
 from .ipc import bridge_request, socket_path
 from .preview_cache import preview_key
 from .process import output
@@ -17,7 +18,7 @@ from .subscriptions import picker_snapshots
 
 
 ACTIONS = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-G", "Git & CI", "\x07"),
-           ("Ctrl-N", "Rename", "\x0e"),
+           ("Ctrl-T", "Tasks", "\x14"), ("Ctrl-N", "Rename", "\x0e"),
            ("Tab", "Group", "\t"), ("Ctrl-/", "Preview", "\x1f"), ("Ctrl-L", "Follow", "\x0c"),
            ("Ctrl-Y", "Preview up", "\x19"), ("Ctrl-V", "Preview down", "\x16"),
            ("Ctrl-R", "Refresh", "\x12"))
@@ -207,9 +208,10 @@ class Dashboard:
         elif key == "\x0f":
             self.menu = 0
             self.menu_agent = self.selected
-        elif key == "\x07" and self.selected:
+        elif key in ("\x07", "\x14") and self.selected:
             term = next(t for t in self.terms if t["address"] == self.selected)
-            self.panel = ForgePanel(term, self.screen.events)
+            panel = TaskPanel if key == "\x14" else ForgePanel
+            self.panel = panel(term, self.screen.events)
             self.preview.select(None, False)
             self.screen.cells.clear()
         elif key == "\x0e" and self.selected:

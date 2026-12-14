@@ -436,3 +436,26 @@ displayed snapshot. Validate the selected agent again after a slow lookup.
 Each watch owns its latest provider result in memory until replacement or
 stop. The compact badges in periodic dashboard and Workspaces feeds remain
 unchanged. Never fetch reviews from a draw callback.
+
+## Task outbox
+
+`task_panel.py` opens from native Agents, including the scoped picker.
+`outbox.py` handles version 1 `tasks` requests over the private bridge
+socket. A checkout is the sharing scope, independent of display names.
+Use `list`, `save` and `discard` for drafts. Replacing a draft consumes its
+ID, invalidating other clients' previews. `targets` lists idle recipients
+and `prepare` binds a draft to up to three terminal identities. A two-minute
+preview token is single-use. The bridge retains at most 64 previews.
+
+Only `send` submits input. Before the first await, consume the token and
+draft and reserve the recipients. Recheck the terminal address, creation
+time, application, working directory, checkout and idle status. Cap the
+server at three simultaneous task deliveries using separate short-lived
+Core RPC connections. Use `terminal.send` with `if=idle` and no force.
+Each recipient has an independent outcome. Never replay a delivery on
+disconnect or interpret submission as task completion.
+
+The dashboard pauses previews while composing. Keep task bodies out of
+receipts, files, shell arguments and dashboard subscription frames. The
+outbox is intentionally in-memory. No background dispatcher, transcript
+capture or agent-to-agent forwarding is enabled.

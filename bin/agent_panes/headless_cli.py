@@ -147,6 +147,9 @@ def parse(argv):
 
 
 def main(argv):
+    if argv[0] == "mcp":
+        from .mcp_server import main as serve_mcp
+        return serve_mcp(argv[1:])
     if argv in (["api", "-h"], ["api", "--help"]):
         print('Pipe a JSON object to hr api, e.g. {"version":1,"method":"list","params":{}}')
         print("Run hr capabilities to discover methods and parameters.")

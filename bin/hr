@@ -1,6 +1,6 @@
 #!/bin/sh
 case ${1-} in
-    agent|task|workflow|schedule|api|capabilities)
+    agent|task|mcp|workflow|schedule|api|capabilities)
         exec "$(dirname "$0")/tmux-agent-panes" headless "$@"
         ;;
     doctor|--version)

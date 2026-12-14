@@ -513,3 +513,6 @@ workflow.py persists DAG snapshots and drives independent tasks concurrently
 through the same task API. Each task uses the workflow ID as a stable
 key. Refresh by run identity even if a newer manual run exists. Keep
 process exit criteria distinct from evaluating agent-produced work.
+
+The optional MCP adapter registers a scoped subset of the same headless
+methods. Keep its discovery scoped and its SDK imports lazy.

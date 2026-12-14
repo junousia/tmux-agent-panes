@@ -54,3 +54,20 @@ and workflow.get (workflow_id), and workflow.list. Inspect result.state
 and result.results. Exit zero unlocks dependents. Failed prerequisites
 skip descendants. A busy task may defer progress indefinitely. Review
 uncertain tasks before continuing. Limits apply per workflow.
+
+## MCP
+
+Install the optional SDK in a dedicated Python 3.10+ environment with
+`pip install 'mcp>=1.12,<2'`. Give the client an absolute path to bin/hr
+as its command, arguments `["mcp"]` and PATH with that environment first.
+Use the same Core route and state directories as the interactive account.
+Transport is local stdio. There is no network listener.
+
+Start with hr_capabilities. Tool names replace dots with underscores and
+take a params object, e.g. hr_get with `{"params":{"address":"t1"}}`.
+The default exposes listings, history, workflow snapshots and terminal
+reads. These may contain sensitive text. Use only with trusted clients.
+Each additional operation requires an explicit argument such as
+`--allow task.run`. Enabling tick or workflow.step can indirectly launch
+saved commands. Enabling start permits arbitrary program execution.
+Avoid giving the client approval or policy controls.

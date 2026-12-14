@@ -24,6 +24,7 @@ class WorktreeBrowserTest(unittest.TestCase):
         sp.run([*git, "commit", "-q", "--allow-empty", "-m", "fixture"], check=True)
         sp.run([*git, "worktree", "add", "-q", "-b", "review", linked], check=True)
         (repo / "changes.txt").touch()
+        (linked / "review-only.txt").touch()
         for i in range(2):
             pane = tm.tmux("new-window", "-dP", "-F", "#{pane_id}", "-c", str(repo), "/bin/sh")
             tm.command(pane, "hr kiro --agent 'two words'")
@@ -32,7 +33,9 @@ class WorktreeBrowserTest(unittest.TestCase):
         tm.wait_for_text(b"AGENT-READY")
         os.write(tm.client, b"\x17")
         tm.wait_for_text(b"Shared files", b"changes.txt", b"review tree")
-        os.write(tm.client, b"review\r")
+        os.write(tm.client, b"review")
+        tm.wait_for_text(b"review-only.txt")
+        os.write(tm.client, b"\r")
         tm.wait(lambda: tm.tmux("display", "-p", "-t", tm.active(), "#{pane_current_path}") == str(linked))
         time.sleep(1.2)  # Let the Agents popup exit after the new-window hook.
         tm.key(b"w")

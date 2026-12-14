@@ -116,7 +116,20 @@ def parse(argv):
                 and "method" in data and data.keys() <= {"version", "method", "params"},
                 "Expected version 1, method and optional params.")
         return data["method"], data.get("params", {})
-    if argv[0] == "workflow":
+    if argv[0] == "guard":
+        cmd = Parser(prog="hr guard", description="Repository controls for saved task launches")
+        methods = cmd.add_subparsers(dest="method", required=True)
+        methods.add_parser("list")
+        audit = methods.add_parser("audit")
+        audit.add_argument("--cwd")
+        audit.add_argument("--limit", type=int)
+        rule = methods.add_parser("set")
+        rule.add_argument("cwd")
+        rule.add_argument("mode", choices=("allow", "deny"))
+        rule.add_argument("--daily", type=int)
+        args = vars(cmd.parse_args(argv[1:]))
+        args["method"] = "guard." + args["method"]
+    elif argv[0] == "workflow":
         cmd = Parser(prog="hr workflow")
         methods = cmd.add_subparsers(dest="method", required=True)
         for name in ("create", "list", "get", "step", "run"):

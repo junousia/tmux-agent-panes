@@ -96,3 +96,26 @@ class PanelTest(unittest.TestCase):
         tm.wait_for_text(b"Approved")
         row = json.loads(tm.hr("schedule", "list"))["result"][0]
         self.assertEqual(row["next_ms"], row["approved_ms"])
+
+
+class GuardTest(unittest.TestCase):
+    def test_budget_and_audit(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, XDG_STATE_HOME=d):
+            def call(method, **params):
+                return asyncio.run(execute(method, params))
+            tid = call("task.create", argv=["/bin/true"], cwd=d)["task_id"]
+            call("guard.set", cwd=d, mode="deny")
+            with self.assertRaises(Failure) as denied:
+                call("task.run", task_id=tid)
+            self.assertEqual(denied.exception.kind, "policy_denied")
+            call("guard.set", cwd=d, mode="allow", daily=1)
+            with patch("agent_panes.headless.CoreRPC.call", new=AsyncMock(return_value=dict(
+                    address="t1", created_ms=1, cwd=d, state="finished", exit_code=0))) as rpc:
+                call("task.run", task_id=tid, key="once")
+                call("task.run", task_id=tid, key="once")
+                wid = call("workflow.create", nodes={tid: []})["workflow_id"]
+                flow = call("workflow.step", workflow_id=wid)
+                self.assertEqual(flow["results"][tid]["error"], "budget_exhausted")
+                self.assertEqual(rpc.await_count, 1)
+            self.assertEqual([r["event"] for r in call("guard.audit", cwd=d)],
+                             ["budget_exhausted", "exited", "reserved", "allow", "policy_denied", "deny"])

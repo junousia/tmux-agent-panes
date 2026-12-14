@@ -14,6 +14,9 @@ from .rpc import CoreRPC, CoreRejected
 
 # Required and optional fields are shared with capability discovery.
 METHODS = {
+    "guard.set": (("cwd", "mode"), ("daily",)),
+    "guard.list": ((), ()),
+    "guard.audit": ((), ("cwd", "limit")),
     "workflow.create": (("nodes",), ("limit",)),
     "workflow.list": ((), ()),
     "workflow.get": (("workflow_id",), ()),
@@ -109,6 +112,9 @@ async def execute(method, params):
         return dict(plugin_version=VERSION, methods={
             key: dict(required=required, optional=optional) for key, (required, optional) in METHODS.items()},
             local_only=True, tmux_required=False, persistent_tasks=True, schedules=True)
+    if method.startswith("guard."):
+        from .guard import dispatch
+        return dispatch(method.split(".")[1], params)
     if method.startswith("workflow."):
         from .workflow import dispatch
         return await dispatch(method.split(".")[1], params, execute)

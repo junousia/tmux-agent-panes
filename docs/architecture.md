@@ -519,3 +519,12 @@ methods. Keep its discovery scoped and its SDK imports lazy.
 
 AutomationPanel reads the ledger on demand through the headless interface.
 Approval pins both schedule ID and occurrence. Avoid polling on redraw.
+
+## Repository launch controls
+
+guard.py checks the canonical repository and counts reservations in the
+same SQLite BEGIN IMMEDIATE transaction that records the launch intent.
+Commit before RPC. Store transitions with their audit entries. All saved
+task execution paths converge on tasks.apply_action. Keep the scope
+explicit when adding other launch paths. Raw Core access is outside this
+policy. The audit and budgets belong to one local route.

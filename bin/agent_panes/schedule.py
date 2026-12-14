@@ -89,6 +89,9 @@ async def tick(store, execute, limit):
     require(type(limit) is int and 1 <= limit <= 64, "Limit must be 1 to 64.")
     results = []
     stamp = now()
+    due_rows = [s for s in listing(store.db) if s["enabled"] and s["next_ms"] <= stamp]
+    if not due_rows:
+        return []
     active = 0
     for tid, in store.db.execute("""SELECT DISTINCT task_id FROM runs WHERE key LIKE 'schedule.%'
                                     AND state IN ('starting','running','uncertain')""").fetchall():
@@ -97,10 +100,8 @@ async def tick(store, execute, limit):
             active += run["state"] in ("running", "uncertain")
         except Failure:
             active += 1
-    for row in listing(store.db):
+    for row in due_rows:
         due = row["next_ms"]
-        if not row["enabled"] or due > stamp:
-            continue
         sid = row["schedule_id"]
         following = next_time(row, due)
         if following <= stamp and row["missed"] == "skip":

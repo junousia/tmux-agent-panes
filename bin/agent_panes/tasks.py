@@ -3,6 +3,7 @@ import os
 import sqlite3
 
 from .headless import Failure
+from . import guard
 from .task_store import ledger
 
 
@@ -37,6 +38,7 @@ def observe(store, run, term):
 async def dispatch(action, params, execute):
     try:
         with ledger() as store:
+            guard.install(store.db)
             if action == "create":
                 return store.create(params["argv"], os.path.realpath(params.get("cwd", os.getcwd())))
             if action == "list":
@@ -68,7 +70,7 @@ async def apply_action(store, task, action, params, execute):
         return store.update(run, "released")
     if run and run["state"] in ("running", "uncertain"):
         raise Failure("busy", "Check task status. A running or uncertain run blocks another launch.")
-    reserved = store.reserve(task_id, key)
+    reserved = guard.reserve(store, task, key)
     try:
         term = await execute("start", dict(argv=task["argv"], cwd=task["cwd"]))
     except Failure as error:

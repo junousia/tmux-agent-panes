@@ -81,3 +81,49 @@ occurrence. **Ctrl-P** pauses or resumes. **Esc** returns. **Ctrl-R**
 reloads the list. Approval does not start a runner.
 
 ![Automation panel rendered from an isolated ledger](screenshots/schedules.png)
+
+## Repository controls
+
+```sh
+hr guard set "$PWD" allow --daily 8
+hr guard list
+hr guard audit --cwd "$PWD" --limit 20
+hr guard set "$PWD" deny
+hr guard set "$PWD" allow
+```
+
+These rules cover saved task launches in this ledger, including workflows,
+schedules and MCP calls. By default saved tasks are allowed without a limit.
+Deny blocks new reservations. Allow without a daily value clears the cap.
+Existing processes continue. Use Git on PATH for repository discovery.
+Linked worktrees share the primary repository rule. Submodules have their
+own rules. Outside Git the workspace marker or exact directory is used.
+
+The daily budget counts launch attempts since midnight UTC, including
+failed and ambiguous reservations. Reusing an existing task key consumes
+no additional slot. New policy changes count prior reservations recorded
+since installing v0.28. A denial returns policy_denied or budget_exhausted
+(exit 1). A blocked schedule consumes that occurrence. A blocked workflow
+node is rejected. Review before creating a new workflow.
+
+The audit shows policy changes, reservations, denials and observed run
+state transitions. It stores IDs and keys locally. Treat it as operator
+history, editable by the local account. Do not put secrets in keys.
+Use task history for exit codes. API names are guard.set, guard.list
+and guard.audit.
+
+Rules scope by the saved working directory and Core route. They do not
+sandbox programs, limit tokens or spending, govern direct agent start/send,
+or restrict a local user who can change the ledger or launch commands.
+For an MCP client with limited rights, avoid granting guard.set, task.create,
+start or send. Only expose existing commands you trust.
+
+## First unattended run
+
+1. Save a noninteractive command with a reliable exit code. Check its
+   arguments and working directory with hr task status.
+2. Set a small daily budget. Create a schedule with --approval.
+3. Review the exact occurrence from Agents or the CLI. Start one
+   foreground runner with hr schedule serve --limit 1.
+4. Inspect the audit, task status and output before changing the schedule.
+   Pause the schedule or stop the runner to prevent further launches.

@@ -67,3 +67,9 @@ successful task completion. Keep scheduling independent of tmux lifetime.
 For persistent tasks, preserve the pre-launch reservation and per-task
 lock. Test crash recovery, keyed retries and missing replies without
 tmux. Never release uncertainty automatically or treat idle as exited.
+
+Read docs/automation.md before changing schedules, workflows, MCP or
+repository controls. Keep the runner opt-in. Use stable occurrence keys,
+pin approval to one timestamp and enforce budgets in the reservation
+transaction. Exercise both the private tmux dashboard and the optional
+MCP SDK without granting write operations to default clients.

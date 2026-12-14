@@ -78,7 +78,7 @@ on every invocation. Changing these can select a separate ledger.
 Commands, arguments and paths are stored in plaintext indefinitely. Keep
 secrets out of arguments. No terminal output is copied into SQLite.
 
-## Calling from a scheduler
+## Calling from an external scheduler
 
 A timer can already invoke the CLI without an attached client or tmux
 server. For example, run this script periodically to list blocked agents.
@@ -156,7 +156,7 @@ Do not blindly replay a write after losing a reply or interrupting the
 caller. Direct agent operations have no retry ledger. The tmux outbox,
 Inbox and forge watches remain bridge-local.
 
-## Roadmap
+## Automation milestones
 
 See [automation](automation.md) for implemented milestones.
 
@@ -166,9 +166,8 @@ See [automation](automation.md) for implemented milestones.
 | 0.25 | Orchestration (released) | Task dependencies, parallel execution and aggregation of results |
 | 0.26 | MCP integration (released) | Expose the same validated operations and policy checks to agent clients |
 | 0.27 | tmux controls (released) | View schedules, approvals and run history in the dashboard |
-| 0.28 | Autonomous operation | Per-repository policies, budgets and audit trails |
+| 0.28 | Autonomous operation (released) | Per-repository policies, budgets and audit trails |
 
 Keep scheduling independent of the tmux server. Core remains responsible
 for terminal execution. The tmux bridge continues to own navigation and
-interactive display. Task completion needs its own contract before a
-scheduler can rely on it.
+interactive display. A workflow uses process exit codes. Evaluate agent work separately.

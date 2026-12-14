@@ -605,3 +605,17 @@ runners. Use per-service advisory locks, independent of the short tick
 locks. runner_health.py checks those locks without sending RPC. A multi-
 recipient wake tick takes one lazy list snapshot. Preserve the final
 per-recipient idle and creation-time verification inside send.
+
+## Team operations and setup
+
+The mailbox transaction supplies identity and team membership for
+team_api. Artifacts keep versioned text in that transaction. Missions
+advance through explicit supervisor steps using mailbox requests and
+results. Review stays with the operator. See [Teams](teams.md).
+Operations reads snapshots on demand. Runner ownership is checked with
+local locks. The bridge does not start runners or advance missions.
+
+Setup uses the same user config path and profile parser as launch.
+It publishes completed templates with a no-clobber hard link in the
+configuration directory. Checks resolve executables without executing
+agent commands or contacting Core.

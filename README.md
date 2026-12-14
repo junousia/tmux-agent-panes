@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.39.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.40.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -31,6 +31,15 @@ Add the following line to your tmux configuration and reload it.
 ```tmux
 run-shell '~/.local/share/tmux-agent-panes/tmux-agent-panes.tmux'
 ```
+
+### Check your installation
+
+Run `hr setup check` to see which executables this shell selects.
+For an optional [worker profile](docs/profiles.md#first-time-setup)
+with Python 3.11+, run `hr setup init --agent codex` and then
+`hr codex-worker`. Choose claude or kiro for other clients.
+Use `hr setup example` to preview all profiles. Init never overwrites
+your configuration.
 
 ## Headless access for scripts and agents
 

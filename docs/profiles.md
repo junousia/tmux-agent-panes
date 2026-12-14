@@ -80,3 +80,31 @@ Inside architect, send `hr message request reviewer "Check the latest diff"`.
 The runner waits for an idle reviewer and sends a fixed retrieval notice.
 Use prefix + A then Ctrl-F to inspect the thread. Manual remains the
 default. Profiles never start a runner. Reconfigure routes after unbinding.
+
+## First-time setup
+
+Run these in the shell that will launch agents. Replace codex with claude
+or kiro, or repeat the option for multiple workers.
+
+```sh
+hr setup check
+hr setup example --agent codex
+hr setup init --agent codex
+hr setup check --json
+hr codex-worker
+```
+
+With no selection, example and init include all three workers. The Kiro
+profile runs `kiro-cli chat`. Each alias ends in `-worker` so existing
+commands such as `hr codex` keep their meaning. Init creates a private
+file only if the destination is absent. If you have profiles already,
+copy selected sections from example into your file. MCP, schedules,
+wake-ups and trigger runners remain off by default.
+
+Check exits 1 on missing required programs, a conflicting hr on PATH,
+invalid profiles or missing configured executables. An unconfigured
+agent may be missing. Check reports executable locations without running
+them. Use `hr doctor` for connectivity and version diagnostics. If you
+suspect a second installation, run the intended copy by absolute path
+with `setup check` and compare the reported hr path. Shell and tmux
+server environments can differ.

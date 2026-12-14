@@ -4,7 +4,7 @@ case ${1-} in
     agent|health|ops|mission|artifact|trigger|wake|message|task|guard|mcp|workflow|schedule|api|capabilities)
         exec "$(dirname "$0")/tmux-agent-panes" headless "$@"
         ;;
-    profile|doctor|--version)
+    setup|profile|doctor|--version)
         command=$1
         shift
         exec "$(dirname "$0")/tmux-agent-panes" "$command" "$@"

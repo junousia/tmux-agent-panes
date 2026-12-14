@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import test_attention
-from agent_panes.headless import Failure, execute
+from agent_panes.api.headless import Failure, execute
 
 
 class WakeTest(unittest.TestCase):
@@ -31,7 +31,7 @@ class WakeTest(unittest.TestCase):
             return dict(address=params["terminal"], created_ms=1, state="live", cwd=self.cwd,
                         status=dict(app="probe", state="idle" if self.idle else "working"))
 
-        mock = patch("agent_panes.headless.CoreRPC.call", side_effect=rpc)
+        mock = patch("agent_panes.api.headless.CoreRPC.call", side_effect=rpc)
         mock.start()
         self.addCleanup(mock.stop)
         self.call("message.bind", name="lead", address="t1")
@@ -48,7 +48,7 @@ class WakeTest(unittest.TestCase):
     def test_limits_and_recovery(self):
         self.request()
         self.assertEqual(self.call("wake.tick")[0]["state"], "waiting")
-        with patch("agent_panes.wake_policy.quiet_now", return_value=True):
+        with patch("agent_panes.communication.wake_policy.quiet_now", return_value=True):
             self.assertEqual(self.call("wake.tick")[0]["state"], "quiet")
         self.idle = self.lost = True
         self.assertEqual(self.call("wake.tick")[0]["state"], "uncertain")
@@ -80,7 +80,7 @@ class WakeTest(unittest.TestCase):
             self.assertEqual(asyncio.run(sample(size, repeats=2))["calls_per_tick"], int(size > 0))
 
     def test_health_and_recovery(self):
-        from agent_panes.task_store import ledger
+        from agent_panes.storage.task_store import ledger
         self.request()
         with ledger(mailbox=True) as store, store.lock("wake-runner"):
             with store.db:

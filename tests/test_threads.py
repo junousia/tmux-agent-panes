@@ -38,14 +38,14 @@ class ThreadTest(unittest.IsolatedAsyncioTestCase):
 class ConfirmationTest(unittest.IsolatedAsyncioTestCase):
     async def test_confirmation_requires_explicit_key_and_is_not_replayed(self):
         import asyncio
-        from agent_panes.inbox_actions import ActionPanel
+        from agent_panes.ui.inbox_actions import ActionPanel
 
         events = asyncio.Queue()
         item = dict(id="item", live=False, state="pending", ref="#3")
         panel = ActionPanel(item, events)
         panel.count = 1
         panel.loaded(None, dict(token="once", preview=["Exact prompt", "investigate"]))
-        with patch("agent_panes.inbox_actions.inspect_job", return_value={"result": "Sent."}) as rpc:
+        with patch("agent_panes.ui.inbox_actions.inspect_job", return_value={"result": "Sent."}) as rpc:
             panel.handle("\r")
             panel.handle("\033")
             rpc.assert_not_called()

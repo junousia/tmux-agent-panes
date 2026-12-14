@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
-from agent_panes.subscriptions import InboxFeed, INBOX_STREAM
+from agent_panes.bridge.subscriptions import InboxFeed, INBOX_STREAM
 
 
 class InboxStreamTest(unittest.IsolatedAsyncioTestCase):
@@ -15,7 +15,7 @@ class InboxStreamTest(unittest.IsolatedAsyncioTestCase):
         reader = asyncio.StreamReader()
         frames = asyncio.Queue()
         writer = Mock(write=frames.put_nowait, drain=AsyncMock())
-        with patch("agent_panes.subscriptions.MIN_INTERVAL", 0.01):
+        with patch("agent_panes.bridge.subscriptions.MIN_INTERVAL", 0.01):
             task = asyncio.create_task(feed.serve(reader, writer, INBOX_STREAM))
             await asyncio.wait_for(frames.get(), 1)
             for _ in range(100):

@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
-from agent_panes import attention_cli as cli
+from agent_panes.cli import attention_cli as cli
 
 
 def item(address, id_, *, state="pending", live=True):

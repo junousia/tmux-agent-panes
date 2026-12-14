@@ -23,12 +23,12 @@ from unittest.mock import AsyncMock, Mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bin"))
 
-from agent_panes.bridge import Bridge
-from agent_panes.checkouts import CheckoutIndex, checkout_id, in_checkout
-from agent_panes.control import has_floating_panes
-from agent_panes.ipc import request
-from agent_panes.monitor import frame_update, supports_monitor
-from agent_panes.picker import queue_row, supports_live_picker
+from agent_panes.bridge.server import Bridge
+from agent_panes.integrations.workspaces.checkouts import CheckoutIndex, checkout_id, in_checkout
+from agent_panes.integrations.tmux.control import has_floating_panes
+from agent_panes.shared.ipc import request
+from agent_panes.ui.monitor import frame_update, supports_monitor
+from agent_panes.ui.picker import queue_row, supports_live_picker
 
 # Use Kiro's OSC 7501 wire format. Reading stdin also exercises hc attach.
 PROBE = r'''#!/usr/bin/env python3
@@ -566,7 +566,7 @@ class AttentionTest(unittest.TestCase):
         self.tmux("run-shell", launcher + " watch")
         self.assertEqual(current(), previous)
 
-        with (plugin / "bin/agent_panes/bridge.py").open("a") as source:
+        with (plugin / "bin/agent_panes/bridge/server.py").open("a") as source:
             source.write("\n# Simulate updated bridge code.\n")
         self.tmux("run-shell", command, ";", "run-shell", command)
         self.wait(lambda: current() != previous and not Path(previous).exists())

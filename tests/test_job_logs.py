@@ -7,7 +7,7 @@ import test_attention
 from agent_panes.forge.discovery import identify
 from agent_panes.forge.events import Source
 from agent_panes.forge.logs import JobStore, github_id, sanitize, MAX_BYTES, MAX_LINES
-from agent_panes.inbox_actions import ActionPanel, actions
+from agent_panes.ui.inbox_actions import ActionPanel, actions
 
 
 class JobTest(unittest.IsolatedAsyncioTestCase):
@@ -50,7 +50,7 @@ class JobTest(unittest.IsolatedAsyncioTestCase):
         item = {"id": "one", "live": False, "state": "pending", "ref": "#10"}
         panel = ActionPanel(item, asyncio.Queue())
         self.assertNotIn("enter", dict(actions(item)))
-        with patch("agent_panes.inbox_actions.inspect_job", return_value={"jobs": []}):
+        with patch("agent_panes.ui.inbox_actions.inspect_job", return_value={"jobs": []}):
             panel.handle("\r")
             task = panel.task
             panel.handle("\033")

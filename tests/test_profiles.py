@@ -2,7 +2,7 @@ import json
 import unittest
 
 import test_attention
-from agent_panes import profiles
+from agent_panes.agents import profiles
 
 
 class ProfilesTest(unittest.TestCase):
@@ -49,8 +49,8 @@ team = "app"
         import os
         import tempfile
         from unittest.mock import patch
-        from agent_panes.profile_launch import prepare, claim
-        from agent_panes.task_store import ledger
+        from agent_panes.agents.profile_launch import prepare, claim
+        from agent_panes.storage.task_store import ledger
 
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, XDG_STATE_HOME=root):
             os.environ.pop("HC_TERMINAL_ID", None)

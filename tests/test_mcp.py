@@ -2,7 +2,7 @@ import asyncio
 import unittest
 
 import test_attention
-from agent_panes.mcp_server import READ, invoke
+from agent_panes.api.mcp_server import READ, invoke
 
 
 class MCPTest(unittest.TestCase):

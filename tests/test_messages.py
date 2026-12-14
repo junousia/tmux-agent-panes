@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import test_attention
-from agent_panes.headless import Failure, execute
+from agent_panes.api.headless import Failure, execute
 
 
 class MailTest(unittest.TestCase):
@@ -22,7 +22,7 @@ class MailTest(unittest.TestCase):
             addr = params["terminal"]
             return dict(address=addr, cwd="/", created_ms=self.stamps[addr], state="live")
 
-        mock = patch("agent_panes.headless.CoreRPC.call", side_effect=rpc)
+        mock = patch("agent_panes.api.headless.CoreRPC.call", side_effect=rpc)
         mock.start()
         self.addCleanup(mock.stop)
         for i, name in enumerate(("codex", "claude", "kiro"), 1):
@@ -146,7 +146,7 @@ class PanelTest(unittest.TestCase):
 
 class PinnedTest(unittest.TestCase):
     def test_no_operator_fallback(self):
-        from agent_panes.mailbox import EXPECTED
+        from agent_panes.communication.mailbox import EXPECTED
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, XDG_STATE_HOME=d):
             os.environ.pop("HC_TERMINAL_ID", None)
             token = EXPECTED.set("claude")

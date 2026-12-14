@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 import test_attention
-from agent_panes.bridge import Bridge
+from agent_panes.bridge.server import Bridge
 from agent_panes.forge.events import Changes
 from agent_panes.forge.watch import identity
 from test_forge_events import sample

@@ -619,3 +619,16 @@ Setup uses the same user config path and profile parser as launch.
 It publishes completed templates with a no-clobber hard link in the
 configuration directory. Checks resolve executables without executing
 agent commands or contacting Core.
+
+## Package boundaries
+
+The deployable tree stays under `bin/` so a copied installation works
+without pip. Python modules under `agent_panes` use explicit package
+imports. CLI and API adapters coordinate agents, attention, communication
+and automation. Bridge services own tmux session state. Integrations
+contain the Herdr, tmux and workspace protocols. Forge retains its
+provider package. Terminal views live under ui. Storage owns local
+ledgers. Shared errors and formatting are independent of entry points.
+
+The loader hashes relative paths and contents recursively, including
+nested providers, before deciding whether to reuse the current bridge.

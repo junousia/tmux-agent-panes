@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import test_attention
-from agent_panes.bridge import Bridge
+from agent_panes.bridge.server import Bridge
 
 
 class TaskTest(unittest.IsolatedAsyncioTestCase):
@@ -38,7 +38,7 @@ class TaskTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await self.request("send", id=self.ident, token=token)
         self.b.core.terminals["t2"]["created_ms"] = 1
-        with patch("agent_panes.outbox.time.monotonic", return_value=0):
+        with patch("agent_panes.bridge.outbox.time.monotonic", return_value=0):
             token = await self.prepare()
         with self.assertRaises(ValueError):
             await self.request("send", id=self.ident, token=token)
@@ -59,7 +59,7 @@ class TaskTest(unittest.IsolatedAsyncioTestCase):
             if params["terminal"] == "t2":
                 raise ValueError("lost reply")
         first, second = await self.prepare(), await self.prepare()
-        with patch("agent_panes.outbox.CoreRPC.call", side_effect=rpc):
+        with patch("agent_panes.bridge.outbox.CoreRPC.call", side_effect=rpc):
             result = await self.request("send", id=self.ident, token=first)
             for token in (first, second):
                 with self.assertRaises(ValueError):

@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import test_attention
-from agent_panes.headless import Failure, execute
+from agent_panes.api.headless import Failure, execute
 
 
 class TeamTest(unittest.TestCase):
@@ -18,7 +18,7 @@ class TeamTest(unittest.TestCase):
         os.environ.pop("HC_TERMINAL_ID", None)
         async def rpc(method, p):
             return dict(address=p["terminal"], created_ms=1, state="live", cwd=os.getcwd())
-        mock = patch("agent_panes.headless.CoreRPC.call", side_effect=rpc)
+        mock = patch("agent_panes.api.headless.CoreRPC.call", side_effect=rpc)
         mock.start()
         self.addCleanup(mock.stop)
         for i, name in enumerate(("lead", "dev", "qa"), 1):

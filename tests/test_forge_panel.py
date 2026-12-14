@@ -63,7 +63,7 @@ esac
 
 class PanelTest(unittest.IsolatedAsyncioTestCase):
     async def test_old_session_and_watch_cannot_be_retargeted(self):
-        from agent_panes.bridge import Bridge
+        from agent_panes.bridge.server import Bridge
         from agent_panes.forge.controls import controls
         from unittest.mock import AsyncMock
 

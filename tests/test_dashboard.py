@@ -9,14 +9,14 @@ import unittest
 from unittest.mock import patch
 
 import test_attention
-from agent_panes.checkouts import CheckoutIndex
-from agent_panes.dashboard_screen import Screen, clipped
-from agent_panes.ipc import request
+from agent_panes.integrations.workspaces.checkouts import CheckoutIndex
+from agent_panes.ui.dashboard.dashboard_screen import Screen, clipped
+from agent_panes.shared.ipc import request
 
 
 class PreviewTest(unittest.IsolatedAsyncioTestCase):
     async def test_preview_retries_new_bridge_without_follow(self):
-        from agent_panes import dashboard_preview as preview
+        from agent_panes.ui.dashboard import dashboard_preview as preview
         events = asyncio.Queue()
         selected = preview.Preview("old", "client", True, events)
         with (patch.object(preview, "request", side_effect=[OSError(), {"pane": "%9"}]) as resolve,

@@ -3,8 +3,8 @@ import json
 import os
 import time
 
-from ..formatting import clean
-from ..ipc import bridge_request
+from agent_panes.shared.formatting import clean
+from agent_panes.shared.ipc import bridge_request
 
 
 def register(commands):

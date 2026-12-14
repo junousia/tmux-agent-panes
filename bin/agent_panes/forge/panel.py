@@ -3,11 +3,11 @@ import asyncio
 import subprocess
 import time
 
-from ..action_panel import Panel
-from ..core import agent_name
-from ..dashboard_layout import fit, sgr
-from ..formatting import clean
-from ..ipc import panel_request
+from agent_panes.ui.panels.action_panel import Panel
+from agent_panes.integrations.herdr.core import agent_name
+from agent_panes.ui.dashboard.dashboard_layout import fit, sgr
+from agent_panes.shared.formatting import clean
+from agent_panes.shared.ipc import panel_request
 
 
 def history(state):

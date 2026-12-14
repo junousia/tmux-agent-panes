@@ -9,8 +9,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bin"))
 
-from agent_panes.attention import Attention
-from agent_panes.inbox import Inbox
+from agent_panes.attention.service import Attention
+from agent_panes.attention.inbox import Inbox
 
 
 def terminal(address="t1", state="blocked", kind="permission", message="Approve deploy?"):
@@ -208,8 +208,8 @@ class InboxTest(unittest.TestCase):
                                           message="Approve deploy?", time_ms=1000,
                                           state="pending", current=True, closed=False))
         attention.inbox.snoozed["t1"] = now[0] + 30
-        with patch("agent_panes.attention.time.time", side_effect=lambda: now[0]), \
-             patch("agent_panes.attention.asyncio.get_running_loop", return_value=FakeLoop()):
+        with patch("agent_panes.attention.service.time.time", side_effect=lambda: now[0]), \
+             patch("agent_panes.attention.service.asyncio.get_running_loop", return_value=FakeLoop()):
             attention.schedule()
             self.assertEqual(callbacks[-1][0], 30)
             self.assertEqual(enqueued, [])

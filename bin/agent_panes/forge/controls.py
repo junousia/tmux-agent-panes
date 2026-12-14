@@ -1,5 +1,5 @@
 """Item-scoped controls shared by clients of the private tmux bridge."""
-from ..core import eligible
+from agent_panes.integrations.herdr.core import eligible
 
 
 def target(bridge, data):

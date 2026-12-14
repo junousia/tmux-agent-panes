@@ -6,9 +6,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bin"))
 
-from agent_panes.core import agent_name, attachment_name
-from agent_panes import attention_cli
-from agent_panes.names import MAX_NAME_LENGTH, Names
+from agent_panes.integrations.herdr.core import agent_name, attachment_name
+from agent_panes.cli import attention_cli
+from agent_panes.agents.names import MAX_NAME_LENGTH, Names
 
 
 class NamesTest(unittest.TestCase):

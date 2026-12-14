@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import AsyncMock
 
 import test_attention
-from agent_panes.monitor import MonitorSettings, Monitors, supports_monitor
+from agent_panes.ui.monitor import MonitorSettings, Monitors, supports_monitor
 
 
 class HandoffTest(unittest.IsolatedAsyncioTestCase):

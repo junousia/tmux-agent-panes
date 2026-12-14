@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import AsyncMock
 
 import test_attention
-from agent_panes.bridge import Bridge
+from agent_panes.bridge.server import Bridge
 from agent_panes.forge.events import Changes, Event
 from agent_panes.forge.reviews import github_review, gitlab_review
 from agent_panes.forge.watch import Watches

@@ -5,8 +5,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
-from agent_panes.dashboard_layout import layout
-from agent_panes.formatting import text_width
+from agent_panes.ui.dashboard.dashboard_layout import layout
+from agent_panes.shared.formatting import text_width
 
 
 def agent(address, name, state, *, checkout="/work/api", repository="/work/api",

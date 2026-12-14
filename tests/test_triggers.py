@@ -5,13 +5,13 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 import test_attention
-from agent_panes.bridge import Bridge
+from agent_panes.bridge.server import Bridge
 from agent_panes.forge.discovery import ReviewKey
-from agent_panes.headless import Failure, execute
-from agent_panes.ipc import core_route
-from agent_panes.task_store import ledger
-from agent_panes.trigger_forge import Monitor, comment_ids
-from agent_panes.trigger_runner import CoreEvents, fire
+from agent_panes.api.headless import Failure, execute
+from agent_panes.shared.ipc import core_route
+from agent_panes.storage.task_store import ledger
+from agent_panes.automation.trigger_forge import Monitor, comment_ids
+from agent_panes.automation.trigger_runner import CoreEvents, fire
 
 
 SOURCE = dict(provider="github", host="github.com", project="owner/repo", branch="topic")
@@ -26,7 +26,7 @@ class TriggerTest(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(env.stop)
         os.environ.pop("HC_TERMINAL_ID", None)
         self.term = dict(address="t1", created_ms=12, state="live", status=dict(state="working"), cwd=temp.name)
-        self.output = patch("agent_panes.trigger_runner.report").start()
+        self.output = patch("agent_panes.automation.trigger_runner.report").start()
         self.addCleanup(patch.stopall)
 
     async def test_core_events(self):
@@ -76,7 +76,7 @@ class TriggerTest(unittest.IsolatedAsyncioTestCase):
             return dict(number=n, ci=dict(state=state, revision="abc"), url="https://github.com/",
                         title="untrusted")
 
-        with patch("agent_panes.trigger_forge.comment_ids", side_effect=[{1}, {1, 2}, set(), {1, 2}, set()]):
+        with patch("agent_panes.automation.trigger_forge.comment_ids", side_effect=[{1}, {1, 2}, set(), {1, 2}, set()]):
             await watcher.observe(dict(SOURCE, reviews=[row(1, "running")]))
             self.assertFalse(found)
             for _ in range(2):
@@ -85,13 +85,13 @@ class TriggerTest(unittest.IsolatedAsyncioTestCase):
                                  ("review.opened", dict(number=2)),
                                  ("review.comment", dict(number=1, comment_id=2))])
         key = ReviewKey("gitlab", "gitlab.com", "org/project", "topic")
-        with patch("agent_panes.trigger_forge.download", return_value='[{"id":1,"system":true},{"id":2}]'):
+        with patch("agent_panes.automation.trigger_forge.download", return_value='[{"id":1,"system":true},{"id":2}]'):
             self.assertEqual(await comment_ids(key, 9), {2})
 
     async def test_dedup_remove_and_limits(self):
         task = await execute("task.create", dict(argv=["echo"]))
         params = dict(event="agent.done", address="t1", daily=1, task_id=task["task_id"])
-        with patch("agent_panes.headless.CoreRPC.call", return_value=self.term):
+        with patch("agent_panes.api.headless.CoreRPC.call", return_value=self.term):
             rule = await execute("trigger.add", params)
             with self.assertRaises(Failure):
                 await execute("trigger.add", params)
@@ -108,12 +108,12 @@ class TriggerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r["state"] for r in await execute("trigger.history", {})], ["limited", "running"])
 
     async def test_forge_request_pins_checkout_and_recipient(self):
-        with patch("agent_panes.headless.CoreRPC.call", return_value=self.term):
+        with patch("agent_panes.api.headless.CoreRPC.call", return_value=self.term):
             await execute("message.bind", dict(name="review", address="t1"))
-        with patch("agent_panes.trigger_rules.run", return_value="/repo"), patch(
-                "agent_panes.trigger_rules.discover", return_value=ReviewKey(**SOURCE)):
+        with patch("agent_panes.automation.trigger_rules.run", return_value="/repo"), patch(
+                "agent_panes.automation.trigger_rules.discover", return_value=ReviewKey(**SOURCE)):
             rule = await execute("trigger.add", dict(event="review.opened", to="review"))
-        with ledger() as store, patch("agent_panes.trigger_runner.discover", return_value=ReviewKey(**SOURCE)) as lookup:
+        with ledger() as store, patch("agent_panes.automation.trigger_runner.discover", return_value=ReviewKey(**SOURCE)) as lookup:
             await fire(store.db, rule, dict(number=1), False, execute)
             await execute("message.unbind", dict(name="review"))
             await fire(store.db, rule, dict(number=2), False, execute)
@@ -127,7 +127,7 @@ class TriggerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_interruption_never_replays(self):
         task = await execute("task.create", dict(argv=["echo"]))
-        with patch("agent_panes.headless.CoreRPC.call", return_value=self.term):
+        with patch("agent_panes.api.headless.CoreRPC.call", return_value=self.term):
             rule = await execute("trigger.add", dict(event="agent.exited", address="t1", task_id=task["task_id"]))
         action = AsyncMock(side_effect=asyncio.CancelledError)
         with ledger() as store:

@@ -4,8 +4,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
-from agent_panes.inbox_layout import layout
-from agent_panes.formatting import text_width
+from agent_panes.ui.dashboard.inbox_layout import layout
+from agent_panes.shared.formatting import text_width
 
 
 def item(id, address, name, kind, message, *, state="pending", cwd="/work/api", live=True, time_ms=1000):

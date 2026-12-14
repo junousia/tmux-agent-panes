@@ -3,7 +3,7 @@ import asyncio
 import json
 from urllib.parse import quote
 
-from ..formatting import clean
+from agent_panes.shared.formatting import clean
 from .logs import github_id
 from .reviews import github_review, gitlab_review
 

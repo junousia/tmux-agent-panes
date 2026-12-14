@@ -79,7 +79,7 @@ class TeamTest(unittest.TestCase):
         self.call("schedule.create", task_id=task["task_id"], every=3600, approval=True)
         data = self.call("ops")
         self.assertNotIn("private-", str(data))
-        self.assertEqual({row["group"] for row in data["rows"]}, {"Threads","Agents","Tasks","Schedules"})
+        self.assertEqual({row["group"] for row in data["rows"]}, {"Threads","Agents","Tasks","Schedules","Runners"})
         with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
             with self.assertRaises(Failure):
                 self.call("ops")

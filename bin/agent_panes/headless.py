@@ -46,6 +46,7 @@ METHODS = {
     "task.status": (("task_id",), ()),
     "task.history": (("task_id",), ()),
     "task.resolve": (("task_id", "run_id"), ()),
+    "health": ((), ("verify",)),
     "ops": ((), ()),
     "capabilities": ((), ()),
     "list": ((), ()),
@@ -131,6 +132,9 @@ async def execute(method, params):
     if method.startswith("wake."):
         from .wake import dispatch
         return await dispatch(method.split(".")[1], params, execute)
+    if method == "health":
+        from .runner_health import collect
+        return collect(params.get("verify", False))
     if method == "ops":
         from .operations import snapshot
         return snapshot([])

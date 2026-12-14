@@ -25,7 +25,7 @@ def current(db, mid):
                       (mid,)).fetchone()
 
 
-async def attempt(db, row, execute):
+async def attempt(db, row, execute, live):
     mid, address = row["message_id"], row["address"]
     if not current(db, mid):
         return record(db, mid, "cancelled", "read_or_completed")
@@ -37,7 +37,12 @@ async def attempt(db, row, execute):
     if used >= row["daily"]:
         return "daily_limit"
     try:
-        term = await execute("get", dict(address=address))
+        if live is None:
+            term = await execute("get", dict(address=address))
+        else:
+            term = await live(address)
+            if term is None:
+                return "unavailable"
         if term["created_ms"] != row["created_ms"] or term["state"] != "live":
             return record(db, mid, "cancelled", "stale_target")
         if not term["can_send"]:
@@ -78,9 +83,25 @@ async def dispatch(action, params, execute):
                     JOIN identities i ON i.name=w.recipient AND i.address=w.address AND i.created_ms=w.created_ms
                     WHERE w.rowid IN (SELECT min(rowid) FROM wakes WHERE state='queued' GROUP BY recipient)
                     ORDER BY w.rowid""").fetchall()
+                # Lazy sampling keeps empty, quiet and budget-limited queues offline.
+                snapshot = None
+                failure = None
+
+                async def lookup(address):
+                    nonlocal snapshot, failure
+                    if failure:
+                        raise failure
+                    if snapshot is None:
+                        try:
+                            snapshot = {term["address"]: term for term in await execute("list", {})}
+                        except Failure as err:
+                            failure = err
+                            raise
+                    return snapshot.get(address)
+
                 results = []
                 for row in rows:
-                    state = await attempt(db, row, execute)
+                    state = await attempt(db, row, execute, lookup if len(rows) > 1 else None)
                     results.append(dict(message_id=row["message_id"], state=state))
                 return results
     except sqlite3.Error as error:

@@ -88,3 +88,18 @@ and conversation actions.
 overview shows up to 100 records per source. It omits task arguments,
 message text and artifact bodies. It never advances missions, runs tasks
 or acknowledges messages. Do not treat a recorded run state as live.
+
+## Local health
+
+Use `hr health` for lock-based runner status, SQLite sizes, due schedules
+and recorded counts. `hr health --verify` also runs SQLite quick_check.
+Health may initialize empty ledgers. Running indicates that a serve
+process holds the lock for this route. It does not indicate provider
+connectivity or progress. External timers invoking tick do not hold
+a persistent lock. Counts are recorded states and can include historical
+entries. Check the corresponding history before retrying uncertain work.
+
+Run only one foreground service of each kind per ledger. Ctrl-C and
+SIGTERM stop schedule, wake and trigger runners. Stopping a runner
+leaves Core agents running. Watch the Runners group in Operations or
+invoke the health API with optional boolean verify.

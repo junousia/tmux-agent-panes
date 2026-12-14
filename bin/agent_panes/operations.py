@@ -6,6 +6,7 @@ import sqlite3
 from . import mailbox
 from .headless import Failure
 from .task_store import ledger, now
+from .runner_health import runner
 
 LIMIT = 100
 
@@ -69,7 +70,7 @@ def collaboration(db, terms):
                        assignments={k: n["state"] for k, n in m["nodes"].items()})
     for r in overview(db, LIMIT):
         yield item("Threads", r["state"], r["sender"] + " → " + r["recipient"],
-                   f"{r['entries']} messages", r["message_id"])
+                   str(r['entries']) + (" message" if r['entries'] == 1 else " messages"), r["message_id"])
     for r in db.execute("SELECT * FROM wakes ORDER BY rowid DESC LIMIT ?", (LIMIT,)):
         yield item("Wakes", r["state"], r["recipient"], r["detail"] or r["address"], r["message_id"])
 
@@ -81,9 +82,13 @@ def snapshot(terms):
             mailbox.install(store.db)
             store.db.execute("BEGIN")
             rows = list(collaboration(store.db, terms))
+            services = {"wake": runner(store.directory, "wake")}
         with ledger() as store:
             store.db.execute("BEGIN")
             rows.extend(automation(store.db))
+            services.update({k:runner(store.directory, k) for k in ("schedule", "trigger")})
+            for name, state in services.items():
+                rows.append(item("Runners", state, name, "hr " + name + " serve", name))
     except sqlite3.Error as exc:
         raise Failure("unavailable", "Cannot read operations ledger.") from exc
     return dict(sampled_ms=now(), rows=rows)

@@ -42,6 +42,31 @@ def parser():
     return command
 
 
+def task_parser():
+    command = Parser(prog="hr task", description="Persistent local Core tasks. Prints JSON.")
+    methods = command.add_subparsers(dest="method", required=True)
+    for name, description in (
+        ("create", "Save a command without starting it"),
+        ("list", "Show saved tasks"),
+        ("run", "Launch once, detached"),
+        ("status", "Refresh the latest run against Core"),
+        ("history", "List recorded runs, newest first"),
+        ("resolve", "Release an uncertain run after manual review"),
+    ):
+        sub = methods.add_parser(name, help=description)
+        sub.add_argument("--json", action="store_true")
+        if name == "create":
+            sub.add_argument("--cwd")
+            sub.add_argument("argv", nargs="+", metavar="PROGRAM")
+        elif name != "list":
+            sub.add_argument("task_id")
+        if name == "run":
+            sub.add_argument("--key", help="Reuse a previous run for this task and key")
+        if name == "resolve":
+            sub.add_argument("run_id")
+    return command
+
+
 def stdin():
     require(not sys.stdin.isatty(), "Pipe a request or prompt to stdin.")
     data = sys.stdin.buffer.read(262145)
@@ -57,7 +82,11 @@ def parse(argv):
                 and "method" in data and data.keys() <= {"version", "method", "params"},
                 "Expected version 1, method and optional params.")
         return data["method"], data.get("params", {})
-    args = vars(parser().parse_args(argv[1:] if argv[0] == "agent" else argv))
+    if argv[0] == "task":
+        args = vars(task_parser().parse_args(argv[1:]))
+        args["method"] = "task." + args["method"]
+    else:
+        args = vars(parser().parse_args(argv[1:] if argv[0] == "agent" else argv))
     method = args.pop("method")
     args.pop("json")
     args.pop("background", None)

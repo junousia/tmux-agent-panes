@@ -63,3 +63,7 @@ the automation API. Exercise headless commands with no tmux executable in
 PATH and a private Core session. Preserve the existing interactive launch
 path. Do not equate an accepted send, idle terminal or wait timeout with
 successful task completion. Keep scheduling independent of tmux lifetime.
+
+For persistent tasks, preserve the pre-launch reservation and per-task
+lock. Test crash recovery, keyed retries and missing replies without
+tmux. Never release uncertainty automatically or treat idle as exited.

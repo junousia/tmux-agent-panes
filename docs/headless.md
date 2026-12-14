@@ -25,6 +25,59 @@ For an interactive program, use `hr agent start --cwd "$PWD" -- codex`.
 It starts detached. Open **prefix + A** on the same Core endpoint to
 attach later. Foreground `hr codex` still uses the original tmux pane.
 
+## Persistent tasks
+
+A task is an immutable command and absolute working directory. Use a
+noninteractive command that exits, such as a test runner. Interactive
+agents can stay live indefinitely, even while idle. Task runs use the
+same Core launch path as `hr agent start`. No shell is added. Environment
+variables and executable contents are not frozen at creation.
+
+| CLI | API method | Parameters |
+| --- | --- | --- |
+| `hr task create [--cwd DIR] -- PROGRAM [ARG ...]` | `task.create` | `argv`, optional `cwd` |
+| `hr task list` | `task.list` | None |
+| `hr task run ID [--key KEY]` | `task.run` | `task_id`, optional `key` |
+| `hr task status ID` | `task.status` | `task_id` |
+| `hr task history ID` | `task.history` | `task_id` |
+| `hr task resolve ID RUN_ID` | `task.resolve` | `task_id`, `run_id` |
+
+```sh
+id=$(hr task create -- /bin/sh -c 'echo ready' | jq -er .result.task_id)
+hr task run "$id" --key demo
+hr task status "$id" | jq .result.run
+hr task history "$id"
+```
+
+Use one key per intended execution, up to 128 ASCII letters, digits,
+dots, underscores or hyphens. Reusing the key for that task returns the
+stored run, even after rejection or release. Check its state even on
+exit 0. An unkeyed request can start another run after the last exits.
+Concurrent callers may receive `busy`. Unknown tasks return `not_found`
+(exit 1).
+
+Status returns the task and latest run (null before launch). Status and
+new launches refresh the latest run. History reads saved records newest
+first. There is no background polling. Use the recorded address with
+`hr agent read` after checking the creation timestamp against `hr agent get`.
+
+- `starting` records a launch attempt before contacting Core.
+- `running` blocks additional launches for this task, including while idle.
+- `exited` records the process exit code when available. Verify the work separately.
+- `rejected` records a refused or invalid launch. Correct the cause before trying a new key.
+- `uncertain` blocks new launches after interruption, a lost reply,
+  a rejected terminal lookup or a changed identity. Inspect Core and
+  any external effects. Only after ruling out overlap, run
+  `hr task resolve ID RUN_ID` to mark it `released`. This neither stops
+  the process nor retries it.
+
+Records live under `$XDG_STATE_HOME/tmux-agent-panes/<route>/tasks.sqlite3`
+(default state directory `~/.local/state`). Use the same HOME, XDG runtime,
+configuration and state directories, HC_SESSION and Core socket variables
+on every invocation. Changing these can select a separate ledger.
+Commands, arguments and paths are stored in plaintext indefinitely. Keep
+secrets out of arguments. No terminal output is copied into SQLite.
+
 ## Calling from a scheduler
 
 A timer can already invoke the CLI without an attached client or tmux
@@ -40,7 +93,7 @@ printf '%s\n' "$snapshot" | jq -c '.result[] | select(.status == "blocked") | {a
 
 Use a scheduler that supplies the right environment. Compare `hr agent list`
 in both contexts before enabling any writes. The plugin does not install
-timers. For recurring launches, the external scheduler must prevent
+timers. For recurring direct agent launches, the external scheduler must prevent
 overlap for the full program lifetime. A start command returns before its
 program exits. A wait timeout leaves the program running.
 
@@ -100,16 +153,15 @@ Errors return `{"version":1,"ok":false,"error":{"kind":"...","message":"..."}}`.
 | 1 | `unconfirmed` | Inspect existing terminals before attempting another start or send. |
 
 Do not blindly replay a write after losing a reply or interrupting the
-caller. The API has no durable job IDs or retry ledger. The tmux outbox,
+caller. Direct agent operations have no retry ledger. The tmux outbox,
 Inbox and forge watches remain bridge-local.
 
 ## Roadmap
 
-The following targets are proposals after the v0.22 API release.
+Persistent tasks shipped in v0.23. Later targets are proposals.
 
 | Target | Scope | Acceptance check |
 | --- | --- | --- |
-| 0.23 | Persistent task engine | SQLite task IDs, run history, recovery after interruption and explicit treatment of uncertain outcomes |
 | 0.24 | Scheduling | Recurring runs, time zones, concurrency limits, stop controls and missed-run policies with tmux stopped |
 | 0.25 | Orchestration | Task dependencies, parallel execution and aggregation of results |
 | 0.26 | MCP integration | Expose the same validated operations and policy checks to agent clients |

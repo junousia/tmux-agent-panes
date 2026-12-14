@@ -640,3 +640,12 @@ nested providers, before deciding whether to reuse the current bridge.
 after validation. MCP reads the same schema and uses separate explicit
 read and opt-in sets. New methods default to no MCP exposure. Human
 acceptance, runner controls and operator snapshots stay private.
+
+### Bridge ownership
+
+`bridge/server.py` constructs shared state and owns worker teardown.
+`events.py` applies Core updates and clears stale state on disconnect.
+`requests.py` owns the lifecycle of each IPC request, including long
+polls and subscriptions. `navigation.py` serializes focus changes per
+bridge. Pane registration remains in `views.py`. Keep the Core event
+stream independent of request and response traffic.

@@ -13,7 +13,7 @@ def validate(method, params):
             f"Invalid parameters for {method}. Run hr capabilities.")
     if "address" in required:
         address = params["address"]
-        require(isinstance(address, str) and re.fullmatch(r"t[0-9]+", address), "Expected a local Core address.")
+        require(isinstance(address, str) and re.fullmatch(r"t[0-9a-z]+", address), "Expected a local Core address.")
     for key, low, high in (("timeout", 1, 3600), ("lines", 0, 1000), ("created_ms", 0, 2**64-1)):
         if key in params:
             require(type(params[key]) is int and low <= params[key] <= high, f"Invalid {key}.")

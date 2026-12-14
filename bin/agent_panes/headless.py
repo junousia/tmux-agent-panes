@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import re
 
-from . import VERSION
+from . import VERSION, message_api
 from .core import agent_name, eligible
 from .formatting import clean
 from .rpc import CoreRPC, CoreRejected
@@ -14,6 +14,7 @@ from .rpc import CoreRPC, CoreRejected
 
 # Required and optional fields are shared with capability discovery.
 METHODS = {
+    **message_api.METHODS,
     "guard.set": (("cwd", "mode"), ("daily",)),
     "guard.list": ((), ()),
     "guard.audit": ((), ("cwd", "limit")),
@@ -112,6 +113,9 @@ async def execute(method, params):
         return dict(plugin_version=VERSION, methods={
             key: dict(required=required, optional=optional) for key, (required, optional) in METHODS.items()},
             local_only=True, tmux_required=False, persistent_tasks=True, schedules=True)
+    if method.startswith("message."):
+        from .mailbox import dispatch
+        return await dispatch(method.split(".")[1], params, execute)
     if method.startswith("guard."):
         from .guard import dispatch
         return dispatch(method.split(".")[1], params)

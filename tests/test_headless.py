@@ -152,3 +152,23 @@ for line in sys.stdin:
         self.assertEqual(self.invoke(*args)["state"], "uncertain")
         self.assertEqual(self.invoke("task", "run", tid, code=1)["kind"], "busy")
         self.assertEqual(count.read_text().splitlines(), ["called"])
+
+    def test_core_child_mailbox(self):
+        ready = self.root / "ready"
+        script = self.root / "child.py"
+        script.write_text(f"""
+import pathlib, time, subprocess, json
+for _ in range(100):
+    if pathlib.Path({str(ready)!r}).exists():
+        break
+    time.sleep(.05)
+hr = {self.hr!r}
+mail = json.loads(subprocess.check_output([hr,'message','inbox']))['result']
+subprocess.check_call([hr,'message','send','operator',mail[0]['text']+' back'])
+""")
+        addr = self.invoke("agent", "start", "--", sys.executable, str(script))["address"]
+        self.invoke("message", "bind", "probe", addr)
+        self.invoke("message", "send", "probe", "ping")
+        ready.touch()
+        self.invoke("agent", "wait", addr, "--timeout", "8")
+        self.assertEqual(self.invoke("message", "inbox")[0]["text"], "ping back")

@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.28.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.29.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -65,6 +65,8 @@ hr task history "$id"
 
 See [task recovery and retries](docs/headless.md#persistent-tasks) before
 automating launches. Use `hr -- PROGRAM` for executables named after an hr subcommand.
+
+See [agent mailboxes](docs/messaging.md) for persistent agent communication.
 
 ### Automation
 

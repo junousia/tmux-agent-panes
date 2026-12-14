@@ -1,0 +1,64 @@
+import asyncio
+from datetime import datetime
+import os
+import tempfile
+import unittest
+from unittest.mock import patch, AsyncMock
+
+import test_attention
+from agent_panes.headless import execute, Failure
+from agent_panes.schedule import next_time
+
+
+class AutomationTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        env = patch.dict(os.environ, XDG_STATE_HOME=temp.name)
+        env.start()
+        self.addCleanup(env.stop)
+        clock = patch("agent_panes.schedule.now", return_value=1000)
+        self.clock = clock.start()
+        self.addCleanup(clock.stop)
+        self.tid = self.call("task.create", argv=["/bin/true"])["task_id"]
+
+    def call(self, method, **params):
+        return asyncio.run(execute(method, params))
+
+    def test_calendar(self):
+        spec = dict(daily="03:30", zone="Europe/Helsinki")
+        for start, expected in (("2026-03-28T22:00+00:00", "2026-03-30T00:30+00:00"),
+                                ("2026-10-24T21:00+00:00", "2026-10-25T00:30+00:00")):
+            self.assertEqual(next_time(spec, datetime.fromisoformat(start).timestamp()*1000),
+                             datetime.fromisoformat(expected).timestamp()*1000)
+        with self.assertRaises(Failure):
+            self.call("schedule.create", task_id=self.tid, daily="25:10")
+
+    def test_approval_and_control(self):
+        row = self.call("schedule.create", task_id=self.tid, every=10, approval=True, missed="once")
+        sid = row["schedule_id"]
+        self.clock.return_value = 42000
+        self.assertEqual(self.call("schedule.tick")[0]["result"], "approval")
+        with self.assertRaises(Failure):
+            self.call("schedule.approve", schedule_id=sid, next_ms=2)
+        self.call("schedule.approve", schedule_id=sid, next_ms=11000)
+        with patch("agent_panes.headless.CoreRPC.call", new=AsyncMock(return_value=dict(
+                address="t1", created_ms=1, cwd="/", state="finished", exit_code=0))):
+            self.assertEqual(self.call("schedule.tick")[0]["result"], "exited")
+        self.assertEqual(self.call("schedule.list")[0]["next_ms"], 51000)
+        self.call("schedule.pause", schedule_id=sid)
+        self.clock.return_value = 80000
+        self.assertEqual(self.call("schedule.tick"), [])
+        self.assertEqual(self.call("schedule.resume", schedule_id=sid)["next_ms"], 90000)
+        self.call("schedule.remove", schedule_id=sid)
+        self.assertEqual(self.call("schedule.list"), [])
+
+    def test_skip_and_capacity(self):
+        for tid in (self.tid, self.call("task.create", argv=["echo"])["task_id"]):
+            self.call("schedule.create", task_id=tid, every=1)
+        self.clock.return_value = 4000
+        self.assertEqual([x["result"] for x in self.call("schedule.tick")], ["skipped"]*2)
+        self.clock.return_value = 5000
+        with patch("agent_panes.headless.CoreRPC.call", new=AsyncMock(return_value=dict(
+                address="t1", created_ms=1, cwd="/", state="live"))):
+            self.assertEqual([x["result"] for x in self.call("schedule.tick", limit=1)], ["running", "capacity"])

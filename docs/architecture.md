@@ -501,3 +501,10 @@ uncertainty until explicit review. Check address and creation time before
 accepting exit information. Future schedulers should use a stable occurrence
 key and inspect recorded states on retries. Only the caller can evaluate
 the actual work.
+
+## Scheduling
+
+schedule.py owns recurrence and a SQLite cursor per task. Each tick holds
+the scheduler lock, uses a stable schedule ID and occurrence timestamp as
+the task key and advances only after dispatch. The foreground runner is
+independent of tmux. Keep scheduler actions outside bridge subscriptions.

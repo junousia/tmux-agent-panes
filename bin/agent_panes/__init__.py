@@ -2,6 +2,6 @@
 from pathlib import Path
 
 
-VERSION = "0.23.0"
+VERSION = "0.24.0"
 LAUNCHER = str(Path(__file__).resolve().parents[1] / "tmux-agent-panes")
 LINE_LIMIT = 4 * 1024 * 1024

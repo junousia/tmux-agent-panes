@@ -686,9 +686,10 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: any(t["address"] == address and not t["attached"]
                               for t in request(endpoint, "workspace-feed")["agents"]))
         self.key(b"w")
-        self.wait_for_text(b"Tab details")
+        self.wait_for_text(b"Tab details", b"Recent")
         os.write(self.client, b"\t")
-        self.wait_for_text(b"detached")
+        # A recent commit in the initial preview may itself mention detached.
+        self.wait_for_text(b"kiro-cli", b"detached", b"Checkouts")
         os.write(self.client, b"\x1b[B")
         self.wait_for_text(b"Terminal")
         os.write(self.client, b"\r")

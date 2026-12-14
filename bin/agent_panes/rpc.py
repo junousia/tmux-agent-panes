@@ -18,12 +18,14 @@ class CoreRPC:
             process, self.process = self.process, None
             await stop_process(process)
 
-    async def call(self, method, params):
+    async def call(self, method, params, *, before_write=None):
         async with self.lock:
             if self.process is None or self.process.returncode is not None:
                 self.process = await asyncio.create_subprocess_exec(
                     "hc", "connect", stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.DEVNULL,
                     limit=LINE_LIMIT)
+            if before_write:
+                before_write()
             self.next_id += 1
             request = json.dumps({"jsonrpc": "2.0", "id": self.next_id,
                                   "method": method, "params": params}).encode() + b"\n"

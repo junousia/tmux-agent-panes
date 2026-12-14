@@ -399,3 +399,22 @@ Never force input or answer a blocked dialog. New sessions use
 worktree is created. The ordinary Agents picker owns attachment. The
 bridge finishes confirmed work even on client disconnect. Never replay a
 send, launch or worktree creation after an ambiguous reply.
+
+## Optional CI automation
+
+The private version 1 `automation` endpoint accepts `dry-run-ci`, `auto-ci`,
+`automation` and `stop-auto`. A bridge owns at most one one-hour rule.
+It pins a specific agent-addressed watch task, Core address, creation
+timestamp, application and directory. Watch startup and manual refresh
+cannot dispatch. The existing background poll passes transitions to
+`forge/automation.py` after Inbox delivery. A single worker handles a
+failure without blocking the poll or queueing later jobs.
+
+Before delivery, resolve the checkout, remote and branch again, compare
+provider SHA with HEAD and check Core status via `terminal.get`. The
+serialized RPC writer checks the rule again under its lock, records the
+attempt and sends with `if=idle`. A failed audit write disarms the rule.
+A lost reply consumes the attempt. Never automatically retry. The bridge
+keeps the most recent 100 decisions and three attempt timestamps and job
+identities with the per-server Inbox. Active rules never survive restart.
+No watch, policy change, notification or recovery should implicitly arm one.

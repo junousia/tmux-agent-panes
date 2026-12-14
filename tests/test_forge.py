@@ -211,6 +211,9 @@ esac
         self.assertFalse(any(t.startswith(address + "/") for t, _ in investigate("destinations")["targets"]))
         tm.command(pane, "done")
         tm.wait(lambda: any(t.startswith(address + "/") for t, _ in investigate("destinations")["targets"]))
+        self.assertIn("dry-run-ci", tm.hr("forge", address, "--dry-run-ci"))
+        self.assertEqual(json.loads(tm.hr("forge", "--automation", "--json"))["rule"]["mode"], "dry-run-ci")
+        self.assertIn("Automation off", tm.hr("forge", "--stop-auto"))
         existing = investigate("destinations")["targets"][0][0]
         preview = investigate("prepare", target=existing, comment=123)
         self.assertIn("review comment 123", preview["preview"][-1])

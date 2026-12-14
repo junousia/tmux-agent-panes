@@ -26,6 +26,8 @@ class Attention:
         self.path = None
         self.server = None
         self.timer = None
+        self.audit = []
+        self.auto_attempts = []
 
     def load(self, socket, identity):
         self.path = Path(socket + ".agent-panes-attention")
@@ -50,6 +52,8 @@ class Attention:
                 aliases = {}
             for address, name in aliases.items():
                 self.bridge.names.set(address, name)
+            self.audit = data.get("audit", [])[-100:]
+            self.auto_attempts = data.get("auto_attempts", [])[-3:]
             self.inbox.items = data["items"]
             self.inbox.snoozed = data["snoozed"]
         except (OSError, KeyError, TypeError, ValueError):
@@ -70,6 +74,7 @@ class Attention:
         if self.path is None:
             return
         data = dict(aliases=self.bridge.names.aliases if self.bridge else {},
+                    audit=self.audit, auto_attempts=self.auto_attempts,
                     server=self.server, version=1, items=self.inbox.items, snoozed=self.inbox.snoozed,
                     dnd_until=self.policies.dnd_until, policies=self.policies.rules)
         try:
@@ -78,8 +83,10 @@ class Attention:
                 pending.touch(mode=0o600)
                 pending.write_text(json.dumps(data))
                 pending.replace(self.path)
+            return True
         except OSError:
             logging.getLogger(__name__).warning("Could not save Agent Panes inbox", exc_info=True)
+            return False
 
     def observe(self, event, notice):
         kind = event.get("type")

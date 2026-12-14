@@ -16,6 +16,7 @@ from .process import stop_process
 from .core import TerminalState, attachment_name, blocked, subscribe
 from .monitor import Monitors
 from .forge.service import Forge
+from .forge.automation import Automation
 from .names import Names
 from .notifications import Notifications
 from .ipc import VIEW_API, core_route
@@ -41,6 +42,8 @@ class Bridge:
         self.names = Names()
         self.attention = Attention(self)
         self.forge = Forge(publish=self.advance_revision, notify=self.attention.forge_events)
+        self.automation = Automation(self)
+        self.forge.watches.on_poll = self.automation.poll
         self.revision = 0
         self.workspace_revision = 0
         self.titles = PickerTitles(self.title_changed)
@@ -131,6 +134,8 @@ class Bridge:
                 for terminal in self.core.terminals.values():
                     self.names.apply(terminal)
             elif kind in ("created", "restarted", "finished", "removed"):
+                if self.automation.rule and self.automation.rule.address == address:
+                    self.automation.stop("agent lifecycle changed")
                 terminal = self.core.terminals.get(address)
                 self.titles.replace(address, terminal)
                 if terminal:
@@ -142,6 +147,7 @@ class Bridge:
 
     async def disconnected(self):
         self.titles.reset()
+        self.automation.stop("Core disconnected")
         self.core.disconnect()
         self.checkouts.resolve.cache_clear()
         self.checkouts.repository.cache_clear()
@@ -386,6 +392,8 @@ class Bridge:
                     await asyncio.gather(fetch, disconnect, return_exceptions=True)
             elif method == "attention":
                 result = await self.attention.request(data)
+            elif method == "automation":
+                result = self.automation.request(data)
             elif method == "forge":
                 result = await self.forge.request(data, self.core)
             elif method == "diagnostics":
@@ -479,6 +487,7 @@ async def serve(tmux_socket, path, build, ready):
                             task.cancel()
                         await asyncio.gather(*pending, return_exceptions=True)
             finally:
+                await bridge.automation.close()
                 await bridge.forge.watches.close()
                 bridge.titles.reset()
                 for task in workers:

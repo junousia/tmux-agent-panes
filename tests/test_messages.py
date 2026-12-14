@@ -132,6 +132,7 @@ class PanelTest(unittest.TestCase):
         pane = tm.start_agent()
         addr = tm.tmux("display", "-p", "-t", pane, "#{@agent-panes-terminal}")
         tm.hr("message", "bind", "kiro", addr)
+        tm.hr("wake", "set", "kiro", "approval")
         tm.hr("message", "request", "kiro", "Verify retries", "--data", '{"branch":"topic-32"}')
         tm.key(b"A")
         tm.wait_for_text(b"AGENT-READY")
@@ -139,6 +140,8 @@ class PanelTest(unittest.TestCase):
         tm.wait_for_text(b"Conversations", b"Verify")
         os.write(tm.client, b"\r")
         tm.wait_for_text(b"Thread", b"topic-32")
+        os.write(tm.client, b"\x19")
+        tm.wait_for_text(b"queued")
 
 
 class PinnedTest(unittest.TestCase):

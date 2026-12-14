@@ -1,4 +1,4 @@
-"""Read-only operator thread browser. Fetch snapshots only on explicit actions."""
+"""Operator thread browser. Fetch snapshots only on explicit actions."""
 import asyncio
 import json
 import time
@@ -25,6 +25,8 @@ def details(items):
             tag = item["data"]["status"]
         yield tag, (f"{level}{clock(item['sent_ms'])}  {item['sender']} → {item['recipient']}"
                     f"  ·  {tag}  ·  {item['message_id']}")
+        if item.get("wake_state"):
+            yield "open", level + "  Wake · " + item["wake_state"]
         for line in item["text"].splitlines():
             yield "", level + "  " + clean(line)
         if item["data"]:
@@ -40,14 +42,16 @@ class MessagePanel(Panel):
         self.index = self.offset = self.start = 0
         self.lines = []
         self.notice = ""
-        self.selected = None
+        self.selected = self.pending = None
         self.request()
 
     def request(self):
         self.task = asyncio.create_task(self.fetch(self.selected))
 
-    async def fetch(self, mid):
+    async def fetch(self, mid, decision=None):
         try:
+            if decision:
+                await execute("wake." + decision, dict(message_id=mid))
             if mid:
                 data = await execute("message.inspect", dict(message_id=mid))
             else:
@@ -61,10 +65,13 @@ class MessagePanel(Panel):
             return
         self.task = None
         self.notice = ""
+        self.pending = None
         if isinstance(data, str):
             self.notice = data
             return
         if self.selected:
+            if data and data[0].get("wake_state") == "pending":
+                self.pending = data[0]["message_id"]
             self.lines = list(details(data)) or [("", "Thread unavailable")]
             self.index = 0
         else:
@@ -78,7 +85,7 @@ class MessagePanel(Panel):
                 self.task.cancel()
             if not self.selected:
                 return "back"
-            self.selected = None
+            self.selected = self.pending = None
             self.lines = []
             self.index = self.saved
             self.request()
@@ -86,6 +93,9 @@ class MessagePanel(Panel):
             return
         elif key == "\x12":
             self.request()
+        elif self.pending and key in ("\x19", "\x18"):
+            action = "approve" if key == "\x19" else "cancel"
+            self.task = asyncio.create_task(self.fetch(self.pending, action))
         elif self.activate(key, pan=False):
             self.saved = self.index
             self.selected = self.options[self.index][0]
@@ -100,6 +110,8 @@ class MessagePanel(Panel):
         if self.lines:
             sub = "Thread  " + self.selected
             footer = "↑ ↓ scroll · PgUp PgDn · Ctrl-R refresh · Esc threads"
+            if self.pending:
+                footer = "Ctrl-Y approve root wake · Ctrl-X cancel wake · Ctrl-R refresh · Esc back"
             lines = [(style, part) for style, text in self.lines for part in wrap(text, width)]
             self.count = len(lines)
             self.index = min(self.index, max(0, self.count - self.rows))

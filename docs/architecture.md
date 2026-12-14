@@ -546,3 +546,12 @@ MessagePanel uses operator-only overview and inspect operations. It refreshes
 on demand and never acknowledges on view. MCP pins the expected mailbox
 using a request-local context variable. Check the pin inside the same
 transaction as the mailbox operation. Keep mail tools opt-in.
+
+## Request wake-ups
+
+wake_policy.py queues only new requests in the mail transaction. wake.py
+serializes dispatch and binding changes using a ledger lock. Commit the
+sending state before reserving repository budget or writing to Core.
+Interrupted writes are uncertain. Keep RPC outside SQLite transactions
+and use the shared identity and idle guard. Never interpolate request
+content into notices. The optional runner is independent of tmux.

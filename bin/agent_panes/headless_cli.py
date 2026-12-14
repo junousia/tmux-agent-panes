@@ -89,16 +89,19 @@ def schedule_parser():
     return command
 
 
-async def serve(params):
+async def serve(params, method):
+    previous = None
     while True:
         try:
-            result = await execute("schedule.tick", params)
-            if result:
+            result = await execute(method, params)
+            changed = previous != result
+            previous = result
+            if result and (method == "schedule.tick" or changed):
                 print(json.dumps(dict(version=1, ok=True, result=result)), flush=True)
         except Failure as error:
             if error.kind != "busy":
                 raise
-        await asyncio.sleep(1)
+        await asyncio.sleep(3 if method == "wake.tick" else 1)
 
 
 def stdin():
@@ -116,7 +119,22 @@ def parse(argv):
                 and "method" in data and data.keys() <= {"version", "method", "params"},
                 "Expected version 1, method and optional params.")
         return data["method"], data.get("params", {})
-    if argv[0] == "message":
+    if argv[0] == "wake":
+        cmd = Parser(prog="hr wake", description="Operator controls for request notifications")
+        methods = cmd.add_subparsers(dest="method", required=True)
+        for name in ("set", "list", "history", "approve", "cancel", "tick", "serve"):
+            sub = methods.add_parser(name)
+            if name == "set":
+                sub.add_argument("name")
+                sub.add_argument("mode", choices=("manual", "approval", "auto"))
+                sub.add_argument("--sender")
+                sub.add_argument("--daily", type=int)
+                sub.add_argument("--quiet")
+            elif name in ("approve", "cancel"):
+                sub.add_argument("message_id")
+        args = vars(cmd.parse_args(argv[1:]))
+        args["method"] = "wake." + args["method"]
+    elif argv[0] == "message":
         from .message_api import parse as parse_message
         args = parse_message(Parser, argv[1:])
     elif argv[0] == "guard":
@@ -172,9 +190,9 @@ def main(argv):
         return 0
     try:
         method, params = parse(argv)
-        if method == "schedule.serve":
+        if method in ("schedule.serve", "wake.serve"):
             try:
-                asyncio.run(serve(params))
+                asyncio.run(serve(params, method.split(".")[0] + ".tick"))
             except KeyboardInterrupt:
                 pass
             return 0

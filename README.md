@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.32.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.33.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -74,7 +74,7 @@ shows the full request, delegation and result history across teams.
 ![Conversation list rendered from an isolated mailbox](docs/screenshots/conversations.png)
 
 Bind live agents from an operator shell, then use the CLI or opt-in MCP
-tools inside those agents. Agents must check their inbox. Delivery never
+tools inside those agents. Agents must check their inbox. By default delivery never
 types into a pane or wakes a model automatically.
 
 ```sh
@@ -86,6 +86,8 @@ hr message request claude "Review the retry changes"
 
 See [agent mailboxes](docs/messaging.md) for team roles, forwarding and
 MCP setup. Use `hr -- message` to launch a program literally named message.
+
+[Optional wake-ups](docs/messaging.md#optional-wake-ups) can notify idle agents of new requests after approval or from a trusted sender.
 
 ### Automation
 

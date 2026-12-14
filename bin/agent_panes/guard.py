@@ -41,23 +41,39 @@ def log(db, root, event, task_id=None, run_id=None, detail=None):
     db.execute("INSERT INTO audit VALUES (?,?,?,?,?,?)", (now(), root, event, task_id, run_id, detail))
 
 
+def check(db, root):
+    policy = db.execute("SELECT * FROM guards WHERE root=?", (root,)).fetchone()
+    denial = None
+    if policy:
+        if policy["mode"] == "deny":
+            denial = "policy_denied"
+        elif policy["daily"] is not None:
+            day = now() // DAY * DAY
+            used = db.execute("""SELECT count(*) FROM audit WHERE root=? AND event='reserved'
+                                 AND time_ms>=? AND time_ms<?""", (root, day, day + DAY)).fetchone()[0]
+            if used >= policy["daily"]:
+                denial = "budget_exhausted"
+    return denial
+
+
+def reserve_wake(root, mid):
+    with ledger() as store:
+        db = store.db
+        install(db)
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            denial = check(db, root)
+            log(db, root, denial or "reserved", detail="wake." + mid)
+        return denial
+
+
 def reserve(store, task, key):
     db = store.db
     root = root_for(task["cwd"])
     tid = task["task_id"]
     with db:
         db.execute("BEGIN IMMEDIATE")
-        policy = db.execute("SELECT * FROM guards WHERE root=?", (root,)).fetchone()
-        denial = None
-        if policy:
-            if policy["mode"] == "deny":
-                denial = "policy_denied"
-            elif policy["daily"] is not None:
-                day = now() // DAY * DAY
-                used = db.execute("""SELECT count(*) FROM audit WHERE root=? AND event='reserved'
-                                     AND time_ms>=? AND time_ms<?""", (root, day, day + DAY)).fetchone()[0]
-                if used >= policy["daily"]:
-                    denial = "budget_exhausted"
+        denial = check(db, root)
         if denial:
             log(db, root, denial, tid)
         else:

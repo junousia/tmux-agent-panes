@@ -104,6 +104,24 @@ async def serve(params, method):
         await asyncio.sleep(3 if method == "wake.tick" else 1)
 
 
+async def serve_triggers(params):
+    import signal
+    from .trigger_rules import dispatch
+
+    # Background shells may pass SIG_IGN for SIGINT. Supervisors use SIGTERM.
+    loop = asyncio.get_running_loop()
+    task = asyncio.create_task(dispatch("serve", params, execute))
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, task.cancel)
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    finally:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.remove_signal_handler(sig)
+
+
 def stdin():
     require(not sys.stdin.isatty(), "Pipe a request or prompt to stdin.")
     data = sys.stdin.buffer.read(262145)
@@ -212,9 +230,8 @@ def main(argv):
     try:
         method, params = parse(argv)
         if method == "trigger.serve":
-            from .trigger_rules import dispatch
             try:
-                asyncio.run(dispatch("serve", params, execute))
+                asyncio.run(serve_triggers(params))
             except KeyboardInterrupt:
                 pass
             return 0

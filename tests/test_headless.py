@@ -256,4 +256,10 @@ for line in sys.stdin:
             self.assertEqual(len(self.invoke("trigger", "history")), 1)
         finally:
             proc.send_signal(signal.SIGINT)
-            proc.communicate(timeout=6)
+            try:
+                proc.communicate(timeout=6)
+            except sp.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                raise
+            self.assertEqual(proc.returncode, 0)

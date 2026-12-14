@@ -700,7 +700,8 @@ class AttentionTest(unittest.TestCase):
         self.assertEqual(self.active(), source)
 
     def test_popup_finds_core_in_user_bin_missing_from_tmux_path(self):
-        local = self.root / "home" / ".local" / "bin"
+        home = self.root / "home"
+        local = home / ".local" / "bin"
         local.mkdir(parents=True)
         core = local / "hc"
         core.write_text("#!/bin/sh\necho 'reached the user-local hc' >&2\nexit 1\n")
@@ -711,7 +712,7 @@ class AttentionTest(unittest.TestCase):
             (bins / cmd).symlink_to(shutil.which(cmd))
         self.wait(lambda: self.tmux("show-option", "-gqv", "@agent-panes-bridge"))
         self.tmux("set-option", "-gu", "@agent-panes-bridge")
-        self.tmux("setenv", "-t", "work", "HOME", str(local.parents[2]))
+        self.tmux("setenv", "-t", "work", "HOME", str(home))
         self.tmux("setenv", "-t", "work", "PATH", str(bins))
         self.key(b"A")
         self.wait_for_text(b"reached the user-local hc")

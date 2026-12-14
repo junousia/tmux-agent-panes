@@ -4,7 +4,8 @@ import json
 import signal
 import sqlite3
 
-from agent_panes.api.headless import Failure, execute
+from agent_panes.api.headless import execute
+from agent_panes.shared.errors import Failure
 from agent_panes.storage.task_store import ledger
 
 

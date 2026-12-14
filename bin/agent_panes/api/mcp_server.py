@@ -3,9 +3,10 @@ import argparse
 import sys
 from typing import Any
 
-from agent_panes.api.headless import METHODS, Failure, execute
+from agent_panes.api.headless import execute
+from agent_panes.shared.errors import Failure
 
-from agent_panes.api.registry import READ, OPT_IN
+from agent_panes.api.registry import METHODS, READ, OPT_IN
 
 
 async def invoke(method, params, allowed):

@@ -3,9 +3,9 @@ import re
 import subprocess as sp
 
 from agent_panes.integrations.tmux.control import has_floating_panes, tmux
-from agent_panes.ui.monitor import MONITOR
 from agent_panes.shared.process import output
 
+MONITOR = "@agent-panes-monitor"
 TOAST_AGENT = "@agent-panes-toast-agent"
 # list-keys escapes command separators. Preserve anything inside a quoted argument.
 SERIALIZED = re.compile(r'''"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'| \\; ''')

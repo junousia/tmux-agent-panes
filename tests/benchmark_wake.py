@@ -7,7 +7,10 @@ import tempfile
 import time
 from unittest.mock import patch
 
-import test_attention
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
 from agent_panes.communication import mailbox
 from agent_panes.communication import wake
 from agent_panes.communication import wake_policy

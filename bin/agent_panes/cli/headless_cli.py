@@ -4,7 +4,8 @@ import asyncio
 import json
 import sys
 
-from agent_panes.api.headless import Failure, execute, require
+from agent_panes.api.headless import execute
+from agent_panes.shared.errors import Failure, require
 
 
 class Parser(argparse.ArgumentParser):

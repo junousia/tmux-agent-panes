@@ -50,3 +50,10 @@ def broadcast(db, me, p, deliver):
                   AND i.name NOT IN ('operator',?) ORDER BY i.name""", (team, me))]
     require(recipients, "No other team members.")
     return [deliver(db, me, name, p["text"], "broadcast") for name in recipients]
+
+
+def identity(db, name):
+    row = db.execute("SELECT * FROM identities WHERE name=?", (name,)).fetchone()
+    if not row:
+        raise Failure("not_found", "Unknown mailbox.")
+    return dict(row, **profile(db, name))

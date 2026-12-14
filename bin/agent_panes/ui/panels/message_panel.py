@@ -6,7 +6,8 @@ import time
 from agent_panes.ui.panels.action_panel import Panel
 from agent_panes.ui.components.text import fit, pad, sgr
 from agent_panes.shared.formatting import clean
-from agent_panes.api.headless import Failure, execute
+from agent_panes.api.headless import execute
+from agent_panes.shared.errors import Failure
 from agent_panes.ui.components.text import wrap
 
 from agent_panes.ui.theme import MESSAGE_STYLES

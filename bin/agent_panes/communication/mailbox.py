@@ -1,17 +1,15 @@
 """Local durable mail. No terminal injection, implicit reads or automatic execution."""
 from contextvars import ContextVar
-import os
 import re
 import sqlite3
 import uuid
-from contextlib import nullcontext
 
 from agent_panes.communication import conversations
 from agent_panes.communication import teams
 from agent_panes.communication import wake_policy
-from agent_panes.api import team_api
+from agent_panes.communication.teams import identity
 from agent_panes.shared.errors import Failure, require
-from agent_panes.storage.task_store import ledger, now
+from agent_panes.storage.task_store import now
 
 OPERATOR = "operator"
 EXPECTED = ContextVar("expected_mailbox", default=None)
@@ -20,13 +18,6 @@ EXPECTED = ContextVar("expected_mailbox", default=None)
 def permit(condition, reason="Permission denied for this mailbox."):
     if not condition:
         raise Failure("forbidden", reason)
-
-
-def identity(db, name):
-    row = db.execute("SELECT * FROM identities WHERE name=?", (name,)).fetchone()
-    if not row:
-        raise Failure("not_found", "Unknown mailbox.")
-    return dict(row, **teams.profile(db, name))
 
 
 def actor(db, terminal):
@@ -120,32 +111,3 @@ def operate(db, me, action, p):
     unread = " AND read_ms IS NULL" if p.get("unread") else ""
     return [conversations.decode(r) for r in db.execute(f"SELECT * FROM messages WHERE {field}=?{unread} ORDER BY rowid DESC LIMIT ?",
                                         (me, p.get("limit", 50)))]
-
-
-async def dispatch(action, p, execute):
-    validate({k: v for k, v in p.items() if k != "text"} if action in team_api.METHODS else p)
-    caller = os.environ.get("HC_TERMINAL_ID")
-    if action in ("bind", "unbind"):
-        permit(not caller, "Bind mailboxes from an operator shell outside Core.")
-    address = p.get("address") or caller
-    terminal = None
-    if address:
-        terminal = await execute("get", dict(address=address))
-        if terminal["state"] != "live" or terminal["address"] != address:
-            raise Failure("stale_target", "Expected a live local terminal.")
-    location = team_api.scope(terminal) if action in team_api.METHODS else None
-    try:
-        with ledger(mailbox=True) as store:
-            db = store.db
-            with (store.lock("wake") if action in ("bind", "unbind", "team") else nullcontext()), db:
-                db.execute("BEGIN IMMEDIATE")
-                me = OPERATOR if action in ("bind", "unbind") else actor(db, terminal)
-                if EXPECTED.get() is not None:
-                    permit(EXPECTED.get() == me, "MCP mailbox does not match the caller.")
-                if action in ("bind", "unbind"):
-                    return bind(db, action, p, terminal)
-                if location:
-                    return team_api.operate(db, me, action, p, location)
-                return operate(db, me, action, p)
-    except sqlite3.Error as error:
-        raise Failure("unavailable", "Mailbox storage unavailable.") from error

@@ -8,7 +8,7 @@ from pathlib import Path
 from agent_panes import VERSION
 from agent_panes.api.registry import METHODS, dispatch
 from agent_panes.api.validation import validate
-from agent_panes.shared.errors import Failure, require
+from agent_panes.shared.errors import Failure
 from agent_panes.integrations.herdr.core import agent_name, eligible
 from agent_panes.shared.formatting import clean
 from agent_panes.integrations.herdr.rpc import CoreRPC, CoreRejected

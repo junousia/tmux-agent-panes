@@ -2,6 +2,8 @@
 import re
 import time
 
+from agent_panes.communication.teams import identity
+
 from agent_panes.shared.errors import require
 from agent_panes.storage.task_store import now
 
@@ -21,7 +23,6 @@ def reset(db, name):
 
 
 def configure(db, p):
-    from agent_panes.communication.mailbox import identity
     name, mode = p["name"], p["mode"]
     require(isinstance(name, str) and identity(db, name)["address"], "Bind the recipient first.")
     require(mode in ("manual", "approval", "auto"), "Choose manual, approval or auto.")

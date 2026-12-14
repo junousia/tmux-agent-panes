@@ -66,9 +66,9 @@ send start task.create task.resolve task.run task.status wait workflow.create wo
 HANDLERS = {
     "trigger": "automation.trigger_rules",
     "wake": "communication.wake",
-    "message": "communication.mailbox",
-    "mission": "communication.mailbox",
-    "artifact": "communication.mailbox",
+    "message": "api.mail_dispatch",
+    "mission": "api.mail_dispatch",
+    "artifact": "api.mail_dispatch",
     "workflow": "automation.workflow",
     "schedule": "automation.schedule",
     "task": "automation.tasks",

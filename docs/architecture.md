@@ -186,12 +186,12 @@ predicate to every snapshot, including manual refreshes. The bridge checks
 the waiting state again on focus. Search filters only affect local rendering
 and never create a new subscription or a Core query.
 
-- `dashboard.py` combines input and subscription events. Selection follows
+- `ui/dashboard/agents.py` combines input and subscription events. Selection follows
   the Core address across group changes, filtering and snapshot updates.
 - `dashboard_layout.py` computes groups and visible rows. Repository grouping
   uses the Git common directory so linked worktrees can appear together.
   Workspace filtering still uses individual checkout IDs.
-- `dashboard_screen.py` owns the tty, mouse reporting and incremental redraw.
+- `ui/components/screen.py` owns the tty, mouse reporting and incremental redraw.
   It clips preview lines and limits escape sequences to color and styling.
 - `dashboard_preview.py` waits 75 ms after selection before resolving the view.
   It captures the attached pane or reads the detached terminal from Core.
@@ -247,7 +247,7 @@ continue to reflect actual Core state.
   or completion. Acknowledgment and dismissal apply only to the selected ID.
   History retains the latest 200 records, allowing extra space for current
   requests. Exited rows cannot focus a replacement agent at the same address.
-- `attention.py` owns the local API, server-scoped handoff and a single
+- `attention/service.py` owns the local API, server-scoped handoff and a single
   timer for the next snooze deadline. Snooze covers the live agent address.
   At expiry, only a pending current item can trigger a reminder. Snapshot
   recovery reconciles Core state without replaying old notifications.
@@ -326,7 +326,7 @@ different fields or wakeup rules. Keep terminal content out of diagnostics.
 Run the isolated regression with fzf 0.73 or newer.
 
 ```sh
-python3 -B tests/test_attention.py AttentionTest.test_live_picker_debounces_four_seconds_of_title_churn_and_keeps_blocked_updates
+python3 -B tests/integration/test_attention.py AttentionTest.test_live_picker_debounces_four_seconds_of_title_churn_and_keeps_blocked_updates
 ```
 
 The probe changes its title 160 times over four seconds. The test counts
@@ -531,7 +531,7 @@ policy. The audit and budgets belong to one local route.
 
 ## Agent mail
 
-message_api.py declares the headless methods. mailbox.py verifies the
+message_api.py declares the headless methods. api/mail_dispatch.py verifies the
 calling Core identity before acquiring a SQLite transaction. Bindings
 pair addresses with creation timestamps. A name owns history across
 explicit transfers. The mailbox ledger uses the Core session and explicit
@@ -575,7 +575,7 @@ short. CoreEvents uses cancellable timers for continuous blocked episodes.
 The bounded queue feeds one consumer. A stale blocked episode cannot
 dispatch after a newer episode takes its place.
 
-trigger_rules.py commits a unique delivery identity before any action.
+trigger_delivery.py commits a unique delivery identity before any action.
 Keep requests pinned to the mailbox binding and use task.run with a stable
 key for launches. Never splice provider or terminal text into commands.
 trigger_forge.py reuses Forge and Changes, maintaining a per-review high

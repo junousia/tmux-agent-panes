@@ -10,7 +10,7 @@ from agent_panes.shared.errors import Failure, require
 from agent_panes.forge.discovery import discover, ReviewKey
 from agent_panes.forge.service import run as forge_run
 from agent_panes.shared.ipc import core_route, panel_request
-from agent_panes.automation.trigger_rules import request_review, reserve
+from agent_panes.automation.trigger_delivery import request_review, reserve
 
 
 def report(**data):

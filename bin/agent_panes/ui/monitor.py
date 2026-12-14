@@ -9,7 +9,7 @@ from agent_panes.integrations.herdr.core import agent_name, blocked
 from agent_panes.shared.formatting import axolotl_color_fields, clean, floating_palette, sgr_color, text_width
 
 
-MONITOR = "@agent-panes-monitor"
+from agent_panes.integrations.tmux.mouse import MONITOR
 FILTER = "#{" + MONITOR + "}"
 STATE_COLORS = ("@agent-panes-monitor-waiting-color", "@agent-panes-monitor-working-color")
 FIELDS = "|".join((

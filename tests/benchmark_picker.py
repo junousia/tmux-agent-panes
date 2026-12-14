@@ -7,7 +7,7 @@ import subprocess as sp
 import tempfile
 import time
 
-import test_attention
+from integration import test_attention
 
 
 def processes(runtime):

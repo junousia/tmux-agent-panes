@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.45.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.46.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -647,7 +647,7 @@ notifications. It also shows how to verify which plugin is loaded.
 
 ## Development
 
-See the [architecture guide](docs/architecture.md) and [repository instructions](AGENTS.md).
+See the [extension checklist](docs/development.md), [architecture guide](docs/architecture.md) and [repository instructions](AGENTS.md).
 Run the integration suite with `python3 -B -m unittest discover -s tests`. It starts
 its own tmux server and Core session. Set `TEST_TMUX_WORKSPACES` to a
 tmux-git-workspaces checkout to include the combined picker workflow.

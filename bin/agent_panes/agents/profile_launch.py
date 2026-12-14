@@ -10,7 +10,8 @@ import time
 from agent_panes import LAUNCHER
 from agent_panes.communication import mailbox
 from agent_panes.communication import teams
-from agent_panes.api.headless import execute, Failure
+from agent_panes.api.headless import execute
+from agent_panes.shared.errors import Failure
 from agent_panes.storage.task_store import ledger, now
 
 

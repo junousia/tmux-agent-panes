@@ -1,5 +1,6 @@
 """Explicit, bridge-local checkout watches. No network activity from renderers."""
 import asyncio
+from uuid import uuid4
 from weakref import WeakValueDictionary
 
 from .discovery import ReviewKey
@@ -43,6 +44,7 @@ class Watches:
         self.publish = publish
         self.tasks = {}
         self.bindings = {}
+        self.snapshots = {}
         self.on_poll = None
         self.values = {}
         self.slots = asyncio.Semaphore(2)
@@ -55,6 +57,7 @@ class Watches:
             await asyncio.gather(task, return_exceptions=True)
             if self.tasks.get(root) is task:
                 self.tasks.pop(root)
+                self.snapshots.pop(root, None)
                 self.bindings.pop(root, None)
                 self.values.pop(root, None)
                 await self.publish()
@@ -86,6 +89,7 @@ class Watches:
         key = identity(result)
         changes = self.baselines.setdefault(key, Changes())
         self.bindings[root] = (address, key)
+        self.snapshots[root] = (uuid4().hex, result)
         self.tasks[root] = asyncio.create_task(self.follow(root, remote, host, key, rows, changes, address))
         await self.observe(root, address, changes, result, remote)
         await self.update(root, badge(rows))
@@ -98,6 +102,8 @@ class Watches:
                 try:
                     async with self.slots:
                         result = await self.lookup(root, remote, host, refresh=True, ci=True, expected=key)
+                    token, _ = self.snapshots[root]
+                    self.snapshots[root] = (token, result)
                     events = await self.observe(root, address, changes, result, remote)
                     if events and self.on_poll:
                         self.on_poll(asyncio.current_task(), events)
@@ -114,6 +120,7 @@ class Watches:
         finally:
             if self.tasks.get(root) is asyncio.current_task():
                 self.tasks.pop(root)
+                self.snapshots.pop(root, None)
                 self.bindings.pop(root, None)
                 self.values.pop(root, None)
                 await self.publish()

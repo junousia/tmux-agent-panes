@@ -32,3 +32,25 @@ Use consistent limits across runners. A per-ledger lock serializes ticks.
 
 Each command except serve is also an API method named schedule.ACTION.
 See `hr capabilities` for field names. Times are Unix milliseconds.
+
+## Workflows
+
+Create a single execution graph by piping a JSON object mapping task IDs
+to arrays of prerequisite IDs. Each task appears once. For example, run
+two checks in parallel before a report.
+
+```sh
+graph=$(jq -n --arg a "$check1" --arg b "$check2" --arg c "$report" '{($a):[],($b):[],($c):[$a,$b]}')
+wid=$(echo "$graph" | hr workflow create --limit 2 | jq -er .result.workflow_id)
+hr workflow run "$wid"
+hr workflow get "$wid"
+```
+
+Run drives the graph until passed, failed or uncertain. Interrupting the
+caller leaves Core processes alive. Resume with the same workflow ID.
+Use step for one pass, list for saved workflows, get for the last snapshot.
+API methods are workflow.create (nodes, optional limit), workflow.step
+and workflow.get (workflow_id), and workflow.list. Inspect result.state
+and result.results. Exit zero unlocks dependents. Failed prerequisites
+skip descendants. A busy task may defer progress indefinitely. Review
+uncertain tasks before continuing. Limits apply per workflow.

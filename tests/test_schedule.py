@@ -62,3 +62,16 @@ class AutomationTest(unittest.TestCase):
         with patch("agent_panes.headless.CoreRPC.call", new=AsyncMock(return_value=dict(
                 address="t1", created_ms=1, cwd="/", state="live"))):
             self.assertEqual([x["result"] for x in self.call("schedule.tick", limit=1)], ["running", "capacity"])
+
+    def test_graph(self):
+        second, third = [self.call("task.create", argv=["echo"])["task_id"] for _ in range(2)]
+        with self.assertRaises(Failure):
+            self.call("workflow.create", nodes={self.tid: [second], second: [self.tid]})
+        wid = self.call("workflow.create", nodes={self.tid: [], second: [], third: [second]})["workflow_id"]
+        with patch("agent_panes.headless.CoreRPC.call", new=AsyncMock(return_value=dict(
+                address="t1", created_ms=1, cwd="/", state="finished", exit_code=7))) as rpc:
+            self.assertEqual(len(self.call("workflow.step", workflow_id=wid)["results"]), 2)
+            result = self.call("workflow.step", workflow_id=wid)
+            self.assertEqual(result["state"], "failed")
+            self.assertEqual(result["results"][third]["state"], "skipped")
+            self.assertEqual(rpc.await_count, 2)

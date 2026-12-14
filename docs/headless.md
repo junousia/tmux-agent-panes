@@ -163,7 +163,7 @@ See [automation](automation.md) for implemented milestones.
 | Target | Scope | Acceptance check |
 | --- | --- | --- |
 | 0.24 | Scheduling (released) | Recurring runs, time zones, concurrency limits, stop controls and missed-run policies with tmux stopped |
-| 0.25 | Orchestration | Task dependencies, parallel execution and aggregation of results |
+| 0.25 | Orchestration (released) | Task dependencies, parallel execution and aggregation of results |
 | 0.26 | MCP integration | Expose the same validated operations and policy checks to agent clients |
 | 0.27 | tmux controls | View schedules, approvals and run history in the dashboard |
 | 0.28 | Autonomous operation | Per-repository policies, budgets and audit trails |

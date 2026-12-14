@@ -116,7 +116,20 @@ def parse(argv):
                 and "method" in data and data.keys() <= {"version", "method", "params"},
                 "Expected version 1, method and optional params.")
         return data["method"], data.get("params", {})
-    if argv[0] == "schedule":
+    if argv[0] == "workflow":
+        cmd = Parser(prog="hr workflow")
+        methods = cmd.add_subparsers(dest="method", required=True)
+        for name in ("create", "list", "get", "step", "run"):
+            sub = methods.add_parser(name)
+            if name == "create":
+                sub.add_argument("--limit", type=int)
+            elif name != "list":
+                sub.add_argument("workflow_id")
+        args = vars(cmd.parse_args(argv[1:]))
+        if args["method"] == "create":
+            args["nodes"] = json.loads(stdin())
+        args["method"] = "workflow." + args["method"]
+    elif argv[0] == "schedule":
         args = vars(schedule_parser().parse_args(argv[1:]))
         args["method"] = "schedule." + args["method"]
     elif argv[0] == "task":
@@ -125,7 +138,7 @@ def parse(argv):
     else:
         args = vars(parser().parse_args(argv[1:] if argv[0] == "agent" else argv))
     method = args.pop("method")
-    args.pop("json")
+    args.pop("json", None)
     args.pop("background", None)
     if method == "send":
         text = stdin()
@@ -146,7 +159,15 @@ def main(argv):
             except KeyboardInterrupt:
                 pass
             return 0
-        result = asyncio.run(execute(method, params))
+        if method == "workflow.run":
+            import time
+            while True:
+                result = asyncio.run(execute("workflow.step", params))
+                if result["state"] != "pending":
+                    break
+                time.sleep(1)
+        else:
+            result = asyncio.run(execute(method, params))
     except Failure as error:
         kind, message = error.kind, str(error)
     except (ValueError, RecursionError):

@@ -508,3 +508,8 @@ schedule.py owns recurrence and a SQLite cursor per task. Each tick holds
 the scheduler lock, uses a stable schedule ID and occurrence timestamp as
 the task key and advances only after dispatch. The foreground runner is
 independent of tmux. Keep scheduler actions outside bridge subscriptions.
+
+workflow.py persists DAG snapshots and drives independent tasks concurrently
+through the same task API. Each task uses the workflow ID as a stable
+key. Refresh by run identity even if a newer manual run exists. Keep
+process exit criteria distinct from evaluating agent-produced work.

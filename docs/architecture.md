@@ -516,3 +516,6 @@ process exit criteria distinct from evaluating agent-produced work.
 
 The optional MCP adapter registers a scoped subset of the same headless
 methods. Keep its discovery scoped and its SDK imports lazy.
+
+AutomationPanel reads the ledger on demand through the headless interface.
+Approval pins both schedule ID and occurrence. Avoid polling on redraw.

@@ -71,3 +71,13 @@ Each additional operation requires an explicit argument such as
 `--allow task.run`. Enabling tick or workflow.step can indirectly launch
 saved commands. Enabling start permits arbitrary program execution.
 Avoid giving the client approval or policy controls.
+
+## Agents dashboard
+
+Open **prefix + A**, then **Ctrl-E**. The view covers the local ledger
+across checkouts. Enter opens the command, directory and saved history.
+Review the exact arguments before **Ctrl-Y** approves the displayed
+occurrence. **Ctrl-P** pauses or resumes. **Esc** returns. **Ctrl-R**
+reloads the list. Approval does not start a runner.
+
+![Automation panel rendered from an isolated ledger](screenshots/schedules.png)

@@ -75,3 +75,24 @@ class AutomationTest(unittest.TestCase):
             self.assertEqual(result["state"], "failed")
             self.assertEqual(result["results"][third]["state"], "skipped")
             self.assertEqual(rpc.await_count, 2)
+
+
+class PanelTest(unittest.TestCase):
+    def test_dashboard_approval(self):
+        import json
+        tm = test_attention.AttentionTest()
+        tm.setUp()
+        self.addCleanup(tm.doCleanups)
+        tm.start_agent()
+        tid = json.loads(tm.hr("task", "create", "--", "/bin/true"))["result"]["task_id"]
+        tm.hr("schedule", "create", tid, "--every", "3600", "--approval")
+        tm.key(b"A")
+        tm.wait_for_text(b"AGENT-READY")
+        os.write(tm.client, b"\x05")
+        tm.wait_for_text(b"Review")
+        os.write(tm.client, b"\r")
+        tm.wait_for_text(b"Arguments", b"Occurrence")
+        os.write(tm.client, b"\x19")
+        tm.wait_for_text(b"Approved")
+        row = json.loads(tm.hr("schedule", "list"))["result"][0]
+        self.assertEqual(row["next_ms"], row["approved_ms"])

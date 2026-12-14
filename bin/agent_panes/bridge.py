@@ -18,6 +18,7 @@ from .monitor import Monitors
 from .forge.service import Forge
 from .forge.automation import Automation
 from .forge.controls import controls
+from .outbox import Outbox
 from .names import Names
 from .notifications import Notifications
 from .ipc import VIEW_API, core_route
@@ -44,6 +45,7 @@ class Bridge:
         self.attention = Attention(self)
         self.forge = Forge(publish=self.advance_revision, notify=self.attention.forge_events)
         self.automation = Automation(self)
+        self.outbox = Outbox(self)
         self.forge.watches.on_poll = self.automation.poll
         self.revision = 0
         self.workspace_revision = 0
@@ -393,6 +395,8 @@ class Bridge:
                     await asyncio.gather(fetch, disconnect, return_exceptions=True)
             elif method == "attention":
                 result = await self.attention.request(data)
+            elif method == "tasks":
+                result = await self.outbox.request(data)
             elif method == "forge-controls":
                 result = await controls(self, data)
             elif method == "automation":

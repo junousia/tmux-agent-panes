@@ -632,3 +632,11 @@ ledgers. Shared errors and formatting are independent of entry points.
 
 The loader hashes relative paths and contents recursively, including
 nested providers, before deciding whether to reuse the current bridge.
+
+### Public command routing
+
+`cli/routes.py` selects the CLI adapter and reserves profile names.
+`api/registry.py` publishes field schemas and resolves domain handlers
+after validation. MCP reads the same schema and uses separate explicit
+read and opt-in sets. New methods default to no MCP exposure. Human
+acceptance, runner controls and operator snapshots stay private.

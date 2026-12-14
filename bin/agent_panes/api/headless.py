@@ -4,90 +4,14 @@ import fcntl
 import os
 from contextlib import contextmanager
 from pathlib import Path
-import re
 
 from agent_panes import VERSION
-from agent_panes.api import message_api
-from agent_panes.api import team_api
+from agent_panes.api.registry import METHODS, dispatch
+from agent_panes.api.validation import validate
 from agent_panes.shared.errors import Failure, require
 from agent_panes.integrations.herdr.core import agent_name, eligible
 from agent_panes.shared.formatting import clean
 from agent_panes.integrations.herdr.rpc import CoreRPC, CoreRejected
-
-
-# Required and optional fields are shared with capability discovery.
-METHODS = {
-    **message_api.METHODS,
-    **team_api.METHODS,
-    "trigger.add": (("event",), ("task_id", "to", "daily", "address", "cwd", "remote", "gitlab_host", "after")),
-    "trigger.list": ((), ()),
-    "trigger.history": ((), ()),
-    "trigger.remove": (("trigger_id",), ()),
-    "wake.set": (("name", "mode"), ("sender", "quiet", "daily")),
-    "wake.list": ((), ()),
-    "wake.history": ((), ()),
-    "wake.approve": (("message_id",), ()),
-    "wake.cancel": (("message_id",), ()),
-    "wake.tick": ((), ()),
-    "guard.set": (("cwd", "mode"), ("daily",)),
-    "guard.list": ((), ()),
-    "guard.audit": ((), ("cwd", "limit")),
-    "workflow.create": (("nodes",), ("limit",)),
-    "workflow.list": ((), ()),
-    "workflow.get": (("workflow_id",), ()),
-    "workflow.step": (("workflow_id",), ()),
-    "schedule.create": (("task_id",), ("every", "daily", "zone", "missed", "approval")),
-    "schedule.list": ((), ()),
-    "schedule.pause": (("schedule_id",), ()),
-    "schedule.resume": (("schedule_id",), ()),
-    "schedule.remove": (("schedule_id",), ()),
-    "schedule.approve": (("schedule_id", "next_ms"), ()),
-    "schedule.tick": ((), ("limit",)),
-    "task.create": (("argv",), ("cwd",)),
-    "task.list": ((), ()),
-    "task.run": (("task_id",), ("key",)),
-    "task.status": (("task_id",), ()),
-    "task.history": (("task_id",), ()),
-    "task.resolve": (("task_id", "run_id"), ()),
-    "health": ((), ("verify",)),
-    "ops": ((), ()),
-    "capabilities": ((), ()),
-    "list": ((), ()),
-    "get": (("address",), ()),
-    "start": (("argv",), ("cwd",)),
-    "read": (("address",), ("lines",)),
-    "send": (("address", "created_ms", "text"), ("wait", "timeout")),
-    "wait": (("address",), ("timeout",)),
-}
-
-
-def validate(method, params):
-    require(isinstance(method, str) and method in METHODS, "Unknown method. Run hr capabilities.")
-    required, optional = METHODS[method]
-    require(isinstance(params, dict) and set(required) <= params.keys() <= set(required + optional),
-            f"Invalid parameters for {method}. Run hr capabilities.")
-    if "address" in required:
-        address = params["address"]
-        require(isinstance(address, str) and re.fullmatch(r"t[0-9]+", address), "Expected a local Core address.")
-    for key, low, high in (("timeout", 1, 3600), ("lines", 0, 1000), ("created_ms", 0, 2**64-1)):
-        if key in params:
-            require(type(params[key]) is int and low <= params[key] <= high, f"Invalid {key}.")
-    for field in ("trigger_id", "workflow_id", "schedule_id", "task_id", "run_id", "key"):
-        if field in params:
-            require(isinstance(params[field], str) and re.fullmatch(r"[a-zA-Z0-9._-]{1,128}", params[field]),
-                    f"Invalid {field}.")
-    if method in ("start", "task.create"):
-        argv = params["argv"]
-        require(isinstance(argv, list) and argv and all(isinstance(a, str) and "\0" not in a for a in argv)
-                and argv[0], "Provide a program and argument array.")
-        cwd = params.get("cwd", os.getcwd())
-        require(isinstance(cwd, str) and "\0" not in cwd and os.path.isdir(cwd), "Invalid working directory.")
-    if method == "send":
-        text = params["text"]
-        require(isinstance(text, str) and text.strip() and len(text) <= 16000
-                and all(c.isprintable() or c in "\n\t" for c in text), "Expected 1–16000 characters of text.")
-        require(type(params.get("wait", False)) is bool, "wait must be boolean.")
-        require("timeout" not in params or params.get("wait"), "A send timeout requires wait.")
 
 
 def summary(term):
@@ -118,36 +42,8 @@ async def execute(method, params):
         return dict(plugin_version=VERSION, methods={
             key: dict(required=required, optional=optional) for key, (required, optional) in METHODS.items()},
             local_only=True, tmux_required=False, persistent_tasks=True, schedules=True)
-    if method.startswith("trigger."):
-        from agent_panes.automation.trigger_rules import dispatch
-        return await dispatch(method.split(".")[1], params, execute)
-    if method.startswith("wake."):
-        from agent_panes.communication.wake import dispatch
-        return await dispatch(method.split(".")[1], params, execute)
-    if method == "health":
-        from agent_panes.automation.runner_health import collect
-        return collect(params.get("verify", False))
-    if method == "ops":
-        from agent_panes.automation.operations import snapshot
-        return snapshot([])
-    if method in team_api.METHODS:
-        from agent_panes.communication.mailbox import dispatch
+    if "." in method or method in ("health", "ops"):
         return await dispatch(method, params, execute)
-    if method.startswith("message."):
-        from agent_panes.communication.mailbox import dispatch
-        return await dispatch(method.split(".")[1], params, execute)
-    if method.startswith("guard."):
-        from agent_panes.automation.guard import dispatch
-        return dispatch(method.split(".")[1], params)
-    if method.startswith("workflow."):
-        from agent_panes.automation.workflow import dispatch
-        return await dispatch(method.split(".")[1], params, execute)
-    if method.startswith("schedule."):
-        from agent_panes.automation.schedule import dispatch
-        return await dispatch(method.split(".")[1], params, execute)
-    if method.startswith("task."):
-        from agent_panes.automation.tasks import dispatch
-        return await dispatch(method[5:], params, execute)
     rpc = CoreRPC()
     submitted = False
 

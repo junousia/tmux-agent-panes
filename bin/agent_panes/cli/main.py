@@ -51,6 +51,9 @@ def run_in_new_view(action, *args, opening=None):
 
 
 def main(args):
+    if args[:1] == ["public-cli"]:
+        from agent_panes.cli.routes import route
+        args = route(args[1:])
     if args == ["--version"]:
         print(f"tmux-agent-panes v{VERSION}")
         return

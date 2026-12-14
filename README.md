@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.21.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.22.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -31,6 +31,25 @@ Add the following line to your tmux configuration and reload it.
 ```tmux
 run-shell '~/.local/share/tmux-agent-panes/tmux-agent-panes.tmux'
 ```
+
+## Headless access for scripts and agents
+
+Use `hr agent` and `hr api` directly against local Herdr Core, even when
+tmux is stopped. Existing foreground launches and tmux commands keep
+their normal behavior.
+
+```sh
+hr capabilities
+hr agent list
+hr agent start --cwd "$PWD" -- codex
+```
+
+![Captured CLI output from a private Core session without tmux](docs/screenshots/headless.png)
+
+The [headless API guide](docs/headless.md) covers guarded sends, waits,
+JSON errors and an external timer example. Built-in scheduling and durable
+tasks are future work. To launch a program named `agent`, `api` or
+`capabilities` in a pane, use `hr -- PROGRAM`.
 
 ## Quick start
 

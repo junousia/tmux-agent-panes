@@ -469,3 +469,19 @@ launcher with `--worktrees` and the invoking client's session and pane
 context. Workspaces owns Git operations and window selection. It uses
 the existing version 1 agent feed for checkout membership. No extra
 poller or agent process is needed.
+
+## Headless operations
+
+`hr agent`, `hr capabilities` and `hr api` bypass the bridge. The CLI parses
+input in `headless_cli.py`. The transport-independent implementation in
+`headless.py` validates an allowlist of version 1 operations and owns a
+short-lived CoreRPC connection per request. Keep capabilities offline.
+The headless path must not require tmux environment variables or a pane.
+
+Core owns process lifetime. The existing bridge observes the same local
+terminals through its normal subscription. Headless send checks creation
+time, uses the shared eligibility predicate and requests Core's idle
+guard. Advisory locks only cover concurrent headless sends in the same
+runtime directory. Wait deadlines allow time for Core to return a check-in.
+Preserve ambiguous write outcomes and never automatically replay them.
+See [API contract](headless.md) for the public envelope and exit codes.

@@ -3,7 +3,8 @@ import asyncio
 from dataclasses import dataclass
 import time
 
-from ..investigations import eligible, prompt
+from ..core import eligible
+from ..investigations import prompt
 
 
 @dataclass

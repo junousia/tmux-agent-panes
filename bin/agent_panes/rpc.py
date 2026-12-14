@@ -7,6 +7,10 @@ from . import LINE_LIMIT
 from .process import stop_process
 
 
+class CoreRejected(ValueError):
+    """Core returned a definitive RPC error response."""
+
+
 class CoreRPC:
     def __init__(self):
         self.process = None
@@ -18,7 +22,7 @@ class CoreRPC:
             process, self.process = self.process, None
             await stop_process(process)
 
-    async def call(self, method, params, *, before_write=None):
+    async def call(self, method, params, *, before_write=None, reply_timeout=10):
         async with self.lock:
             if self.process is None or self.process.returncode is not None:
                 self.process = await asyncio.create_subprocess_exec(
@@ -32,7 +36,7 @@ class CoreRPC:
             try:
                 self.process.stdin.write(request)
                 await asyncio.wait_for(self.process.stdin.drain(), 5)
-                line = await asyncio.wait_for(self.process.stdout.readline(), 10)
+                line = await asyncio.wait_for(self.process.stdout.readline(), reply_timeout)
                 reply = json.loads(line)
                 if (not isinstance(reply, dict) or reply.get("id") != self.next_id
                         or ("result" not in reply and "error" not in reply)):
@@ -41,5 +45,5 @@ class CoreRPC:
                 await self.close()
                 raise ValueError(f"{method} failed to get a Core reply. Check Agents before retrying.") from error
             if "error" in reply:
-                raise ValueError(reply["error"]["message"])
+                raise CoreRejected(reply["error"]["message"])
             return reply["result"]

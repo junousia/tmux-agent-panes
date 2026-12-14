@@ -54,6 +54,9 @@ def main(args):
     if args == ["--version"]:
         print(f"tmux-agent-panes v{VERSION}")
         return
+    if args[:1] == ["headless"]:
+        from .headless_cli import main as headless
+        return headless(args[1:])
     if args[:1] == ["hr"]:
         return attention_cli(args[1:])
     if args == ["doctor"]:

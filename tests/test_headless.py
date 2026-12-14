@@ -99,3 +99,56 @@ for line in sys.stdin:
         result = self.invoke("agent", "start", "probe", code=1)
         self.assertEqual(result["kind"], "unconfirmed")
         self.assertEqual(count.read_text().splitlines(), ["called"])
+
+    def test_persistent_task(self):
+        self.assertTrue(self.invoke("capabilities")["persistent_tasks"])
+        task = self.invoke("task", "create", "--cwd", str(self.root), "--", "/bin/sh", "-c",
+                           "echo ran >> log; /bin/sleep 2; exit 7")
+        tid = task["task_id"]
+        self.assertEqual(self.invoke("task", "list"), [task])
+        self.assertIsNone(self.invoke("task", "status", tid)["run"])
+        run = self.invoke("task", "run", tid, "--key", "first")
+        self.assertEqual(self.invoke("task", "run", tid, "--key", "first"), run)
+        self.assertEqual(self.invoke("task", "run", tid, code=1)["kind"], "busy")
+        self.invoke("agent", "wait", run["address"], "--timeout", "6")
+        result = self.invoke("task", "status", tid)["run"]
+        self.assertEqual((result["state"], result["exit_code"]), ("exited", 7))
+        self.assertEqual(self.invoke("api", data=json.dumps(dict(version=1, method="task.history",
+                                                               params=dict(task_id=tid)))), [result])
+        self.assertEqual((self.root / "log").read_text(), "ran\n")
+        self.env["HC_SESSION"] = "other"
+        self.assertEqual(self.invoke("task", "list"), [])
+        self.env["HC_SESSION"] = "headless"
+
+    def test_interrupted_task(self):
+        import sqlite3
+        tid = self.invoke("task", "create", "--", "/bin/true")["task_id"]
+        path = next(self.root.rglob("tasks.sqlite3"))
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        with (path.parent / (tid + ".lock")).open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertEqual(self.invoke("task", "run", tid, code=1)["kind"], "busy")
+        db = sqlite3.connect(path)
+        with db:
+            db.execute("INSERT INTO runs (run_id,task_id,state,started_ms,updated_ms) VALUES (?,?,?,0,0)",
+                       ("old", tid, "starting"))
+        db.close()
+        self.assertEqual(self.invoke("task", "status", tid)["run"]["state"], "uncertain")
+        self.assertEqual(self.invoke("task", "run", tid, code=1)["kind"], "busy")
+        self.invoke("task", "resolve", tid, "wrong", code=2)
+        self.assertEqual(self.invoke("task", "resolve", tid, "old")["state"], "released")
+        new = self.invoke("task", "run", tid)
+        self.assertEqual([r["run_id"] for r in self.invoke("task", "history", tid)], [new["run_id"], "old"])
+
+    def test_task_lost_reply(self):
+        stub = self.root / "hc"
+        stub.unlink()
+        count = self.root / "calls"
+        stub.write_text(f"#!/bin/sh\nread line\necho called >> {count}\n")
+        stub.chmod(0o755)
+        tid = self.invoke("task", "create", "--", "probe")["task_id"]
+        args = ("task", "run", tid, "--key", "one")
+        self.assertEqual(self.invoke(*args, code=1)["kind"], "unconfirmed")
+        self.assertEqual(self.invoke(*args)["state"], "uncertain")
+        self.assertEqual(self.invoke("task", "run", tid, code=1)["kind"], "busy")
+        self.assertEqual(count.read_text().splitlines(), ["called"])

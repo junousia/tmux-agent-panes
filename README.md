@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.22.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.23.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -47,8 +47,25 @@ hr agent start --cwd "$PWD" -- codex
 ![Captured CLI output from a private Core session without tmux](docs/screenshots/headless.png)
 
 The [headless API guide](docs/headless.md) covers guarded sends, waits,
-JSON errors and an external timer example. Built-in scheduling and durable
-tasks are future work. To launch a program named `agent`, `api` or
+JSON errors and an external timer example.
+
+### Persistent tasks
+
+Save a command once and track each detached run across terminal sessions.
+This example requires jq.
+
+```sh
+id=$(hr task create -- /bin/sh -c 'echo ready' | jq -er .result.task_id)
+hr task run "$id" --key demo
+hr task status "$id"
+hr task history "$id"
+```
+
+![Captured task run and history](docs/screenshots/tasks.png)
+
+See [task recovery and retries](docs/headless.md#persistent-tasks) before
+automating launches. Built-in scheduling is planned. To launch a program
+named `task`, `agent`, `api` or
 `capabilities` in a pane, use `hr -- PROGRAM`.
 
 ## Quick start

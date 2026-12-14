@@ -485,3 +485,19 @@ guard. Advisory locks only cover concurrent headless sends in the same
 runtime directory. Wait deadlines allow time for Core to return a check-in.
 Preserve ambiguous write outcomes and never automatically replay them.
 See [API contract](headless.md) for the public envelope and exit codes.
+
+## Persistent execution
+
+The headless task methods delegate to `tasks.py`. Keep execution policy
+there and SQLite persistence in `task_store.py`. This ledger is separate
+from the bridge outbox. Its route uses the environment portion of
+`core_route()` so upgrading hc leaves tasks accessible.
+
+Hold a per-task advisory file lock across reconciliation and launch.
+Commit a starting record before RPC and commit the identity afterwards.
+Never hold a database transaction while contacting Core. A starting row
+seen under a newly acquired lock indicates an interrupted launch. Preserve
+uncertainty until explicit review. Check address and creation time before
+accepting exit information. Future schedulers should use a stable occurrence
+key and inspect recorded states on retries. Only the caller can evaluate
+the actual work.

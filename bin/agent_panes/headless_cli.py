@@ -137,7 +137,7 @@ def parse(argv):
                 and "method" in data and data.keys() <= {"version", "method", "params"},
                 "Expected version 1, method and optional params.")
         return data["method"], data.get("params", {})
-    if argv[0] in ("artifact",):
+    if argv[0] in ("artifact", "mission"):
         from . import team_api
         args = team_api.parse(Parser, argv, stdin)
     elif argv[0] == "trigger":
@@ -244,13 +244,19 @@ def main(argv):
             except KeyboardInterrupt:
                 pass
             return 0
-        if method == "workflow.run":
+        if method in ("workflow.run", "mission.run"):
             import time
             while True:
-                result = asyncio.run(execute("workflow.step", params))
-                if result["state"] != "pending":
+                try:
+                    result = asyncio.run(execute(method.split(".")[0] + ".step", params))
+                except KeyboardInterrupt:
+                    return 130
+                if result["state"] not in ("pending", "running"):
                     break
-                time.sleep(1)
+                try:
+                    time.sleep(3 if method == "mission.run" else 1)
+                except KeyboardInterrupt:
+                    return 130
         else:
             result = asyncio.run(execute(method, params))
     except Failure as error:

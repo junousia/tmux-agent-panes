@@ -30,3 +30,46 @@ Use artifact.put, artifact.get, artifact.history and artifact.list in the
 headless API or as explicitly enabled, mailbox-pinned MCP tools. In profile
 tools use their complete names, for example "artifact.get". The CLI reads
 text from stdin. API clients supply the text field.
+
+## Supervised missions
+
+An operator or coordinator assigns work to already bound teammates. Give
+the workers their own worktrees before starting if they need separate
+checkouts. This example uses the operator as supervisor in team app.
+
+```sh
+id=$(hr mission create "Review retries" --team app --limit 2 <<'JSON' | jq -er .result.mission_id
+{
+  "test": {"to":"tester","text":"Check retries","artifacts":{"plan":1}},
+  "review": {"to":"reviewer","text":"Review the patch"},
+  "report": {"to":"reviewer","text":"Summarize findings","after":["test","review"]}
+}
+JSON
+)
+hr mission run "$id" --team app
+hr mission get "$id" --team app
+hr mission accept "$id" --team app
+```
+
+Create saves a draft. The owner calls step once or run to advance every
+three seconds. Interrupt and resume with the same ID. List and get return
+saved state. Use cancel to stop new dispatches and cancel queued wakes.
+Already delivered requests and processes may continue. A running mission
+can wait indefinitely for a missing result.
+
+Workers receive mailbox requests. Respond with `hr message result` as
+described in [messaging](messaging.md). Only explicit done results unlock
+dependents. Failed or declined prerequisites skip descendants. Each
+dependent gets the first 128 characters of each prerequisite report and
+a result ID. Share larger findings through a named artifact. The owner
+and operator can inspect full outputs. The operator alone accepts a
+mission in review. Check the actual work first.
+
+A mission supports 32 assignments, with one outstanding request per
+worker in that mission and a configurable parallel limit of 1–16.
+Bindings are pinned. A changed destination stops the step. Daily message
+budgets and configured wake routes apply. All commands except run have
+matching mission.ACTION API methods. The headless mission.create method
+takes title and nodes. Coordinator profile tools can opt into mission
+methods except accept using their full names. Operator acceptance stays
+outside MCP.

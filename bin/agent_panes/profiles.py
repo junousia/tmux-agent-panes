@@ -7,7 +7,7 @@ import sys
 
 from . import LAUNCHER, team_api
 
-RESERVED = set("agent artifact trigger wake message task guard mcp workflow schedule api capabilities doctor jobs forge list next "
+RESERVED = set("agent mission artifact trigger wake message task guard mcp workflow schedule api capabilities doctor jobs forge list next "
                "back inbox history ack dismiss snooze dnd policy name profile operator".split())
 TOOLS = ("whoami", "list", "inbox", "sent", "ack", "send", "request", "reply", "result", "thread",
          "status", "delegate", "forward", "broadcast")
@@ -42,7 +42,7 @@ def parse(name, fields):
     check(type(p["daily"]) is int and 1 <= p["daily"] <= 10000, "Invalid delivery budget.")
     check(type(p["mcp"]) is bool and isinstance(p["mcp_python"], str) and os.path.isabs(p["mcp_python"])
           and "\0" not in p["mcp_python"], "Expected boolean mcp and absolute mcp_python.")
-    check(isinstance(p["tools"], list) and p["tools"] and all(isinstance(t, str) and (t in TOOLS or t in team_api.METHODS) for t in p["tools"]), "Expected mail tool names.")
+    check(isinstance(p["tools"], list) and p["tools"] and all(isinstance(t, str) and (t in TOOLS or t in team_api.METHODS and t != "mission.accept") for t in p["tools"]), "Expected mail tool names.")
     if p["mcp"]:
         check(Path(command).name in ("codex", "claude"), "Use hr profile mcp NAME for other MCP clients.")
     return p

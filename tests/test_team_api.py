@@ -43,3 +43,32 @@ class TeamTest(unittest.TestCase):
         with patch.dict(os.environ, HC_TERMINAL_ID="t3"):
             with self.assertRaises(Failure):
                 self.call("artifact.put", name="new", text="no")
+
+    def test_supervisor(self):
+        nodes = {"build": {"to":"dev", "text":"Build"},
+                 "test": {"to":"qa", "text":"Test", "after":["build"]}}
+        with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
+            mid = self.call("mission.create", title="Ship", nodes=nodes)["mission_id"]
+            first = self.call("mission.step", mission_id=mid)
+            self.assertEqual(first["nodes"]["test"]["state"], "waiting")
+            self.call("mission.step", mission_id=mid)
+            self.assertEqual(len(self.call("message.sent")), 1)
+        for i in ("t2", "t3"):
+            with patch.dict(os.environ, HC_TERMINAL_ID=i):
+                request = self.call("message.inbox")[0]
+                if i == "t3":
+                    self.assertEqual(request["data"]["inputs"]["build"]["summary"], "Green")
+                self.call("message.result", message_id=request["message_id"], status="done", text="Green")
+            with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
+                result = self.call("mission.step", mission_id=mid)
+        self.assertEqual(result["state"], "review")
+        self.assertEqual(self.call("mission.accept", team="app", mission_id=mid)["state"], "accepted")
+
+    def test_atomic_stale(self):
+        nodes = {"a": {"to":"dev", "text":"A"}, "b": {"to":"qa", "text":"B"}}
+        mid = self.call("mission.create", title="Check", team="app", nodes=nodes)["mission_id"]
+        self.call("message.unbind", name="qa")
+        with self.assertRaises(Failure):
+            self.call("mission.step", team="app", mission_id=mid)
+        self.assertEqual(self.call("message.sent"), [])
+        self.call("mission.cancel", team="app", mission_id=mid)

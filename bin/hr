@@ -1,7 +1,7 @@
 #!/bin/sh
 action=run-alias
 case ${1-} in
-    agent|artifact|trigger|wake|message|task|guard|mcp|workflow|schedule|api|capabilities)
+    agent|mission|artifact|trigger|wake|message|task|guard|mcp|workflow|schedule|api|capabilities)
         exec "$(dirname "$0")/tmux-agent-panes" headless "$@"
         ;;
     profile|doctor|--version)

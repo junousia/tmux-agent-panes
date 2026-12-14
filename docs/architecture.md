@@ -589,3 +589,9 @@ team_api.py routes repository-scoped operations through the same verified
 mailbox transaction. Resolve Git identity before starting the transaction.
 artifacts.py checks the last revision and inserts immutable text in that
 transaction. Only explicitly enabled tools can access team data over MCP.
+
+missions.py stores a topologically sorted assignment graph. Each step
+collects explicit result IDs and commits outgoing mail, wake intents
+and node state together. Keep the supervisor binding pinned and the
+human acceptance step separate. Missions use existing mailboxes and
+never create or kill terminals.

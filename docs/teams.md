@@ -73,3 +73,18 @@ matching mission.ACTION API methods. The headless mission.create method
 takes title and nodes. Coordinator profile tools can opt into mission
 methods except accept using their full names. Operator acceptance stays
 outside MCP.
+
+## Operations
+
+Press **prefix + A → Ctrl-P** for the operator overview. Tab filters
+groups. Enter opens identifiers and recorded details. Ctrl-R samples
+again and Esc returns. The dashboard combines live agent information
+from the current picker with recorded state across teams and checkouts.
+Bound means a mailbox has a registered terminal without matching live
+information in this sample. Use Ctrl-E and Ctrl-F from Agents for schedule
+and conversation actions.
+
+`hr ops` (API method ops) reads recorded rows without starting Core. The
+overview shows up to 100 records per source. It omits task arguments,
+message text and artifact bodies. It never advances missions, runs tasks
+or acknowledges messages. Do not treat a recorded run state as live.

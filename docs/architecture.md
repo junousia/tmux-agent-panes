@@ -595,3 +595,7 @@ collects explicit result IDs and commits outgoing mail, wake intents
 and node state together. Keep the supervisor binding pinned and the
 human acceptance step separate. Missions use existing mailboxes and
 never create or kill terminals.
+
+operations.py samples local and mailbox data separately with short read
+transactions. The native Ctrl-P panel adds the picker's terminal snapshot,
+runs database work outside the event loop and never polls on redraw.

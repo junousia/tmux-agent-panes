@@ -46,6 +46,7 @@ METHODS = {
     "task.status": (("task_id",), ()),
     "task.history": (("task_id",), ()),
     "task.resolve": (("task_id", "run_id"), ()),
+    "ops": ((), ()),
     "capabilities": ((), ()),
     "list": ((), ()),
     "get": (("address",), ()),
@@ -130,6 +131,9 @@ async def execute(method, params):
     if method.startswith("wake."):
         from .wake import dispatch
         return await dispatch(method.split(".")[1], params, execute)
+    if method == "ops":
+        from .operations import snapshot
+        return snapshot([])
     if method in team_api.METHODS:
         from .mailbox import dispatch
         return await dispatch(method, params, execute)

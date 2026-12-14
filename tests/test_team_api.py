@@ -72,3 +72,29 @@ class TeamTest(unittest.TestCase):
             self.call("mission.step", team="app", mission_id=mid)
         self.assertEqual(self.call("message.sent"), [])
         self.call("mission.cancel", team="app", mission_id=mid)
+
+    def test_snapshot_redacts(self):
+        self.call("message.send", to="dev", text="private-body")
+        task = self.call("task.create", argv=["echo", "private-argument"])
+        self.call("schedule.create", task_id=task["task_id"], every=3600, approval=True)
+        data = self.call("ops")
+        self.assertNotIn("private-", str(data))
+        self.assertEqual({row["group"] for row in data["rows"]}, {"Threads","Agents","Tasks","Schedules"})
+        with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
+            with self.assertRaises(Failure):
+                self.call("ops")
+
+
+class OperationsTest(unittest.TestCase):
+    def test_real_panel(self):
+        tm = test_attention.AttentionTest()
+        tm.setUp()
+        self.addCleanup(tm.doCleanups)
+        tm.start_agent()
+        tm.hr("task", "create", "--", "/bin/true")
+        tm.key(b"A")
+        tm.wait_for_text(b"AGENT-READY")
+        os.write(tm.client, b"\x10")
+        tm.wait_for_text(b"Operations", b"Tasks")
+        os.write(tm.client, b"\r")
+        tm.wait_for_text(b"Recorded", b"created_ms")

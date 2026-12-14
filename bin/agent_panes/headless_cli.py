@@ -16,6 +16,7 @@ def parser():
     command = Parser(prog="hr agent", description="Direct local Core API. Prints JSON without requiring tmux.")
     methods = command.add_subparsers(dest="method", required=True)
     for name, help_text in (
+        ("ops", "Inspect recorded operations across teams"),
         ("capabilities", "Describe the local API without starting Core"),
         ("list", "List live local terminals"),
         ("start", "Start in Core, detached. Use -- before PROGRAM to pass program flags"),

@@ -7,7 +7,7 @@ import sys
 
 from . import LAUNCHER
 
-RESERVED = set("agent wake message task guard mcp workflow schedule api capabilities doctor jobs forge list next "
+RESERVED = set("agent trigger wake message task guard mcp workflow schedule api capabilities doctor jobs forge list next "
                "back inbox history ack dismiss snooze dnd policy name profile operator".split())
 TOOLS = ("whoami", "list", "inbox", "sent", "ack", "send", "request", "reply", "result", "thread",
          "status", "delegate", "forward", "broadcast")

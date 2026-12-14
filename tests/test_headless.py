@@ -229,3 +229,37 @@ for line in sys.stdin:
         self.assertIn("NOTICE-Mailbox request", screen)
         self.assertIn(mid, screen)
         self.assertNotIn("Untrusted-body", screen)
+
+    def test_trigger_successful_exit(self):
+        import select
+        import signal
+        import time
+
+        command = "import time,os\nwhile not os.path.exists('go'): time.sleep(.05)"
+        addr = self.invoke("agent", "start", "--cwd", str(self.root), "--", sys.executable, "-c", command)["address"]
+        tid = self.invoke("task", "create", "--cwd", str(self.root), "--", "/bin/sh", "-c",
+                          "echo ok >> result")["task_id"]
+        self.invoke("trigger", "add", "agent.exited", "--address", addr, "--task-id", tid)
+        proc = sp.Popen([self.hr, "trigger", "serve"], env=self.env, stdout=sp.PIPE, stderr=sp.PIPE, bufsize=0)
+        try:
+            for state in ("started", "core_ready"):
+                self.assertTrue(select.select([proc.stdout], [], [], 8)[0])
+                self.assertEqual(json.loads(proc.stdout.readline())["result"]["state"], state)
+            (self.root / "go").touch()
+            self.assertTrue(select.select([proc.stdout], [], [], 8)[0])
+            self.assertEqual(json.loads(proc.stdout.readline())["result"]["event"], "agent.exited")
+            for _ in range(50):
+                if (self.root / "result").exists():
+                    break
+                time.sleep(.05)
+            self.assertEqual((self.root / "result").read_text(), "ok\n")
+            self.assertEqual(len(self.invoke("trigger", "history")), 1)
+        finally:
+            proc.send_signal(signal.SIGINT)
+            try:
+                proc.communicate(timeout=6)
+            except sp.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                raise
+            self.assertEqual(proc.returncode, 0)

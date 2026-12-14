@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.34.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.35.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -115,6 +115,7 @@ The runner works independently of tmux. No schedules or services are installed.
 
 | Command | Use |
 | --- | --- |
+| `hr trigger` | [Event-driven tasks, review requests and blocked reminders](docs/triggers.md) |
 | `hr schedule` | [Recurring tasks and approvals](docs/automation.md#recurring-schedules) |
 | `hr workflow` | [Parallel checks and dependencies](docs/automation.md#workflows) |
 | `hr mcp` | [Optional local MCP server](docs/automation.md#mcp) |

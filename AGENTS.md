@@ -85,3 +85,8 @@ changing profile startup or delivery. Preserve the literal hr -- escape,
 single-use profile authorization and explicit binding transfers. Wake-up
 notices may include only a generated request ID and fixed instructions.
 Keep wake controls outside MCP and profile tools scoped to mail.
+
+Read docs/triggers.md when changing event rules. Use a private Core
+subscription and simulated provider transitions. Cover initial baselines,
+source changes, interrupted dispatch, dry runs and duplicate observations.
+Keep trigger configuration outside MCP and execution outside the bridge.

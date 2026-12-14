@@ -46,7 +46,7 @@ def build(allowed, mailbox=None):
 
 def main(argv):
     parser = argparse.ArgumentParser(prog="hr mcp", description="Local stdio MCP server")
-    parser.add_argument("--allow", choices=sorted(m for m in METHODS if not m.startswith("wake.")), action="append", default=[],
+    parser.add_argument("--allow", choices=sorted(m for m in METHODS if not m.startswith(("wake.", "trigger."))), action="append", default=[],
                         help="Enable an additional operation. Repeat for each method.")
     parser.add_argument("--mail-only", action="store_true", help="Expose only explicitly allowed mail tools")
     parser.add_argument("--mailbox", help="Pin enabled mail tools to this caller name")

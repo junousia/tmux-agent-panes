@@ -1,5 +1,5 @@
 """Item-scoped controls shared by clients of the private tmux bridge."""
-from ..investigations import eligible
+from ..core import eligible
 
 
 def target(bridge, data):

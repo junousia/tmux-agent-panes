@@ -1,0 +1,88 @@
+"""One JSON envelope per headless invocation, including command errors."""
+import argparse
+import asyncio
+import json
+import sys
+
+from .headless import Failure, execute, require
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise Failure("invalid_request", message)
+
+
+def parser():
+    command = Parser(prog="hr agent", description="Direct local Core API. Prints JSON without requiring tmux.")
+    methods = command.add_subparsers(dest="method", required=True)
+    for name, help_text in (
+        ("capabilities", "Describe the local API without starting Core"),
+        ("list", "List live local terminals"),
+        ("start", "Start in Core, detached. Use -- before PROGRAM to pass program flags"),
+        ("get", "Inspect a terminal and obtain its creation timestamp"),
+        ("send", "Submit stdin to a specific idle agent, optionally waiting for that turn"),
+        ("read", "Read the terminal screen and optional scrollback"),
+        ("wait", "Wait for a status change, exit or timeout check-in"),
+    ):
+        sub = methods.add_parser(name, help=help_text)
+        sub.add_argument("--json", action="store_true", help="JSON is already the default")
+        if name == "start":
+            sub.add_argument("--background", action="store_true", help="Already the default")
+            sub.add_argument("--cwd", help="Working directory, default current directory")
+            sub.add_argument("argv", nargs="+", metavar="PROGRAM")
+        if name in ("get", "send", "read", "wait"):
+            sub.add_argument("address")
+        if name == "send":
+            sub.add_argument("--created-ms", type=int, required=True, help="From get or list")
+            sub.add_argument("--wait", action="store_true")
+        if name in ("send", "wait"):
+            sub.add_argument("--timeout", type=int, help="Core wait in seconds, default 60")
+        if name == "read":
+            sub.add_argument("--lines", type=int, help="History above screen, 0 to 1000")
+    return command
+
+
+def stdin():
+    require(not sys.stdin.isatty(), "Pipe a request or prompt to stdin.")
+    data = sys.stdin.buffer.read(262145)
+    require(len(data) <= 262144, "Input exceeds 256 KiB.")
+    return data.decode("utf-8")
+
+
+def parse(argv):
+    if argv[0] == "api":
+        require(len(argv) == 1, "Use hr api with a version 1 JSON request on stdin.")
+        data = json.loads(stdin())
+        require(isinstance(data, dict) and type(data.get("version")) is int and data["version"] == 1
+                and "method" in data and data.keys() <= {"version", "method", "params"},
+                "Expected version 1, method and optional params.")
+        return data["method"], data.get("params", {})
+    args = vars(parser().parse_args(argv[1:] if argv[0] == "agent" else argv))
+    method = args.pop("method")
+    args.pop("json")
+    args.pop("background", None)
+    if method == "send":
+        text = stdin()
+        args["text"] = text[:-1] if text.endswith("\n") else text
+    return method, {k: v for k, v in args.items() if v is not None}
+
+
+def main(argv):
+    if argv in (["api", "-h"], ["api", "--help"]):
+        print('Pipe a JSON object to hr api, e.g. {"version":1,"method":"list","params":{}}')
+        print("Run hr capabilities to discover methods and parameters.")
+        return 0
+    try:
+        method, params = parse(argv)
+        result = asyncio.run(execute(method, params))
+    except Failure as error:
+        kind, message = error.kind, str(error)
+    except (ValueError, RecursionError):
+        kind, message = "invalid_request", "Expected valid UTF-8 input and well-formed JSON."
+    except OSError:
+        kind, message = "unavailable", "Local I/O failed. Check Core before retrying."
+    else:
+        print(json.dumps(dict(version=1, ok=True, result=result)))
+        return 0
+    print(json.dumps(dict(version=1, ok=False, error=dict(kind=kind, message=message))))
+    return 2 if kind == "invalid_request" else 1

@@ -6,19 +6,13 @@ import secrets
 import shutil
 import time
 
-from .core import agent_name
+from .core import agent_name, eligible
 from .forge import threads
 from .forge.discovery import discover, ReviewKey
 from .formatting import clean
 
 
 PROGRAMS = {"codex": ["codex"], "claude": ["claude"], "kiro-cli": ["kiro-cli", "chat"]}
-
-
-def eligible(term):
-    status = term.get("status") or {}
-    return (term.get("state") == "live" and status.get("state") == "idle"
-            and status.get("app") and term.get("created_ms") is not None)
 
 
 def prompt(source, subject):

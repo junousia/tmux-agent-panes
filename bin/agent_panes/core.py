@@ -30,6 +30,12 @@ def program_label(terminal):
     return labels.get("tmux-agent-panes-program") or labels.get("tmux-herdr-program")
 
 
+def eligible(term):
+    status = term.get("status") or {}
+    return (term.get("state") == "live" and status.get("state") == "idle"
+            and status.get("app") and term.get("created_ms") is not None)
+
+
 def blocked(t):
     return (t.get("status") or {}).get("state") == "blocked"
 

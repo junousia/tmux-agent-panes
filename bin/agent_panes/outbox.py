@@ -6,9 +6,8 @@ import time
 from uuid import uuid4
 
 from .checkouts import checkout_id
-from .core import agent_name
+from .core import agent_name, eligible
 from .formatting import clean
-from .investigations import eligible
 from .rpc import CoreRPC
 
 

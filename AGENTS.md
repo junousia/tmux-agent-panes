@@ -55,3 +55,11 @@ defines the user-facing commands and key bindings.
 - Update the architecture guide when ownership or an interface changes. Use
   upstream `hc schema` and the installed minimum supported version to verify
   RPC contracts. Record release changes through a GitHub PR when asked to ship.
+
+## Headless clients
+
+Read [the headless contract and roadmap](docs/headless.md) before changing
+the automation API. Exercise headless commands with no tmux executable in
+PATH and a private Core session. Preserve the existing interactive launch
+path. Do not equate an accepted send, idle terminal or wait timeout with
+successful task completion. Keep scheduling independent of tmux lifetime.

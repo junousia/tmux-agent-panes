@@ -1,0 +1,101 @@
+"""Private Core integration without a tmux binary or an attached client."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+import fcntl
+import unittest
+
+import test_attention
+
+
+class HeadlessTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.hr = str(test_attention.ROOT / "bin/hr")
+        self.env = dict(HOME=temp.name, PATH=temp.name, HC_SESSION="headless", LANG="C.UTF-8")
+        for key in ("RUNTIME_DIR", "STATE_HOME", "CACHE_HOME", "CONFIG_HOME", "DATA_HOME"):
+            self.env["XDG_" + key] = temp.name
+        for program in ("dirname", "python3", "hc"):
+            (self.root / program).symlink_to(shutil.which(program))
+        self.addCleanup(sp.run, ["hc", "server", "stop"], env=self.env, capture_output=True, timeout=8)
+
+    def invoke(self, *args, data="", code=0):
+        proc = sp.run([self.hr, *args], env=self.env, text=True, capture_output=True, input=data, timeout=15)
+        self.assertEqual(proc.returncode, code, (proc.stderr, proc.stdout))
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["version"], 1)
+        self.assertEqual(result["ok"], code == 0)
+        return result["result" if code == 0 else "error"]
+
+    def test_api_contract(self):
+        caps = self.invoke("capabilities")
+        self.assertFalse(caps["tmux_required"])
+        self.assertIn("send", caps["methods"])
+        for request in ("broken", "[]", '{"version":2,"method":"list"}',
+                        '{"version":1,"method":"send","params":{"force":true}}'):
+            self.assertEqual(self.invoke("api", data=request, code=2)["kind"], "invalid_request")
+        self.assertEqual(self.invoke("agent", "get", "remote/t1", code=2)["kind"], "invalid_request")
+        self.assertEqual(self.invoke("agent", "get", "t999", code=1)["kind"], "core_error")
+        self.assertEqual(self.invoke("api", data='{"version":1,"method":"list"}'), [])
+
+    def test_no_tmux_start_wait_read(self):
+        term = self.invoke("agent", "start", "--cwd", str(self.root), "--", "/bin/sh", "-c",
+                           "echo headless-ok; /bin/sleep 3; exit 7")
+        addr = term["address"]
+        self.assertEqual(self.invoke("agent", "list", "--json")[0]["address"], addr)
+        check = self.invoke("agent", "wait", addr, "--timeout", "1")
+        self.assertEqual(check["reason"], "timeout")
+        self.assertFalse(check["ended"])
+        end = self.invoke("agent", "wait", addr, "--timeout", "6")
+        self.assertEqual(end["exit_code"], 7)
+        self.assertIn("headless-ok", self.invoke("agent", "read", addr)["text"])
+
+    def test_send_guard_and_turn(self):
+        script = self.root / "probe.py"
+        script.write_text(r'''
+import sys, time
+def state(word):
+    print("\033]7501;state=" + word + ":app=probe\007", flush=True)
+state("idle")
+for line in sys.stdin:
+    state("working")
+    print("GOT-" + line.strip(), flush=True)
+    time.sleep(.4)
+    state("blocked:kind=permission")
+''')
+        args = dict(version=1, method="start", params=dict(argv=[sys.executable, str(script)]))
+        term = self.invoke("api", data=json.dumps(args))
+        addr, stamp = term["address"], term["created_ms"]
+        for _ in range(10):
+            if self.invoke("agent", "get", addr)["can_send"]:
+                break
+        send = ("agent", "send", addr, "--created-ms")
+        self.assertEqual(self.invoke(*send, str(stamp+1), data="wrong", code=1)["kind"], "stale_target")
+        result = self.invoke(*send, str(stamp), "--wait", "--timeout", "5", data="hello\n")
+        self.assertEqual(result["wait"]["status"], "blocked")
+        self.assertIn("GOT-hello", self.invoke("agent", "read", addr)["text"])
+        self.assertEqual(self.invoke(*send, str(stamp), data="unexpected", code=1)["kind"], "not_idle")
+
+    def test_overlapping_send_is_rejected_before_core(self):
+        path = self.root / "tmux-agent-panes"
+        path.mkdir()
+        with (path / "t3.lock").open("a") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            response = self.invoke("agent", "send", "t3", "--created-ms", "1", data="test", code=1)
+            self.assertEqual(response["kind"], "busy")
+
+    def test_ambiguous_launch_never_replayed(self):
+        stub = self.root / "hc"
+        stub.unlink()
+        count = self.root / "calls"
+        stub.write_text(f"#!/bin/sh\nread line\necho called >> {count}\n")
+        stub.chmod(0o755)
+        result = self.invoke("agent", "start", "probe", code=1)
+        self.assertEqual(result["kind"], "unconfirmed")
+        self.assertEqual(count.read_text().splitlines(), ["called"])

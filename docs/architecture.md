@@ -566,3 +566,19 @@ team assignment in one transaction. It then replaces itself with the
 original terminal command. Keep Python out of the steady-state attachment.
 Profile MCP servers restrict discovery to explicitly listed mail operations.
 See [engineering backlog](engineering-backlog.md) for further verification.
+
+## Event triggers
+
+The standalone trigger runner owns a single Core subscription and groups
+forge rules by checkout, remote and ReviewKey. Keep subscription callbacks
+short. CoreEvents uses cancellable timers for continuous blocked episodes.
+The bounded queue feeds one consumer. A stale blocked episode cannot
+dispatch after a newer episode takes its place.
+
+trigger_rules.py commits a unique delivery identity before any action.
+Keep requests pinned to the mailbox binding and use task.run with a stable
+key for launches. Never splice provider or terminal text into commands.
+trigger_forge.py reuses Forge and Changes, maintaining a per-review high
+water mark for comment IDs. The only optional tmux side effect is a
+reminder on an existing, still-pending blocked Inbox item. Renderer updates
+do not initiate polling. See [trigger operations](triggers.md).

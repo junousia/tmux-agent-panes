@@ -7,7 +7,8 @@ from pathlib import Path
 import tempfile
 import time
 
-from .core import agent_name
+from .core import agent_name, blocked
+from .ipc import core_route
 from .forge.logs import JobStore
 from .investigations import Investigations
 from .inbox import Inbox, INPUT, PRIORITY
@@ -160,6 +161,15 @@ class Attention:
         if data.get("version") != 1:
             raise ValueError("Unsupported attention API version")
         action = data["action"]
+        if action == "trigger-reminder":
+            term = self.bridge.core.terminals.get(data["address"])
+            item = self.inbox.current(data["address"])
+            if (data.get("route") != core_route() or not term or not blocked(term)
+                    or term.get("created_ms") != data["created_ms"] or not item
+                    or item["kind"] not in INPUT or item["state"] != "pending"):
+                return False
+            self.bridge.enqueue(term, "input", "still needs input", item["id"])
+            return True
         if action in ("threads", "destinations", "prepare", "confirm"):
             return await self.investigations.request(self.inbox.find(data["id"]), data)
         if action == "jobs":

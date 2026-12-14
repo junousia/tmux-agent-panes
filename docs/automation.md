@@ -1,5 +1,7 @@
 # Automation
 
+For event-based rules, see [trigger setup and limits](triggers.md).
+
 ## Recurring schedules
 
 Use Python 3.9+ with system time zone data. Start with a trusted [saved task](headless.md#persistent-tasks).

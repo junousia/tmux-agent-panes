@@ -119,7 +119,28 @@ def parse(argv):
                 and "method" in data and data.keys() <= {"version", "method", "params"},
                 "Expected version 1, method and optional params.")
         return data["method"], data.get("params", {})
-    if argv[0] == "wake":
+    if argv[0] == "trigger":
+        from .trigger_rules import EVENTS
+        cmd = Parser(prog="hr trigger", description="Operator rules for Core and forge events")
+        methods = cmd.add_subparsers(dest="method", required=True)
+        methods.add_parser("list")
+        methods.add_parser("history")
+        methods.add_parser("remove").add_argument("trigger_id")
+        methods.add_parser("serve").add_argument("--dry-run", action="store_true")
+        add = methods.add_parser("add")
+        add.add_argument("event", choices=EVENTS)
+        add.add_argument("--address", help="Live Core terminal for agent events")
+        add.add_argument("--after", type=int, help="Seconds continuously blocked, default 300")
+        add.add_argument("--cwd", help="Forge checkout, default current directory")
+        add.add_argument("--remote")
+        add.add_argument("--gitlab-host")
+        add.add_argument("--daily", type=int, help="Daily dispatch limit, default 8")
+        action = add.add_mutually_exclusive_group()
+        action.add_argument("--to", help="Bound mailbox for a forge request")
+        action.add_argument("--task-id", help="Existing saved task to launch")
+        args = vars(cmd.parse_args(argv[1:]))
+        args["method"] = "trigger." + args["method"]
+    elif argv[0] == "wake":
         cmd = Parser(prog="hr wake", description="Operator controls for request notifications")
         methods = cmd.add_subparsers(dest="method", required=True)
         for name in ("set", "list", "history", "approve", "cancel", "tick", "serve"):
@@ -190,6 +211,13 @@ def main(argv):
         return 0
     try:
         method, params = parse(argv)
+        if method == "trigger.serve":
+            from .trigger_rules import dispatch
+            try:
+                asyncio.run(dispatch("serve", params, execute))
+            except KeyboardInterrupt:
+                pass
+            return 0
         if method in ("schedule.serve", "wake.serve"):
             try:
                 asyncio.run(serve(params, method.split(".")[0] + ".tick"))

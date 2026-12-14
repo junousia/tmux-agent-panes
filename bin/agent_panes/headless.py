@@ -15,6 +15,10 @@ from .rpc import CoreRPC, CoreRejected
 # Required and optional fields are shared with capability discovery.
 METHODS = {
     **message_api.METHODS,
+    "trigger.add": (("event",), ("task_id", "to", "daily", "address", "cwd", "remote", "gitlab_host", "after")),
+    "trigger.list": ((), ()),
+    "trigger.history": ((), ()),
+    "trigger.remove": (("trigger_id",), ()),
     "wake.set": (("name", "mode"), ("sender", "quiet", "daily")),
     "wake.list": ((), ()),
     "wake.history": ((), ()),
@@ -73,7 +77,7 @@ def validate(method, params):
     for key, low, high in (("timeout", 1, 3600), ("lines", 0, 1000), ("created_ms", 0, 2**64-1)):
         if key in params:
             require(type(params[key]) is int and low <= params[key] <= high, f"Invalid {key}.")
-    for field in ("workflow_id", "schedule_id", "task_id", "run_id", "key"):
+    for field in ("trigger_id", "workflow_id", "schedule_id", "task_id", "run_id", "key"):
         if field in params:
             require(isinstance(params[field], str) and re.fullmatch(r"[a-zA-Z0-9._-]{1,128}", params[field]),
                     f"Invalid {field}.")
@@ -119,6 +123,9 @@ async def execute(method, params):
         return dict(plugin_version=VERSION, methods={
             key: dict(required=required, optional=optional) for key, (required, optional) in METHODS.items()},
             local_only=True, tmux_required=False, persistent_tasks=True, schedules=True)
+    if method.startswith("trigger."):
+        from .trigger_rules import dispatch
+        return await dispatch(method.split(".")[1], params, execute)
     if method.startswith("wake."):
         from .wake import dispatch
         return await dispatch(method.split(".")[1], params, execute)

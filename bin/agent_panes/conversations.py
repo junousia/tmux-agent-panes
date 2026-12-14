@@ -2,6 +2,7 @@
 import json
 
 from .headless import Failure, require
+from .teams import DEPTH
 
 
 def encode(data):
@@ -40,6 +41,22 @@ def handle(db, me, action, p, deliver):
     if action == "request":
         return deliver(db, me, p["to"], p["text"], "request", payload=encode(p.get("data", {})))
     parent = lookup(db, me, p["message_id"])
+    if action == "delegate":
+        require(parent["recipient"] == me and parent["depth"] < DEPTH, "Invalid delegate or depth reached.")
+        ancestor = parent
+        while ancestor:
+            require(not outcome(db, ancestor), "Request already closed.")
+            require(p["to"] not in (ancestor["sender"], ancestor["recipient"]), "Delegation cycle.")
+            ancestor = db.execute("SELECT * FROM messages WHERE message_id=?", (ancestor["parent_id"],)).fetchone()
+        return deliver(db, me, p["to"], p["text"], "request", parent,
+                       encode(p.get("data", {})), parent["depth"] + 1)
+    if action == "forward":
+        require(parent["kind"] == "request" and parent["sender"] == me and parent["parent_id"],
+                "Expected a delegated child request you sent.")
+        result = outcome(db, parent)
+        require(result, "Child request has no result.")
+        return handle(db, me, "result", dict(message_id=parent["parent_id"], text=result["text"],
+                      status=result["data"]["status"], data=result["data"]["output"]), deliver)
     if action == "thread":
         return [decode(r) for r in db.execute("""SELECT * FROM messages WHERE thread_id=?
                      AND (sender=? OR recipient=?) ORDER BY rowid""", (parent["thread_id"], me, me))]

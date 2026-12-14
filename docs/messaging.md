@@ -60,3 +60,43 @@ result envelope with data.output. Read the output as an agent report.
 No independent check of the claim is implied. Text is limited to 16,000
 characters and encoded structured data to 32 KiB including result metadata.
 Threads contain only messages addressed to or from the current mailbox.
+
+## Teams and delegation
+
+From the operator shell, assign one team and role per identity.
+
+```sh
+hr message team codex app coordinator --daily 80
+hr message team claude app worker
+hr message team kiro app worker
+hr message broadcast "Build available" --team app
+```
+
+| Role | Permissions |
+| --- | --- |
+| Operator | Bind, assign, broadcast and communicate across teams |
+| Coordinator | Start requests, broadcast within team, send notes and delegate |
+| Worker | Send notes, reply, complete and delegate received requests |
+| Observer | Read and acknowledge messages, receive broadcasts |
+| Peer | Initial default team member, same as coordinator except broadcast |
+
+Only the operator can assign roles. Non-operators can communicate with
+the operator and their own team. Changing teams affects future deliveries
+including replies. Bindings keep roles and history across transfers.
+
+```sh
+# In Claude, after receiving a request from Codex
+hr message delegate "$parent_id" kiro "Check the test suite"
+# In Kiro
+hr message result "$child_id" done "Green" --data '{"passed":12}'
+# In Claude, after inspecting the child result
+hr message forward "$child_id"
+```
+
+Forward copies the child result into the parent as its final result.
+Use result instead to combine multiple findings. Delegation requires an
+open chain, excludes prior participants and allows three hops below a
+root. Each non-operator defaults to 100 deliveries per UTC day. Each
+broadcast recipient counts once. Broadcasts commit as a unit. The limit
+also covers replies and results. The operator can change it with team.
+Mail never launches programs. Saved-task execution budgets remain separate.

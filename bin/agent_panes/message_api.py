@@ -3,6 +3,10 @@ import json
 
 
 METHODS = {
+    "message.team": (("name", "team", "role"), ("daily",)),
+    "message.broadcast": (("text",), ("team",)),
+    "message.delegate": (("message_id", "to", "text"), ("data",)),
+    "message.forward": (("message_id",), ()),
     "message.request": (("to", "text"), ("data",)),
     "message.reply": (("message_id", "text"), ()),
     "message.result": (("message_id", "status", "text"), ("data",)),
@@ -30,6 +34,8 @@ def parse(parser, argv):
             flag = "--" + key.replace("_", "-")
             if key == "data":
                 sub.add_argument(flag, type=json.loads, help="JSON object")
+            elif key == "team":
+                sub.add_argument(flag)
             elif key == "unread":
                 sub.add_argument(flag, action="store_true")
             else:

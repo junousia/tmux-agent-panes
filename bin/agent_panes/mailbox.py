@@ -4,7 +4,7 @@ import re
 import sqlite3
 import uuid
 
-from . import conversations
+from . import conversations, teams
 from .headless import Failure, require
 from .task_store import ledger, now
 
@@ -16,6 +16,8 @@ def install(db):
         CREATE TABLE IF NOT EXISTS identities (
             name TEXT PRIMARY KEY, address TEXT UNIQUE, created_ms INTEGER);
         INSERT OR IGNORE INTO identities(name) VALUES ('operator');
+        CREATE TABLE IF NOT EXISTS memberships (
+            name TEXT PRIMARY KEY, team TEXT, role TEXT, daily INTEGER);
         CREATE TABLE IF NOT EXISTS messages (
             message_id TEXT PRIMARY KEY, thread_id TEXT, parent_id TEXT,
             sender TEXT, recipient TEXT, kind TEXT, text TEXT, payload TEXT,
@@ -36,7 +38,7 @@ def identity(db, name):
     row = db.execute("SELECT * FROM identities WHERE name=?", (name,)).fetchone()
     if not row:
         raise Failure("not_found", "Unknown mailbox.")
-    return dict(row)
+    return dict(row, **teams.profile(db, name))
 
 
 def actor(db, terminal):
@@ -49,7 +51,7 @@ def actor(db, terminal):
 
 
 def validate(p):
-    for key in ("name", "to", "message_id"):
+    for key in ("name", "to", "message_id", "team"):
         if key in p:
             require(isinstance(p[key], str) and re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,63}", p[key]),
                     f"Invalid {key}. Use lowercase letters, digits, dot, dash or underscore.")
@@ -85,6 +87,7 @@ def bind(db, action, p, terminal):
 def deliver(db, sender, recipient, text, kind="note", parent=None, payload=None, depth=0):
     identity(db, recipient)
     require(sender != recipient, "Choose another mailbox.")
+    teams.authorize(db, sender, recipient, kind, depth)
     mid = uuid.uuid4().hex
     db.execute("INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,?,?,NULL)",
                (mid, parent["thread_id"] if parent else mid, parent["message_id"] if parent else None,
@@ -93,10 +96,16 @@ def deliver(db, sender, recipient, text, kind="note", parent=None, payload=None,
 
 
 def operate(db, me, action, p):
+    if action == "team":
+        permit(me == OPERATOR and p["name"] != OPERATOR)
+        identity(db, p["name"])
+        return teams.assign(db, p)
+    if action == "broadcast":
+        return teams.broadcast(db, me, p, deliver)
     if action == "whoami":
         return identity(db, me)
     if action == "list":
-        return [dict(row) for row in db.execute("SELECT * FROM identities ORDER BY name")]
+        return [identity(db, row[0]) for row in db.execute("SELECT name FROM identities ORDER BY name")]
     if action == "send":
         return deliver(db, me, p["to"], p["text"])
     if action == "ack":

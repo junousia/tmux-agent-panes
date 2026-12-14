@@ -65,3 +65,33 @@ class MailTest(unittest.TestCase):
                 self.mail("result", message_id=mid, status="failed", text="Again")
         self.assertEqual(self.mail("status", message_id=mid)["result"]["data"]["output"]["count"], 3)
         self.assertEqual([m["kind"] for m in self.mail("thread", message_id=mid)], ["request", "reply", "result"])
+
+    def test_delegation(self):
+        for name in ("claude", "kiro"):
+            self.mail("team", name=name, team="dev", role="worker")
+        root = self.mail("request", to="claude", text="Review")["message_id"]
+        with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
+            with self.assertRaises(Failure):
+                self.mail("request", to="kiro", text="Root")
+            child = self.mail("delegate", message_id=root, to="kiro", text="Run tests")["message_id"]
+        with patch.dict(os.environ, HC_TERMINAL_ID="t3"):
+            with self.assertRaises(Failure):
+                self.mail("delegate", message_id=child, to="claude", text="Cycle")
+            self.mail("result", message_id=child, status="done", text="Green", data={"passed": 10})
+        with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
+            self.mail("forward", message_id=child)
+        self.assertEqual(self.mail("status", message_id=root)["result"]["data"]["output"], {"passed": 10})
+        self.assertEqual(len(self.mail("thread", message_id=root)), 2)
+
+    def test_permissions_budget(self):
+        self.mail("team", name="codex", team="dev", role="coordinator", daily=1)
+        self.mail("team", name="kiro", team="dev", role="observer")
+        with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
+            with self.assertRaises(Failure):
+                self.mail("send", to="claude", text="Other team")
+            self.assertEqual(len(self.mail("broadcast", text="Hello")), 1)
+            with self.assertRaisesRegex(Failure, "budget"):
+                self.mail("send", to="operator", text="Again")
+        with patch.dict(os.environ, HC_TERMINAL_ID="t3"):
+            with self.assertRaises(Failure):
+                self.mail("send", to="operator", text="No")

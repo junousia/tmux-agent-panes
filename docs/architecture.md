@@ -537,3 +537,7 @@ pair addresses with creation timestamps. A name owns history across
 explicit transfers. The mailbox ledger uses the Core session and explicit
 socket under XDG state. Ignore the child-only terminal socket so parents
 and children share mail. Never execute or paste message text implicitly.
+
+conversations.py owns request trees and explicit result handoff. teams.py
+enforces permissions and delivery budgets inside the same transaction as
+message insertion. Keep direct mail visibility scoped by participant.

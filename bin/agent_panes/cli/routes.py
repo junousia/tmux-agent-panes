@@ -14,7 +14,7 @@ def route(args):
     first = args[0]
     if first in HEADLESS:
         return ["headless", *args]
-    if first in DIRECT or first == "--version":
+    if first in DIRECT or first in ("--version", "--llms"):
         return args
     if first in ATTENTION or first in ("-h", "--help"):
         return ["hr", *args]

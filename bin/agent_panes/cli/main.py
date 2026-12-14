@@ -54,6 +54,9 @@ def main(args):
     if args[:1] == ["public-cli"]:
         from agent_panes.cli.routes import route
         args = route(args[1:])
+    if args[:1] == ["--llms"]:
+        from agent_panes.cli.reference import main as reference
+        return reference(args[1:])
     if args == ["--version"]:
         print(f"tmux-agent-panes v{VERSION}")
         return

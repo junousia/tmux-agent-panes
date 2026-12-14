@@ -459,3 +459,13 @@ The dashboard pauses previews while composing. Keep task bodies out of
 receipts, files, shell arguments and dashboard subscription frames. The
 outbox is intentionally in-memory. No background dispatcher, transcript
 capture or agent-to-agent forwarding is enabled.
+
+## Worktree browser handoff
+
+The native Agents menu offers Worktrees when the companion plugin
+advertises `@workspaces-picker`. After restoring the terminal, navigation
+passes the selected checkout as a separate argument to the companion
+launcher with `--worktrees` and the invoking client's session and pane
+context. Workspaces owns Git operations and window selection. It uses
+the existing version 1 agent feed for checkout membership. No extra
+poller or agent process is needed.

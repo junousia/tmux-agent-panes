@@ -70,6 +70,15 @@ def navigate(action, client, client_pid, source, cwd=None):
             selected = choose(terms, attention, track, client, cwd)
         if not selected or not selected[0]:
             return
+        if selected[1] == "worktrees":
+            picker = output("tmux", "show-option", "-gqv", "@workspaces-picker")
+            if not picker or not os.access(picker, os.X_OK):
+                raise ValueError("Reload tmux-git-workspaces to browse worktrees.")
+            env = dict(os.environ, WORKSPACES_SESSION=local_origin(client).session,
+                       WORKSPACES_CLIENT=client, WORKSPACES_CLIENT_PID=str(client_pid),
+                       WORKSPACES_SOURCE=source)
+            sp.run([picker, "--worktrees", selected[0]], env=env, check=True)
+            return
         address, split = selected
         if bridge_request("focus", client=client, pid=client_pid, source=source,
                           address=address, attention=attention, split=split):

@@ -27,6 +27,7 @@ ACTIONS = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-G", "Git
 class Dashboard:
     def __init__(self, screen, terms, client, cwd, path, group, follow, active, accent, attention=False):
         self.screen = screen
+        self.actions = ACTIONS
         self.panel = None
         self.color = picker_color()
         self.highlight = sgr_color(active, "colour237", background=True) + ";38;5;255"
@@ -85,7 +86,7 @@ class Dashboard:
             self.menu_start = max(0, self.menu - rows + 1)
             lines = [sgr(fit(("▌ " if i == self.menu else "  ") + name + "   " + shortcut, left),
                          "1;36" if i == self.menu else "", self.color)
-                     for i, (shortcut, name, _) in enumerate(ACTIONS)][self.menu_start:]
+                     for i, (shortcut, name, _) in enumerate(self.actions)][self.menu_start:]
             footer = "↑ ↓ select · Enter run · Esc cancel"
         regions = [(0, 0, width, [sgr(fit(query + "▏", width), "1;33", self.color),
                                   sgr(fit(label, width), "2", self.color)]),
@@ -132,7 +133,7 @@ class Dashboard:
         if x > self.left or row < 0:
             return
         if self.menu is not None:
-            if row < self.rows and row + self.menu_start < len(ACTIONS):
+            if row < self.rows and row + self.menu_start < len(self.actions):
                 self.menu = row + self.menu_start
                 return "\r"
             return
@@ -163,14 +164,14 @@ class Dashboard:
                 return
         if self.menu is not None:
             if key in ("\033[A", "\033[B"):
-                self.menu = (self.menu + (1 if key.endswith("B") else -1)) % len(ACTIONS)
+                self.menu = (self.menu + (1 if key.endswith("B") else -1)) % len(self.actions)
                 return
             if key == "\r":
                 if self.selected != self.menu_agent:
                     self.menu = None
                     self.notice = "Selection changed. Reopen actions."
                     return
-                key = ACTIONS[self.menu][2]
+                key = self.actions[self.menu][2]
             elif key in ("\033", "\x0f"):
                 self.menu = None
                 return
@@ -208,6 +209,12 @@ class Dashboard:
         elif key == "\x0f":
             self.menu = 0
             self.menu_agent = self.selected
+        elif key == "\x17" and self.selected:
+            if self.actions is ACTIONS:
+                self.notice = "Worktrees requires tmux-git-workspaces v0.15.0 or later."
+                return
+            term = next(t for t in self.terms if t["address"] == self.selected)
+            return term.get("checkout") or term["cwd"], "worktrees"
         elif key in ("\x07", "\x14") and self.selected:
             term = next(t for t in self.terms if t["address"] == self.selected)
             panel = TaskPanel if key == "\x14" else ForgePanel
@@ -289,4 +296,6 @@ async def choose_native(terms, client, cwd, live, attention=False):
     group, follow, active, accent = options.split("|")
     with Screen() as screen:
         app = Dashboard(screen, terms, client, cwd, path, group, live and follow == "on", active, accent, attention)
+        if output("tmux", "show-option", "-gqv", "@workspaces-picker"):
+            app.actions = ACTIONS[:4] + (("Ctrl-W", "Worktrees", "\x17"),) + ACTIONS[4:]
         return await app.run(path, live)

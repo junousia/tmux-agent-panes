@@ -4,6 +4,7 @@ import re
 import sqlite3
 import uuid
 
+from . import conversations
 from .headless import Failure, require
 from .task_store import ledger, now
 
@@ -21,6 +22,7 @@ def install(db):
             depth INTEGER, sent_ms INTEGER, read_ms INTEGER);
         CREATE INDEX IF NOT EXISTS inbox ON messages(recipient,sent_ms);
         CREATE INDEX IF NOT EXISTS sent ON messages(sender,sent_ms);
+        CREATE INDEX IF NOT EXISTS replies ON messages(parent_id);
         CREATE INDEX IF NOT EXISTS thread ON messages(thread_id);
     """)
 
@@ -87,7 +89,7 @@ def deliver(db, sender, recipient, text, kind="note", parent=None, payload=None,
     db.execute("INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,?,?,NULL)",
                (mid, parent["thread_id"] if parent else mid, parent["message_id"] if parent else None,
                 sender, recipient, kind, text, payload, depth, now()))
-    return dict(db.execute("SELECT * FROM messages WHERE message_id=?", (mid,)).fetchone())
+    return conversations.decode(db.execute("SELECT * FROM messages WHERE message_id=?", (mid,)).fetchone())
 
 
 def operate(db, me, action, p):
@@ -102,9 +104,11 @@ def operate(db, me, action, p):
                                WHERE recipient=? AND message_id=?""", (now(), me, p["message_id"]))
         permit(cursor.rowcount)
         return dict(message_id=p["message_id"], acknowledged=True)
+    if action not in ("inbox", "sent"):
+        return conversations.handle(db, me, action, p, deliver)
     field = "recipient" if action == "inbox" else "sender"
     unread = " AND read_ms IS NULL" if p.get("unread") else ""
-    return [dict(r) for r in db.execute(f"SELECT * FROM messages WHERE {field}=?{unread} ORDER BY rowid DESC LIMIT ?",
+    return [conversations.decode(r) for r in db.execute(f"SELECT * FROM messages WHERE {field}=?{unread} ORDER BY rowid DESC LIMIT ?",
                                         (me, p.get("limit", 50)))]
 
 

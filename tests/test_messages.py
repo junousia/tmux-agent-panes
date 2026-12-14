@@ -50,3 +50,18 @@ class MailTest(unittest.TestCase):
             self.assertEqual(self.mail("inbox")[0]["text"], "hello")
         with patch.dict(os.environ, HC_SESSION="other"):
             self.assertEqual(self.mail("sent"), [])
+
+    def test_request_result(self):
+        req = self.mail("request", to="claude", text="Review", data={"branch": "main"})
+        mid = req["message_id"]
+        with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
+            with self.assertRaises(Failure):
+                self.mail("thread", message_id=mid)
+        with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
+            self.mail("reply", message_id=mid, text="Working")
+            self.assertEqual(self.mail("status", message_id=mid)["state"], "open")
+            self.mail("result", message_id=mid, status="done", text="Reviewed", data={"count": 3})
+            with self.assertRaises(Failure):
+                self.mail("result", message_id=mid, status="failed", text="Again")
+        self.assertEqual(self.mail("status", message_id=mid)["result"]["data"]["output"]["count"], 3)
+        self.assertEqual([m["kind"] for m in self.mail("thread", message_id=mid)], ["request", "reply", "result"])

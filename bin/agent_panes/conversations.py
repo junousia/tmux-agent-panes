@@ -1,0 +1,57 @@
+"""Directed conversation links. Only request recipients can complete work."""
+import json
+
+from .headless import Failure, require
+
+
+def encode(data):
+    require(isinstance(data, dict), "Expected a JSON object for data.")
+    try:
+        raw = json.dumps(data, allow_nan=False, separators=(",", ":"))
+    except (ValueError, TypeError, RecursionError):
+        raise Failure("invalid_request", "Expected finite JSON data.") from None
+    require(len(raw) <= 32768, "Encoded data exceeds 32 KiB.")
+    return raw
+
+
+def decode(row):
+    result = dict(row)
+    payload = result.pop("payload")
+    result["data"] = json.loads(payload) if payload else None
+    return result
+
+
+def lookup(db, me, mid):
+    row = db.execute("""SELECT * FROM messages WHERE message_id=?
+                        AND (sender=? OR recipient=?)""", (mid, me, me)).fetchone()
+    if not row:
+        raise Failure("not_found", "Message unavailable.")
+    return decode(row)
+
+
+def outcome(db, parent):
+    require(parent["kind"] == "request", "Expected a request ID.")
+    row = db.execute("SELECT * FROM messages WHERE parent_id=? AND kind='result'",
+                     (parent["message_id"],)).fetchone()
+    return decode(row) if row else None
+
+
+def handle(db, me, action, p, deliver):
+    if action == "request":
+        return deliver(db, me, p["to"], p["text"], "request", payload=encode(p.get("data", {})))
+    parent = lookup(db, me, p["message_id"])
+    if action == "thread":
+        return [decode(r) for r in db.execute("""SELECT * FROM messages WHERE thread_id=?
+                     AND (sender=? OR recipient=?) ORDER BY rowid""", (parent["thread_id"], me, me))]
+    if action == "status":
+        result = outcome(db, parent)
+        return dict(request=parent, state=result["data"]["status"] if result else "open", result=result)
+    require(parent["recipient"] == me, "Only the recipient can respond.")
+    if action == "reply":
+        return deliver(db, me, parent["sender"], p["text"], "reply", parent, depth=parent["depth"])
+    require(p["status"] in ("done", "failed", "declined"), "Choose done, failed or declined.")
+    if outcome(db, parent):
+        raise Failure("busy", "This request already has a result.")
+    require(isinstance(p.get("data", {}), dict), "Expected a JSON object for data.")
+    payload = encode(dict(status=p["status"], output=p.get("data", {})))
+    return deliver(db, me, parent["sender"], p["text"], "result", parent, payload, parent["depth"])

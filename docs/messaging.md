@@ -41,3 +41,22 @@ Each subcommand maps to message.ACTION in hr api. Inspect hr capabilities
 for field names. Enable individual MCP tools with --allow message.inbox
 and --allow message.send. Launch the MCP server inside the bound terminal
 and preserve its Core environment. Without that context it acts as operator.
+
+## Requests and results
+
+```sh
+hr message request claude "Review branch" --data '{"branch":"main"}'
+# In Claude, using the request message_id from inbox
+hr message reply "$id" "Running tests"
+hr message result "$id" done "Reviewed" --data '{"issues":[]}'
+# In the requesting shell
+hr message status "$id"
+hr message thread "$id"
+```
+
+A reply is a progress note. Only the recipient can submit a final result,
+exactly once. Status returns open, done, failed or declined and the
+result envelope with data.output. Read the output as an agent report.
+No independent check of the claim is implied. Text is limited to 16,000
+characters and encoded structured data to 32 KiB including result metadata.
+Threads contain only messages addressed to or from the current mailbox.

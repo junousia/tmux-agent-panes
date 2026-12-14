@@ -1,5 +1,13 @@
 """Mailbox operations shared by CLI, capabilities and opt-in MCP tools."""
+import json
+
+
 METHODS = {
+    "message.request": (("to", "text"), ("data",)),
+    "message.reply": (("message_id", "text"), ()),
+    "message.result": (("message_id", "status", "text"), ("data",)),
+    "message.status": (("message_id",), ()),
+    "message.thread": (("message_id",), ()),
     "message.bind": (("name", "address"), ("created_ms",)),
     "message.unbind": (("name",), ()),
     "message.list": ((), ()),
@@ -20,7 +28,9 @@ def parse(parser, argv):
             sub.add_argument(key)
         for key in optional:
             flag = "--" + key.replace("_", "-")
-            if key == "unread":
+            if key == "data":
+                sub.add_argument(flag, type=json.loads, help="JSON object")
+            elif key == "unread":
                 sub.add_argument(flag, action="store_true")
             else:
                 sub.add_argument(flag, type=int)

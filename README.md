@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.46.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.47.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -40,6 +40,24 @@ with Python 3.11+, run `hr setup init --agent codex` and then
 `hr codex-worker`. Choose claude or kiro for other clients.
 Use `hr setup example` to preview all profiles. Init never overwrites
 your configuration.
+
+## Documentation for AI agents
+
+Run `hr --llms` for the [short index](llms.txt). Each installed copy
+includes the [full agent reference](bin/llms-all.txt). Reading it works
+offline without tmux, Core or a running bridge.
+
+```sh
+hr --llms messaging    # requests, results and wake-ups
+hr --llms teams        # artifacts and supervised missions
+hr --llms api          # method fields and MCP permissions
+hr --llms all          # full guide for a context file
+```
+
+For project instructions, use this short prompt to save context.
+
+> Run `hr --llms` first and read only the relevant topics with
+> `hr --llms TOPIC`. Check `hr capabilities` for the installed JSON API.
 
 ## Headless access for scripts and agents
 

@@ -103,3 +103,8 @@ to dependency direction in docs/decisions. Use the shared exception
 contract. Keep the module graph acyclic, including lazy handlers. Run
 unit and contract tests with `python3 -B -m unittest discover -s tests -k unit -k contract`.
 Keep SQL migrations additive and test rollback with historical fixtures.
+
+Regenerate the offline reference after changes to VERSION, command
+schemas or user guides with `python3 -B tools/build_reference.py`.
+Commit both llms.txt and bin/llms-all.txt. The reference contract test
+rejects stale copies. Keep generated content independent of local state.

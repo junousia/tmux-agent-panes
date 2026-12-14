@@ -42,3 +42,12 @@ Compare benchmark timings on the same host under similar load. The
 automatic regression check budgets requests per simulated tick instead
 of comparing noisy wall times. For interactive latency use the
 [picker benchmark](architecture.md#checking-picker-refresh-costs).
+
+## Ship agent documentation
+
+Edit the relevant Markdown guide or the topic list in
+`tools/build_reference.py`. Run `python3 -B tools/build_reference.py`
+after updating the release version, before tagging. The generated index
+links to the matching release. The full guide lives inside bin so copied
+installations can serve individual topics without the source docs.
+Check freshness with `python3 -B -m unittest discover -s tests -k test_reference`.

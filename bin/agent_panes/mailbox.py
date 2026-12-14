@@ -6,7 +6,7 @@ import sqlite3
 import uuid
 from contextlib import nullcontext
 
-from . import conversations, teams, wake_policy
+from . import conversations, teams, wake_policy, team_api
 from .headless import Failure, require
 from .task_store import ledger, now
 
@@ -139,7 +139,7 @@ def operate(db, me, action, p):
 
 
 async def dispatch(action, p, execute):
-    validate(p)
+    validate({k: v for k, v in p.items() if k != "text"} if action in team_api.METHODS else p)
     caller = os.environ.get("HC_TERMINAL_ID")
     if action in ("bind", "unbind"):
         permit(not caller, "Bind mailboxes from an operator shell outside Core.")
@@ -149,6 +149,7 @@ async def dispatch(action, p, execute):
         terminal = await execute("get", dict(address=address))
         if terminal["state"] != "live" or terminal["address"] != address:
             raise Failure("stale_target", "Expected a live local terminal.")
+    location = team_api.scope(terminal) if action in team_api.METHODS else None
     try:
         with ledger(mailbox=True) as store:
             db = store.db
@@ -160,6 +161,8 @@ async def dispatch(action, p, execute):
                     permit(EXPECTED.get() == me, "MCP mailbox does not match the caller.")
                 if action in ("bind", "unbind"):
                     return bind(db, action, p, terminal)
+                if location:
+                    return team_api.operate(db, me, action, p, location)
                 return operate(db, me, action, p)
     except sqlite3.Error as error:
         raise Failure("unavailable", "Mailbox storage unavailable.") from error

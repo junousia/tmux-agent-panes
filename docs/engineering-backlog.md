@@ -14,3 +14,21 @@ the low-power machine and measure before tuning.
 Local baseline for v0.34 development on this host was 0.69 ms median
 and 0.86 ms p95 over 100 empty in-process wake ticks after one warm-up
 using temporary XDG state. This excludes Python startup, tmux and Core RPC.
+
+## v0.39 baseline
+
+Run `python3 -B tests/benchmark_wake.py` from the checkout. This uses
+a disposable state directory and a simulated busy Core. Over 30 ticks on
+the development host, the measurements were
+
+| Queued agents | Core calls per tick | Median ms | p95 ms |
+| --- | --- | --- | --- |
+| 0 | 0 | 0.65 | 0.84 |
+| 1 | 1 | 0.77 | 1.00 |
+| 10 | 1 | 1.03 | 1.17 |
+| 50 | 1 | 2.27 | 2.59 |
+
+This measures queue bookkeeping without network or process launch cost.
+The dispatcher still verifies address, creation timestamp and idle state
+for each actual submission. Repeat on a low-power host before drawing
+conclusions about interactive latency.

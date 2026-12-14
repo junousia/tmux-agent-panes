@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.35.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.40.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -31,6 +31,15 @@ Add the following line to your tmux configuration and reload it.
 ```tmux
 run-shell '~/.local/share/tmux-agent-panes/tmux-agent-panes.tmux'
 ```
+
+### Check your installation
+
+Run `hr setup check` to see which executables this shell selects.
+For an optional [worker profile](docs/profiles.md#first-time-setup)
+with Python 3.11+, run `hr setup init --agent codex` and then
+`hr codex-worker`. Choose claude or kiro for other clients.
+Use `hr setup example` to preview all profiles. Init never overwrites
+your configuration.
 
 ## Headless access for scripts and agents
 
@@ -81,6 +90,10 @@ team = "app"
 Run `hr architect` to launch in this pane with a bound mailbox.
 `hr profile list` checks the configuration. MCP and wake-ups are opt-in.
 
+Share [versioned plans, decisions and reports](docs/teams.md) across worktrees using `hr artifact`.
+
+[Supervised missions](docs/teams.md#supervised-missions) assign parallel work to bound teammates and collect explicit results for operator review.
+
 ### Agent conversations
 
 **Prefix + A → Ctrl-F** opens the operator’s conversation list. Enter
@@ -108,6 +121,10 @@ MCP setup. Use `hr -- message` to launch a program literally named message.
 
 ### Automation
 
+**Prefix + A → Ctrl-P** opens the [operations dashboard](docs/teams.md#operations).
+
+![Operations rendered from an isolated demo](docs/screenshots/operations.png)
+
 **Prefix + A → Ctrl-E** opens saved tasks, schedules, approvals and run history.
 The runner works independently of tmux. No schedules or services are installed.
 
@@ -115,6 +132,7 @@ The runner works independently of tmux. No schedules or services are installed.
 
 | Command | Use |
 | --- | --- |
+| `hr health --verify` | [Runner status, queue counts and local integrity checks](docs/teams.md#local-health) |
 | `hr trigger` | [Event-driven tasks, review requests and blocked reminders](docs/triggers.md) |
 | `hr schedule` | [Recurring tasks and approvals](docs/automation.md#recurring-schedules) |
 | `hr workflow` | [Parallel checks and dependencies](docs/automation.md#workflows) |
@@ -332,6 +350,7 @@ with the same agent as the list changes. Use **Ctrl-U** to clear the query.
 | Ctrl-O | Open the actions menu |
 | Ctrl-G | Open Git & CI for this agent |
 | Ctrl-W | Browse Git worktrees with tmux-git-workspaces v0.15.0 or later |
+| Ctrl-P | Operations · agents, missions, tasks, schedules, triggers and mail |
 | Ctrl-F | Conversations · inspect delegated requests and results |
 | Ctrl-E | Automation · saved tasks, schedules, approvals and run history |
 | Ctrl-T | Compose a task, choose recipients or check delivery history |

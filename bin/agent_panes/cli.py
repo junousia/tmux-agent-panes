@@ -54,6 +54,9 @@ def main(args):
     if args == ["--version"]:
         print(f"tmux-agent-panes v{VERSION}")
         return
+    if args[:1] == ["setup"]:
+        from .setup import main as setup
+        return setup(args[1:])
     if args[:1] == ["profile"]:
         from .profiles import main as profiles
         return profiles(args[1:])

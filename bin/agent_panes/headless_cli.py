@@ -16,6 +16,8 @@ def parser():
     command = Parser(prog="hr agent", description="Direct local Core API. Prints JSON without requiring tmux.")
     methods = command.add_subparsers(dest="method", required=True)
     for name, help_text in (
+        ("health", "Inspect runner locks, ledger sizes and queue counts"),
+        ("ops", "Inspect recorded operations across teams"),
         ("capabilities", "Describe the local API without starting Core"),
         ("list", "List live local terminals"),
         ("start", "Start in Core, detached. Use -- before PROGRAM to pass program flags"),
@@ -26,6 +28,8 @@ def parser():
     ):
         sub = methods.add_parser(name, help=help_text)
         sub.add_argument("--json", action="store_true", help="JSON is already the default")
+        if name == "health":
+            sub.add_argument("--verify", action="store_true", help="Run SQLite quick_check")
         if name == "start":
             sub.add_argument("--background", action="store_true", help="Already the default")
             sub.add_argument("--cwd", help="Working directory, default current directory")
@@ -89,39 +93,6 @@ def schedule_parser():
     return command
 
 
-async def serve(params, method):
-    previous = None
-    while True:
-        try:
-            result = await execute(method, params)
-            changed = previous != result
-            previous = result
-            if result and (method == "schedule.tick" or changed):
-                print(json.dumps(dict(version=1, ok=True, result=result)), flush=True)
-        except Failure as error:
-            if error.kind != "busy":
-                raise
-        await asyncio.sleep(3 if method == "wake.tick" else 1)
-
-
-async def serve_triggers(params):
-    import signal
-    from .trigger_rules import dispatch
-
-    # Background shells may pass SIG_IGN for SIGINT. Supervisors use SIGTERM.
-    loop = asyncio.get_running_loop()
-    task = asyncio.create_task(dispatch("serve", params, execute))
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, task.cancel)
-    try:
-        await task
-    except asyncio.CancelledError:
-        pass
-    finally:
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.remove_signal_handler(sig)
-
-
 def stdin():
     require(not sys.stdin.isatty(), "Pipe a request or prompt to stdin.")
     data = sys.stdin.buffer.read(262145)
@@ -137,7 +108,10 @@ def parse(argv):
                 and "method" in data and data.keys() <= {"version", "method", "params"},
                 "Expected version 1, method and optional params.")
         return data["method"], data.get("params", {})
-    if argv[0] == "trigger":
+    if argv[0] in ("artifact", "mission"):
+        from . import team_api
+        args = team_api.parse(Parser, argv, stdin)
+    elif argv[0] == "trigger":
         from .trigger_rules import EVENTS
         cmd = Parser(prog="hr trigger", description="Operator rules for Core and forge events")
         methods = cmd.add_subparsers(dest="method", required=True)
@@ -229,25 +203,26 @@ def main(argv):
         return 0
     try:
         method, params = parse(argv)
-        if method == "trigger.serve":
+        if method in ("schedule.serve", "wake.serve", "trigger.serve"):
+            from .runners import serve
             try:
-                asyncio.run(serve_triggers(params))
+                asyncio.run(serve(method.split(".")[0], params))
             except KeyboardInterrupt:
                 pass
             return 0
-        if method in ("schedule.serve", "wake.serve"):
-            try:
-                asyncio.run(serve(params, method.split(".")[0] + ".tick"))
-            except KeyboardInterrupt:
-                pass
-            return 0
-        if method == "workflow.run":
+        if method in ("workflow.run", "mission.run"):
             import time
             while True:
-                result = asyncio.run(execute("workflow.step", params))
-                if result["state"] != "pending":
+                try:
+                    result = asyncio.run(execute(method.split(".")[0] + ".step", params))
+                except KeyboardInterrupt:
+                    return 130
+                if result["state"] not in ("pending", "running"):
                     break
-                time.sleep(1)
+                try:
+                    time.sleep(3 if method == "mission.run" else 1)
+                except KeyboardInterrupt:
+                    return 130
         else:
             result = asyncio.run(execute(method, params))
     except Failure as error:

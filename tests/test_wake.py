@@ -73,3 +73,23 @@ class WakeTest(unittest.TestCase):
         self.call("guard.set", cwd=self.cwd, mode="deny")
         self.assertEqual(self.call("wake.tick")[0]["state"], "blocked")
         self.assertEqual(self.calls, 0)
+
+    def test_batch_and_empty_queue(self):
+        from benchmark_wake import sample
+        for size in (0, 1, 10, 50):
+            self.assertEqual(asyncio.run(sample(size, repeats=2))["calls_per_tick"], int(size > 0))
+
+    def test_health_and_recovery(self):
+        from agent_panes.task_store import ledger
+        self.request()
+        with ledger(mailbox=True) as store, store.lock("wake-runner"):
+            with store.db:
+                store.db.execute("UPDATE wakes SET state='sending'")
+            report = self.call("health", verify=True)["mail"]
+            self.assertEqual(report["integrity"], "ok")
+            self.assertEqual(report["runners"]["wake"], "running")
+        self.assertEqual(self.call("wake.tick"), [])
+        report = self.call("health")["mail"]
+        self.assertEqual(report["runners"]["wake"], "stopped")
+        self.assertEqual(report["counts"]["wakes"]["uncertain"], 1)
+        self.assertEqual(self.calls, 0)

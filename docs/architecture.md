@@ -582,3 +582,40 @@ trigger_forge.py reuses Forge and Changes, maintaining a per-review high
 water mark for comment IDs. The only optional tmux side effect is a
 reminder on an existing, still-pending blocked Inbox item. Renderer updates
 do not initiate polling. See [trigger operations](triggers.md).
+
+## Shared team data
+
+team_api.py routes repository-scoped operations through the same verified
+mailbox transaction. Resolve Git identity before starting the transaction.
+artifacts.py checks the last revision and inserts immutable text in that
+transaction. Only explicitly enabled tools can access team data over MCP.
+
+missions.py stores a topologically sorted assignment graph. Each step
+collects explicit result IDs and commits outgoing mail, wake intents
+and node state together. Keep the supervisor binding pinned and the
+human acceptance step separate. Missions use existing mailboxes and
+never create or kill terminals.
+
+operations.py samples local and mailbox data separately with short read
+transactions. The native Ctrl-P panel adds the picker's terminal snapshot,
+runs database work outside the event loop and never polls on redraw.
+
+runners.py handles interrupt and termination signals for all foreground
+runners. Use per-service advisory locks, independent of the short tick
+locks. runner_health.py checks those locks without sending RPC. A multi-
+recipient wake tick takes one lazy list snapshot. Preserve the final
+per-recipient idle and creation-time verification inside send.
+
+## Team operations and setup
+
+The mailbox transaction supplies identity and team membership for
+team_api. Artifacts keep versioned text in that transaction. Missions
+advance through explicit supervisor steps using mailbox requests and
+results. Review stays with the operator. See [Teams](teams.md).
+Operations reads snapshots on demand. Runner ownership is checked with
+local locks. The bridge does not start runners or advance missions.
+
+Setup uses the same user config path and profile parser as launch.
+It publishes completed templates with a no-clobber hard link in the
+configuration directory. Checks resolve executables without executing
+agent commands or contacting Core.

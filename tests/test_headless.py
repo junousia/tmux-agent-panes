@@ -153,6 +153,40 @@ for line in sys.stdin:
         self.assertEqual(self.invoke("task", "run", tid, code=1)["kind"], "busy")
         self.assertEqual(count.read_text().splitlines(), ["called"])
 
+    def test_core_mission_artifact_handoff(self):
+        def local(*args, data=""):
+            result = sp.check_output([self.hr, *args], cwd=self.root, env=self.env,
+                                     text=True, input=data, timeout=15)
+            return json.loads(result)["result"]
+
+        script = self.root / "worker.py"
+        script.write_text(f"""
+import os, subprocess, json, time
+def hr(*args):
+    return json.loads(subprocess.check_output([{self.hr!r}, *args]))["result"]
+for _ in range(100):
+    if os.path.exists("ready"):
+        break
+    time.sleep(.05)
+request = hr("message", "inbox")[0]
+revision = request["data"]["artifacts"]["plan"]
+plan = hr("artifact", "get", "plan", "--revision", str(revision))
+hr("message", "result", request["message_id"], "done", plan["text"])
+""")
+        addr = local("agent", "start", "--", sys.executable, str(script))["address"]
+        local("message", "bind", "tester", addr)
+        local("artifact", "put", "plan", data="first")
+        graph = {"test": dict(to="tester", text="Read plan", artifacts={"plan": 1})}
+        mid = local("mission", "create", "Test", data=json.dumps(graph))["mission_id"]
+        local("artifact", "put", "plan", "--expected", "1", data="second")
+        self.assertEqual(local("mission", "step", mid)["state"], "running")
+        (self.root / "ready").touch()
+        local("agent", "wait", addr, "--timeout", "8")
+        review = local("mission", "step", mid)
+        self.assertEqual(review["state"], "review")
+        self.assertEqual(review["nodes"]["test"]["result"]["text"], "first")
+        self.assertEqual(local("mission", "accept", mid)["state"], "accepted")
+
     def test_core_child_mailbox(self):
         ready = self.root / "ready"
         script = self.root / "child.py"

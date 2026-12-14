@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.17.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.17.3 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -269,6 +269,26 @@ The bridge keeps job lists for up to 200 alerts in memory. After a restart,
 use `hr forge --ci` for current checks and start a new watch for future alerts.
 The viewer shows up to 200 lines. **Logs may contain secrets even after
 redaction.** See [job inspection limits](docs/forge.md#job-inspection).
+
+### Investigate a job or review thread
+
+In the native Inbox or History, select a watch alert and press **Ctrl-O**.
+Choose **Inspect review threads** to read GitHub inline comments and replies
+or GitLab discussions. Open a thread or job log and press **Ctrl-D**.
+
+- Pick an **idle** agent in the same checkout, or start Codex, Claude or
+  Kiro if available on the bridge PATH.
+- For a new agent, choose the watched checkout or a separate detached Git
+  worktree at the displayed commit. The latter excludes uncommitted changes.
+- Review the destination, path, commit and exact prompt. **Ctrl-Y** confirms
+  once. **Esc** backs out. The prompt references a job or comment by ID.
+  Comment bodies and log lines stay in the viewer.
+
+![Confirmation for a simulated GitLab failure in the native Inbox](docs/screenshots/investigation.png)
+
+New agents start in Core without taking focus. Open **prefix + A** to attach.
+The prompt asks for read-only investigation. The agent retains its usual
+permissions. See [investigation limits and cleanup](docs/forge.md#investigations).
 
 ### Shell commands
 

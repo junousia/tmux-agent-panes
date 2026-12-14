@@ -9,6 +9,7 @@ import time
 
 from .core import agent_name
 from .forge.logs import JobStore
+from .investigations import Investigations
 from .inbox import Inbox, INPUT, PRIORITY
 from .policies import Policies
 from .subscriptions import InboxFeed
@@ -19,6 +20,7 @@ class Attention:
         self.bridge = bridge
         self.inbox = Inbox()
         self.jobs = JobStore()
+        self.investigations = Investigations(bridge, self.jobs)
         self.feed = InboxFeed(bridge)
         self.policies = Policies()
         self.path = None
@@ -151,6 +153,8 @@ class Attention:
         if data.get("version") != 1:
             raise ValueError("Unsupported attention API version")
         action = data["action"]
+        if action in ("threads", "destinations", "prepare", "confirm"):
+            return await self.investigations.request(self.inbox.find(data["id"]), data)
         if action == "jobs":
             return await self.jobs.inspect(self.inbox.find(data["id"]), data.get("job_id"))
         if action in ("ack", "dismiss", "snooze"):

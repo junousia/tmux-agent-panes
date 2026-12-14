@@ -372,7 +372,7 @@ class Bridge:
                 self.attention.save()
                 await self.publish()
                 result = True
-            elif method == "attention" and data.get("action") == "jobs":
+            elif method == "attention" and data.get("action") in ("jobs", "threads", "destinations", "prepare"):
                 fetch = asyncio.create_task(self.attention.request(data))
                 disconnect = asyncio.create_task(reader.read(1))
                 try:

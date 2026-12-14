@@ -44,7 +44,7 @@ def sanitize(data, truncated=False):
     return result[-MAX_LINES:]
 
 
-async def download(tool, host, endpoint):
+async def download(tool, host, endpoint, *, document=False):
     env = dict(os.environ, GH_PROMPT_DISABLED="1", NO_COLOR="1", GH_NO_UPDATE_NOTIFIER="1",
                GLAB_NO_UPDATE_NOTIFIER="1")
     try:
@@ -62,10 +62,16 @@ async def download(tool, host, endpoint):
             if not block:
                 break
             tail.extend(block)
+            if document:
+                if len(tail) > 2 * 1024 * 1024:
+                    raise ValueError("Review response too large. Open the review in your browser.")
+                continue
             if len(tail) > MAX_BYTES:
                 truncated = True
                 del tail[:-MAX_BYTES]
         if await proc.wait():
+            if document:
+                raise ValueError("Review unavailable. Check access and provider authentication.")
             raise ValueError("Log unavailable. Check access, job completion and log retention.")
     finally:
         if proc.returncode is None:
@@ -74,7 +80,7 @@ async def download(tool, host, endpoint):
             except ProcessLookupError:
                 pass
             await proc.communicate()
-    return sanitize(tail, truncated)
+    return tail if document else sanitize(tail, truncated)
 
 
 class JobStore:
@@ -90,11 +96,15 @@ class JobStore:
         if len(self.records) > 200:
             self.records.popitem(last=False)
 
-    async def inspect(self, item, job_id=None):
+    def source(self, item):
         record = self.records.get(item["id"])
         if not record:
             raise ValueError("No job snapshot for this alert. Run hr forge --ci for current checks.")
-        provider, host, project, jobs = record
+        return record
+
+    async def inspect(self, item, job_id=None):
+        record = self.source(item)
+        provider, host, project, jobs = record.provider, record.host, record.project, record.jobs
         if job_id is None:
             return {"version": 1, "jobs": jobs}
         if type(job_id) is not int or job_id <= 0 or not any(j.get("id") == job_id for j in jobs):

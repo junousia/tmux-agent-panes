@@ -28,7 +28,8 @@ def request(path, method, **params):
     if not path:
         return None
     with socket.socket(socket.AF_UNIX) as connection:
-        connection.settimeout(24 if (method == "attention" and params.get("action") == "jobs") or method in
+        connection.settimeout(24 if (method == "attention" and params.get("action") in
+                                     ("jobs", "threads", "destinations", "prepare", "confirm")) or method in
                               ("forge", "wait", "launch", "register-view", "workspace-feed", "workspace-launch") else 3)
         connection.connect(path)
         with connection.makefile("rwb") as stream:
@@ -83,14 +84,14 @@ def attention(action, **params):
         raise ValueError("Unsupported attention API version. Reload the plugin after upgrading.")
     return result
 
-async def inspect_job(item_id, job_id):
+async def inspect_job(item_id, job_id, action="jobs", **params):
     """Closing the connection also cancels an active download in the bridge."""
     path = socket_path()
     if not path:
         raise ValueError("The bridge is unavailable.")
     reader, writer = await asyncio.open_unix_connection(path, limit=LINE_LIMIT)
     try:
-        data = dict(method="attention", version=1, action="jobs", id=item_id, job_id=job_id)
+        data = dict(method="attention", version=1, action=action, id=item_id, job_id=job_id, **params)
         writer.write(json.dumps(data).encode() + b"\n")
         await writer.drain()
         line = await asyncio.wait_for(reader.readline(), 20)

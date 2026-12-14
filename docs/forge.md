@@ -16,15 +16,15 @@ and a pipeline passing are separate events.
 | 0.17.1 | Delegate to an existing agent after confirmation | Show the context and destination before sending anything to an agent. Treat review content and job logs as untrusted data. |
 | 0.17.2 | Inspect review threads | Preview comments as untrusted text. |
 | 0.17.3 | Start an investigation in a new agent or worktree | Confirm the destination and scope. |
-| 0.18 | Evaluate opt-in automation after manual workflows prove reliable | Require explicit scope, rate limits, audit history and a stop control. No automatic approvals or merges by default. |
+| 0.18 | Opt-in CI investigations for an existing idle agent | Require explicit scope, rate limits, audit history and a stop control. No automatic approvals or merges by default. |
 
-Version 0.17.3 includes all three investigation steps together. Version 0.18 remains a proposal.
+Version 0.17.3 includes all three investigation steps together. Version 0.18 adds time-limited CI automation.
 We verified public GitHub and GitLab.com lookups through the bridge. Private
 and self-managed GitLab installations remain unverified.
 
 ## Try the current implementation
 
-Update the plugin to v0.17.3 or later and reload tmux configuration.
+Update the plugin to v0.18.0 or later and reload tmux configuration.
 Use `hr doctor` to check that your shell and bridge use the same build. Use Git and the appropriate provider CLI
 on the bridge's PATH. Authenticate with `gh auth login` or `glab auth login`
 for the intended host. The plugin does not store tokens.
@@ -136,7 +136,7 @@ No action in the Inbox approves a review or modifies the remote.
 
 There are no provider calls during startup, dashboard drawing or normal
 Core event processing. The bridge does not post comments, trigger
-jobs or modify reviews. Sending an investigation requires confirmation.
+jobs or modify reviews. Manual investigations require confirmation. CI automation requires separate opt-in.
 
 ## Job inspection
 
@@ -178,6 +178,41 @@ They start at the confirmed local commit with detached HEAD. Save wanted
 changes on a branch. Worktrees remain after exit or a failed launch.
 Inspect them with `git worktree list` and remove an unused clean checkout
 with `git worktree remove PATH` from the original repository.
+
+## CI automation
+
+1. Start an agent-addressed watch with `hr forge t3 --watch`. Specify the
+   Git remote and any self-managed host here. An unaddressed watch cannot
+   authorize an agent.
+2. While Core reports the agent as idle, run `hr forge t3 --dry-run-ci`.
+   Inspect future decisions with `hr forge --automation`. A dry run performs
+   eligibility checks and sends nothing. Stop it with `hr forge --stop-auto`.
+3. If you want unattended delivery, run `hr forge t3 --auto-ci`. This is
+   authorization for one hour across the open reviews of that watched
+   branch. One rule can be active per tmux server. Use a trusted project
+   and agent. The prompt requests read-only behavior. The agent still
+   has its normal tools, permissions and costs.
+
+Only future background CI failure transitions qualify. There is no initial
+replay or additional polling. The bridge selects the first failed job with
+a provider ID and compares the PR head or GitLab pipeline SHA with local
+HEAD. Missing metadata, a different checkout or commit, a busy or blocked
+agent and concurrent investigations cause skips. Skips are never queued.
+The plugin sends IDs and a fixed investigation request. It never automatically
+approves prompts, starts agents, posts replies, retries CI or merges reviews.
+
+Attempts are at least ten minutes apart, at most three per rolling hour per
+server. A job ID in the same project can be attempted once an hour. An
+unconfirmed send counts. Check Agents before acting manually. Dry runs
+respect prior attempts without consuming budget. Use `hr forge --automation`
+for the latest ten decisions or add `--json` for up to 100. The history
+and limits survive a bridge restart on the same tmux server.
+
+**Stop with `hr forge --stop-auto`**. This leaves monitoring active and
+cannot recall input already submitted. Replacing the watch (including
+`--watch --refresh`), unwatching, losing the agent, disconnecting from
+Core or restarting the bridge ends authorization. Quiet settings control
+alerts independently of automation.
 
 ## References
 

@@ -12,6 +12,8 @@ class Source:
     branch: str
     remote: str
     number: int
+    sha: Optional[str] = None
+    failed: bool = False
 
 
 @dataclass(frozen=True)
@@ -76,9 +78,11 @@ class Changes:
             number = row["number"]
             ref = prefix + str(number)
             live.add(number)
-            jobs = row.get("ci", {}).get("jobs", [])
+            ci = row.get("ci", {})
+            jobs = ci.get("jobs", [])
+            sha = ci.get("revision") if result["provider"] == "github" else ci.get("sha")
             source = Source(result["provider"], result["host"], result["project"], jobs,
-                            result["branch"], remote, number)
+                            result["branch"], remote, number, sha, ci.get("state") == "failed")
             new = self.open_numbers is not None and number not in self.open_numbers
             if new:
                 events.append(Event("review", f"{ref} opened", ref, row["url"], source))

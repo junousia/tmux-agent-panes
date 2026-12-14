@@ -64,7 +64,7 @@ async def gitlab(run, key, number):
     if not pipeline:
         return {"state": "none", "jobs": [], "review": review}
     result = {"state": state(pipeline["status"]), "jobs": [], "review": review,
-              "revision": str(pipeline["id"])}
+              "revision": str(pipeline["id"]), "sha": pipeline.get("sha")}
     path = f"{project}/pipelines/{int(pipeline['id'])}/jobs?per_page=100"
     data = await run(*api, path)
     if data is None:

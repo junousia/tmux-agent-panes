@@ -1,6 +1,7 @@
-"""Shell interface for the read-only forge endpoint."""
+"""Shell interface for forge discovery, watches and optional CI automation."""
 import json
 import os
+import time
 
 from ..formatting import clean
 from ..ipc import bridge_request
@@ -13,7 +14,11 @@ def register(commands):
     sub.add_argument("--gitlab-host", metavar="HOST", help="Allow this self-managed GitLab host")
     sub.add_argument("--refresh", action="store_true", help="Bypass the one-minute result cache")
     modes = sub.add_mutually_exclusive_group()
-    for mode, help_text in (("ci", "Include checks and jobs once"),
+    for mode, help_text in (("auto-ci", "Authorize future CI investigations for one watched idle agent for 1 hour"),
+                            ("dry-run-ci", "Log eligible CI investigations without sending"),
+                            ("automation", "Show the active rule and recent decisions"),
+                            ("stop-auto", "Stop automation on this tmux server"),
+                            ("ci", "Include checks and jobs once"),
                             ("watches", "List watched checkouts and cached CI status"),
                             ("watch", "Follow this checkout on the current tmux server"),
                             ("unwatch", "Stop following this checkout")):
@@ -21,8 +26,31 @@ def register(commands):
     sub.add_argument("--json", action="store_true")
 
 
+def show_automation(args):
+    if args.refresh or args.remote != "origin" or args.gitlab_host:
+        raise ValueError("Set the remote and host on --watch. Automation inherits its scope.")
+    result = bridge_request("automation", version=1, mode=args.mode, address=args.address)
+    if not result:
+        raise ValueError("No compatible bridge. Reload the plugin in tmux.")
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+        return
+    rule = result["rule"]
+    if rule:
+        print(clean(f"{rule['mode']} · {rule['scope']} · expires " +
+                    time.strftime("%H:%M:%S", time.localtime(rule["expires"]))))
+        print("Stop with hr forge --stop-auto")
+    else:
+        print("Automation off.")
+    for row in result["audit"][-10:]:
+        stamp = time.strftime("%H:%M:%S", time.localtime(row["time"]))
+        print(clean(f"{stamp}  {row['decision']} · {row['scope']}"))
+
+
 def show(args):
     try:
+        if args.mode in ("auto-ci", "dry-run-ci", "automation", "stop-auto"):
+            return show_automation(args)
         if args.mode and (bridge_request("capabilities") or {}).get("forge_ci") != 1:
             raise ValueError("Reload the updated plugin to enable CI monitoring.")
         result = bridge_request("forge", version=1, address=args.address, mode=args.mode,

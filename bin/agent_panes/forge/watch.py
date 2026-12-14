@@ -42,16 +42,20 @@ class Watches:
         self.lookup = lookup
         self.publish = publish
         self.tasks = {}
+        self.bindings = {}
+        self.on_poll = None
         self.values = {}
         self.slots = asyncio.Semaphore(2)
 
     async def stop(self, root):
         task = self.tasks.get(root)
         if task:
+            self.bindings.pop(root, None)
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
             if self.tasks.get(root) is task:
                 self.tasks.pop(root)
+                self.bindings.pop(root, None)
                 self.values.pop(root, None)
                 await self.publish()
             return True
@@ -72,6 +76,7 @@ class Watches:
         events = changes.observe(result, remote)
         if events and self.notify:
             await self.notify(root, address, events)
+        return events
 
     async def start(self, root, remote, host, result, address=None):
         previous = self.tasks.get(root)
@@ -80,6 +85,7 @@ class Watches:
         rows = summary(result)
         key = identity(result)
         changes = self.baselines.setdefault(key, Changes())
+        self.bindings[root] = (address, key)
         self.tasks[root] = asyncio.create_task(self.follow(root, remote, host, key, rows, changes, address))
         await self.observe(root, address, changes, result, remote)
         await self.update(root, badge(rows))
@@ -92,7 +98,9 @@ class Watches:
                 try:
                     async with self.slots:
                         result = await self.lookup(root, remote, host, refresh=True, ci=True, expected=key)
-                    await self.observe(root, address, changes, result, remote)
+                    events = await self.observe(root, address, changes, result, remote)
+                    if events and self.on_poll:
+                        self.on_poll(asyncio.current_task(), events)
                     fresh = summary(result)
                     if any(row["state"] == "unavailable" for row in fresh):
                         raise ValueError("Checks unavailable")
@@ -106,5 +114,6 @@ class Watches:
         finally:
             if self.tasks.get(root) is asyncio.current_task():
                 self.tasks.pop(root)
+                self.bindings.pop(root, None)
                 self.values.pop(root, None)
                 await self.publish()

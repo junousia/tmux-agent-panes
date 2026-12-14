@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.17.3 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.18.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -120,6 +120,27 @@ A watch started without an address links to the only live agent in the
 checkout, if there is one. With no clear target, the Inbox shows a checkout
 alert. Set `@agent-panes-toast-forge off` to silence these toasts while
 keeping Inbox updates. See [alert behavior and limits](docs/forge.md#alerts).
+
+### Optional CI investigations
+
+Automation starts **off**. To see which future failures would reach an
+idle agent, replace `t3` with its address from `hr list`.
+
+```sh
+hr forge t3 --watch
+hr forge t3 --dry-run-ci
+hr forge --automation
+hr forge --stop-auto
+```
+
+To authorize sending for one hour, run `hr forge t3 --auto-ci` after
+stopping the dry run. This permits delivery without further confirmation
+for that agent and watched branch. **Stop with `hr forge --stop-auto`.**
+The watch stays active. The agent retains its usual permissions.
+
+![Automation status captured in a private tmux server with simulated CI](docs/screenshots/automation.png)
+
+See [scope, rate limits and audit history](docs/forge.md#ci-automation).
 
 ## Controls
 

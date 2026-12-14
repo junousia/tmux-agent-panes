@@ -549,6 +549,11 @@ transaction as the mailbox operation. Keep mail tools opt-in.
 
 ## Request wake-ups
 
+A scheduled wake stores its UTC deadline in the detail field until a tick
+promotes it to queued. Only automatic or explicitly approved decisions can
+be scheduled. Keep authority changes and cancellation under the wake lock.
+Budget and quiet-hour changes preserve outstanding decisions.
+
 wake_policy.py queues only new requests in the mail transaction. wake.py
 serializes dispatch and binding changes using a ledger lock. Commit the
 sending state before reserving repository budget or writing to Core.

@@ -126,6 +126,7 @@ def operate(db, user, team, location, action, p):
         return snapshot(db, mission)
     if action == "accept":
         mailbox.permit(operator)
+        require(mission["state"] != "accepted", "Mission already accepted.")
         require(mission["state"] == "review", "All assignments must report done first.")
         mission["state"] = "accepted"
     elif action == "cancel":
@@ -134,8 +135,8 @@ def operate(db, user, team, location, action, p):
         for node in mission["nodes"].values():
             if node["state"] in ("waiting", "sent"):
                 if node["state"] == "sent":
-                    db.execute("""UPDATE wakes SET state='cancelled',updated_ms=? WHERE message_id=?
-                                  AND state IN ('queued','pending')""", (now(), node["message_id"]))
+                    db.execute("""UPDATE wakes SET state='cancelled',detail='mission_cancelled',updated_ms=? WHERE message_id=?
+                                  AND state IN ('queued','pending','scheduled')""", (now(), node["message_id"]))
                 node["state"] = "cancelled"
     elif mission["state"] in ("draft", "running"):
         mailbox.permit(owner)

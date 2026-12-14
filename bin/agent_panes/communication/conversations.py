@@ -1,7 +1,7 @@
 """Directed conversation links. Only request recipients can complete work."""
 import json
 
-from agent_panes.shared.errors import Failure, require
+from agent_panes.shared.errors import Conflict, Failure, require
 from agent_panes.communication.teams import DEPTH
 
 
@@ -42,7 +42,9 @@ def handle(db, me, action, p, deliver):
         return deliver(db, me, p["to"], p["text"], "request", payload=encode(p.get("data", {})))
     parent = lookup(db, me, p["message_id"])
     if action == "delegate":
-        require(parent["recipient"] == me and parent["depth"] < DEPTH, "Invalid delegate or depth reached.")
+        require(parent["kind"] == "request", "Delegate a request ID, not a note, reply or result.")
+        require(parent["recipient"] == me, "Only the recipient can delegate this request.")
+        require(parent["depth"] < DEPTH, f"Delegation depth limit of {DEPTH} reached.")
         ancestor = parent
         while ancestor:
             require(not outcome(db, ancestor), "Request already closed.")
@@ -68,7 +70,7 @@ def handle(db, me, action, p, deliver):
         return deliver(db, me, parent["sender"], p["text"], "reply", parent, depth=parent["depth"])
     require(p["status"] in ("done", "failed", "declined"), "Choose done, failed or declined.")
     if outcome(db, parent):
-        raise Failure("busy", "This request already has a result.")
+        raise Conflict("This request already has a result.")
     require(isinstance(p.get("data", {}), dict), "Expected a JSON object for data.")
     payload = encode(dict(status=p["status"], output=p.get("data", {})))
     return deliver(db, me, parent["sender"], p["text"], "result", parent, payload, parent["depth"])

@@ -9,14 +9,14 @@ METHODS = {
     "message.broadcast": (("text",), ("team",)),
     "message.delegate": (("message_id", "to", "text"), ("data",)),
     "message.forward": (("message_id",), ()),
-    "message.request": (("to", "text"), ("data",)),
+    "message.request": (("to", "text"), ("data", "wake_not_before")),
     "message.reply": (("message_id", "text"), ()),
     "message.result": (("message_id", "status", "text"), ("data",)),
     "message.status": (("message_id",), ()),
     "message.thread": (("message_id",), ()),
     "message.bind": (("name", "address"), ("created_ms",)),
     "message.unbind": (("name",), ()),
-    "message.list": ((), ()),
+    "message.list": ((), ("bound",)),
     "message.whoami": ((), ()),
     "message.send": (("to", "text"), ()),
     "message.inbox": ((), ("unread", "limit")),
@@ -36,9 +36,11 @@ def parse(parser, argv):
             flag = "--" + key.replace("_", "-")
             if key == "data":
                 sub.add_argument(flag, type=json.loads, help="JSON object")
+            elif key == "wake_not_before":
+                sub.add_argument(flag, help="Delay an automatic wake until ISO 8601 time with UTC offset")
             elif key == "team":
                 sub.add_argument(flag)
-            elif key == "unread":
+            elif key in ("unread", "bound"):
                 sub.add_argument(flag, action="store_true")
             else:
                 sub.add_argument(flag, type=int)

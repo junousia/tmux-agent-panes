@@ -51,6 +51,11 @@ hr mission get "$id" --team app
 hr mission accept "$id" --team app
 ```
 
+Workers receive prerequisite summaries and result IDs in
+`data.inputs` on the request. A failed or declined prerequisite skips
+dependent assignments. Review the existing results and create a new
+mission for remaining work. Avoid repeating completed actions.
+
 Create saves a draft. The owner calls step once or run to advance every
 three seconds. Interrupt and resume with the same ID. List and get return
 saved state. Use cancel to stop new dispatches and cancel queued wakes.

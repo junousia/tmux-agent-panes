@@ -8,6 +8,7 @@ observed stamp when automating a binding.
 hr message bind codex t1
 hr message bind claude t2
 hr message list
+hr message list --bound  # exclude unbound names and the operator
 hr message send claude "Review the retry change"
 ```
 
@@ -91,6 +92,8 @@ hr message broadcast "Build available" --team app
 | Observer | Read and acknowledge messages, receive broadcasts |
 | Peer | Initial default team member, same as coordinator except broadcast |
 
+Restore the original permissions with `hr message team NAME default peer`.
+The default delivery limit is 100 per day. Use --daily to set a different limit.
 Only the operator can assign roles. Non-operators can communicate with
 the operator and their own team. Changing teams affects future deliveries
 including replies. Bindings keep roles and history across transfers.
@@ -154,10 +157,37 @@ hr wake set claude auto --sender codex --daily 4
 hr wake set claude manual
 ```
 
+### Delayed wake-ups
+
+The request is immediately readable. To delay just the notification,
+choose a future ISO 8601 timestamp with an explicit UTC offset. For
+an automatic route that already trusts the sender, use
+
+```sh
+hr message request claude "Review branch" --wake-not-before 2030-01-02T03:04:05Z
+```
+
+If the route cannot automatically queue this request, the entire
+command fails without sending mail. For a pending approval instead, run
+`hr wake approve "$message_id" --not-before 2030-01-02T05:04:05+02:00`.
+The corresponding JSON fields are wake_not_before and not_before.
+
+Check `hr wake history` for the scheduled UTC deadline in detail.
+Cancel with `hr wake cancel "$message_id"`. Keep `hr wake serve`
+running or invoke tick periodically. Scheduled notices become eligible
+on the first tick at or after their deadline. Normal permission, quiet
+hour, budget, identity and idle checks still apply. Stopping the runner
+does not discard the schedule. Upgrade all runners before scheduling.
+
+### Delivery rules
+
 Auto queues only new requests from the named sender. Other requests
 require approval. Automatic routes cannot form cycles. Notes, replies,
-broadcasts and results never wake a model. Replacing a route cancels
-outstanding decisions for that recipient. Unbinding removes routes for
+broadcasts and results never wake a model. Changing mode or trusted sender cancels
+outstanding decisions for that recipient and reports the count. Reapplying
+the same route or editing quiet hours and limits preserves decisions.
+Wake history shows the latest hold or cancellation reason in detail.
+Unbinding removes routes for
 the identity and its automatic recipients. Past mail is never replayed.
 
 A tick considers the oldest queued request per mailbox. Local quiet hours
@@ -170,6 +200,8 @@ Use the same Core and XDG environment for guard configuration and dispatch.
 Core receives a fixed notice with the request ID and retrieval instructions.
 It never receives the sender's text as terminal input. This can start a
 billable turn. Only enable trusted routes. Submitted means Core accepted
-input. Check the thread for actual results. An interrupted or unconfirmed
+input. An application may still be locked, awaiting human confirmation
+or unable to act despite reporting idle. A terminal reporting done stays
+ineligible. Check the thread for actual results. An interrupted or unconfirmed
 submission becomes uncertain and is never automatically replayed.
 Wake controls are available through hr api but excluded from MCP.

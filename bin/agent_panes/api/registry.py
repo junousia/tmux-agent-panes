@@ -14,10 +14,11 @@ METHODS = {
     "wake.set": (("name", "mode"), ("sender", "quiet", "daily")),
     "wake.list": ((), ()),
     "wake.history": ((), ()),
-    "wake.approve": (("message_id",), ()),
+    "wake.approve": (("message_id",), ("not_before",)),
     "wake.cancel": (("message_id",), ()),
     "wake.tick": ((), ()),
     "guard.set": (("cwd", "mode"), ("daily",)),
+    "guard.reset": (("cwd",), ()),
     "guard.list": ((), ()),
     "guard.audit": ((), ("cwd", "limit")),
     "workflow.create": (("nodes",), ("limit",)),
@@ -54,9 +55,9 @@ READ = frozenset(("capabilities", "list", "get", "read", "task.list", "task.hist
 # New methods stay private until explicitly reviewed.
 OPT_IN = frozenset("""
 artifact.get artifact.history artifact.list artifact.put guard.audit guard.list guard.set
-message.ack message.bind message.broadcast message.delegate message.forward message.inbox
-message.inspect message.list message.overview message.reply message.request message.result
-message.send message.sent message.status message.team message.thread message.unbind
+message.ack message.broadcast message.delegate message.forward message.inbox
+message.list message.reply message.request message.result
+message.send message.sent message.status message.thread
 message.whoami mission.cancel mission.create mission.get mission.list mission.step
 schedule.approve schedule.create schedule.pause schedule.remove schedule.resume schedule.tick
 send start task.create task.resolve task.run task.status wait workflow.create workflow.step

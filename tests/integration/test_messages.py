@@ -32,6 +32,29 @@ class MailTest(unittest.TestCase):
     def mail(self, action, **params):
         return asyncio.run(execute("message." + action, params))
 
+    def test_restore_peer_and_bound_filter(self):
+        self.mail("team", name="codex", team="dev", role="observer")
+        restored = self.mail("team", name="codex", team="default", role="peer")
+        self.assertEqual(restored["role"], "peer")
+        self.mail("unbind", name="kiro")
+        self.assertEqual([x["name"] for x in self.mail("list", bound=True)], ["claude", "codex"])
+        self.assertIn("kiro", [x["name"] for x in self.mail("list")])
+
+    def test_invalid_messages(self):
+        for text, reason in [(" ", "empty"), ("a"*16001, "16,000"), ("a\x1b", "control")]:
+            with self.assertRaisesRegex(Failure, reason):
+                self.mail("send", to="claude", text=text)
+        note = self.mail("send", to="claude", text="note")
+        with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
+            with self.assertRaisesRegex(Failure, "request ID"):
+                self.mail("delegate", message_id=note["message_id"], to="kiro", text="review")
+
+    def test_stale_session_hint(self):
+        with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
+            with patch("agent_panes.api.headless.CoreRPC.call", side_effect=Failure("core_error", "missing")):
+                with self.assertRaisesRegex(Failure, "HC_TERMINAL_ID"):
+                    self.mail("inbox")
+
     def test_delivery(self):
         msg = self.mail("send", to="claude", text="hello")
         with patch.dict(os.environ, HC_TERMINAL_ID="t2", HC_TERMINAL_SOCKET="/tmp/test"):
@@ -60,8 +83,10 @@ class MailTest(unittest.TestCase):
             self.mail("reply", message_id=mid, text="Working")
             self.assertEqual(self.mail("status", message_id=mid)["state"], "open")
             self.mail("result", message_id=mid, status="done", text="Reviewed", data={"count": 3})
-            with self.assertRaises(Failure):
+            from agent_panes.shared.errors import error_body
+            with self.assertRaises(Failure) as failure:
                 self.mail("result", message_id=mid, status="failed", text="Again")
+            self.assertFalse(error_body(failure.exception)["retryable"])
         self.assertEqual(self.mail("status", message_id=mid)["result"]["data"]["output"]["count"], 3)
         self.assertEqual([m["kind"] for m in self.mail("thread", message_id=mid)], ["request", "reply", "result"])
 
@@ -152,6 +177,11 @@ class PinnedTest(unittest.TestCase):
             os.environ.pop("HC_TERMINAL_ID", None)
             token = EXPECTED.set("claude")
             try:
+                with self.assertRaisesRegex(Failure, "Unknown mailbox"):
+                    asyncio.run(execute("message.inbox", {}))
+                from agent_panes.storage.task_store import ledger
+                with ledger(mailbox=True) as store, store.db:
+                    store.db.execute("INSERT INTO identities VALUES ('claude','t1',1)")
                 with self.assertRaisesRegex(Failure, "does not match"):
                     asyncio.run(execute("message.inbox", {}))
             finally:

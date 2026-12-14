@@ -66,7 +66,9 @@ def reserve(store, task, key):
             run = store.insert_run(tid, key)
             log(db, root, "reserved", tid, run["run_id"], key)
     if denial:
-        raise Failure(denial, "Saved task blocked by repository controls. Check hr guard audit.")
+        reason = ("Repository denies saved tasks." if denial == "policy_denied" else
+                  "Daily repository budget exhausted by task and wake attempts. Resets at midnight UTC.")
+        raise Failure(denial, reason + " Check hr guard audit.")
     return run
 
 
@@ -83,6 +85,14 @@ def dispatch(action, params):
                 return [dict(r) for r in db.execute("""SELECT * FROM audit WHERE ? IS NULL OR root=?
                                                        ORDER BY rowid DESC LIMIT ?""", (root, root, limit))]
             root = root_for(params["cwd"])
+            if action == "reset":
+                if os.environ.get("HC_TERMINAL_ID"):
+                    raise Failure("forbidden", "Reset repository rules from an operator shell.")
+                with db:
+                    removed = db.execute("DELETE FROM guards WHERE root=?", (root,)).rowcount
+                    if removed:
+                        log(db, root, "reset")
+                return dict(root=root, removed=bool(removed))
             mode, daily = params["mode"], params.get("daily")
             require(mode in ("allow", "deny"), "Choose allow or deny.")
             require("daily" not in params or (mode == "allow" and type(daily) is int and 1 <= daily <= 100000),

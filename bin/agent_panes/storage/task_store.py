@@ -49,6 +49,10 @@ class Store:
             try:
                 fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
+                if task_id.endswith("-runner"):
+                    raise Failure("busy", f"Another {task_id[:-7]} runner holds this ledger. Check hr health.") from None
+                if task_id in ("wake", "scheduler"):
+                    raise Failure("busy", f"Another caller holds the {task_id} lock.") from None
                 raise Failure("busy", "Another caller is updating this task.") from None
             yield
 

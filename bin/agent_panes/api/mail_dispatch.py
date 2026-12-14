@@ -4,7 +4,7 @@ import os
 import sqlite3
 
 from agent_panes.api import team_api
-from agent_panes.communication.mailbox import EXPECTED, OPERATOR, actor, bind, operate, permit, validate
+from agent_panes.communication.mailbox import EXPECTED, OPERATOR, actor, bind, identity, operate, permit, validate
 from agent_panes.shared.errors import Failure
 from agent_panes.storage.task_store import ledger
 
@@ -17,7 +17,13 @@ async def dispatch(action, p, execute):
     address = p.get("address") or caller
     terminal = None
     if address:
-        terminal = await execute("get", dict(address=address))
+        try:
+            terminal = await execute("get", dict(address=address))
+        except Failure as error:
+            if caller and address == caller and error.kind == "core_error":
+                raise Failure(error.kind, f"{error} Check HC_TERMINAL_ID and the Core session. "
+                              "Ask the operator to verify the mailbox binding.") from error
+            raise
         if terminal["state"] != "live" or terminal["address"] != address:
             raise Failure("stale_target", "Expected a live local terminal.")
     location = team_api.scope(terminal) if action in team_api.METHODS else None
@@ -28,7 +34,9 @@ async def dispatch(action, p, execute):
                 db.execute("BEGIN IMMEDIATE")
                 me = OPERATOR if action in ("bind", "unbind") else actor(db, terminal)
                 if EXPECTED.get() is not None:
-                    permit(EXPECTED.get() == me, "MCP mailbox does not match the caller.")
+                    expected = EXPECTED.get()
+                    identity(db, expected)
+                    permit(expected == me, "MCP mailbox does not match the caller.")
                 if action in ("bind", "unbind"):
                     return bind(db, action, p, terminal)
                 if location:

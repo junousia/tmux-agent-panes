@@ -8,7 +8,7 @@ from agent_panes.communication import conversations
 from agent_panes.communication import teams
 from agent_panes.communication import wake_policy
 from agent_panes.communication.teams import identity
-from agent_panes.shared.errors import Failure, require
+from agent_panes.shared.errors import Conflict, Failure, require
 from agent_panes.storage.task_store import now
 
 OPERATOR = "operator"
@@ -36,8 +36,9 @@ def validate(p):
                     f"Invalid {key}. Use lowercase letters, digits, dot, dash or underscore.")
     if "text" in p:
         text = p["text"]
-        require(isinstance(text, str) and text.strip() and len(text) <= 16000
-                and all(c.isprintable() or c in "\n\t" for c in text), "Invalid message text.")
+        require(isinstance(text, str) and text.strip(), "Message text cannot be empty.")
+        require(len(text) <= 16000, "Message exceeds 16,000 characters.")
+        require(all(c.isprintable() or c in "\n\t" for c in text), "Message contains unsupported control characters.")
     limit = p.get("limit", 50)
     require(type(limit) is int and 1 <= limit <= 500, "Expected limit 1 to 500.")
     require(type(p.get("unread", False)) is bool, "Expected boolean unread.")
@@ -57,12 +58,12 @@ def bind(db, action, p, terminal):
             raise Failure("stale_target", "Creation stamp changed.")
         db.execute("INSERT OR IGNORE INTO identities(name) VALUES (?)", (name,))
         if identity(db, name)["address"]:
-            raise Failure("busy", "Unbind this mailbox before transferring its history.")
+            raise Conflict("Unbind this mailbox before transferring its history.")
         try:
             db.execute("UPDATE identities SET address=?,created_ms=? WHERE name=?",
                        (terminal["address"], terminal["created_ms"], name))
         except sqlite3.IntegrityError:
-            raise Failure("busy", "Terminal already has a mailbox.") from None
+            raise Conflict("Terminal already has a mailbox.") from None
     return identity(db, name)
 
 
@@ -92,12 +93,19 @@ def operate(db, me, action, p):
         permit(me == OPERATOR and p["name"] != OPERATOR)
         identity(db, p["name"])
         return teams.assign(db, p)
+    if action == "request" and "wake_not_before" in p:
+        result = conversations.handle(db, me, action, p, deliver)
+        result["wake"] = wake_policy.schedule(db, result["message_id"], p["wake_not_before"])
+        return result
     if action == "broadcast":
         return teams.broadcast(db, me, p, deliver)
     if action == "whoami":
         return identity(db, me)
     if action == "list":
-        return [identity(db, row[0]) for row in db.execute("SELECT name FROM identities ORDER BY name")]
+        bound = p.get("bound", False)
+        require(type(bound) is bool, "Expected boolean bound.")
+        rows = db.execute("SELECT name FROM identities WHERE NOT ? OR address IS NOT NULL ORDER BY name", (bound,))
+        return [identity(db, row[0]) for row in rows]
     if action == "send":
         return deliver(db, me, p["to"], p["text"])
     if action == "ack":

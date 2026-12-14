@@ -3,8 +3,8 @@ import asyncio
 from dataclasses import dataclass
 import time
 
-from ..core import eligible
-from ..investigations import prompt
+from agent_panes.integrations.herdr.core import eligible
+from agent_panes.attention.investigations import prompt
 
 
 @dataclass

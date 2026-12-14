@@ -95,3 +95,11 @@ Read docs/teams.md before changing team state. Test repository and team
 isolation, pinned bindings, revision conflicts and dependency failures.
 Keep mission acceptance operator-only. Check setup with disposable HOME
 and XDG paths. Preserve existing config files and symlinks.
+
+## Extending the package tree
+
+Follow [the extension checklist](docs/development.md) and record changes
+to dependency direction in docs/decisions. Use the shared exception
+contract. Keep the module graph acyclic, including lazy handlers. Run
+unit and contract tests with `python3 -B -m unittest discover -s tests -k unit -k contract`.
+Keep SQL migrations additive and test rollback with historical fixtures.

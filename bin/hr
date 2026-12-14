@@ -1,21 +1,2 @@
 #!/bin/sh
-action=run-alias
-case ${1-} in
-    agent|health|ops|mission|artifact|trigger|wake|message|task|guard|mcp|workflow|schedule|api|capabilities)
-        exec "$(dirname "$0")/tmux-agent-panes" headless "$@"
-        ;;
-    setup|profile|doctor|--version)
-        command=$1
-        shift
-        exec "$(dirname "$0")/tmux-agent-panes" "$command" "$@"
-        ;;
-    jobs|forge|list|next|back|inbox|history|ack|dismiss|snooze|dnd|policy|name|-h|--help)
-        exec "$(dirname "$0")/tmux-agent-panes" hr "$@"
-        ;;
-    --) action=run; shift ;;
-esac
-if [ "$#" -eq 0 ]; then
-    printf 'Usage: hr PROGRAM [ARG ...] | hr --help | hr doctor [--json]\n' >&2
-    exit 2
-fi
-exec "$(dirname "$0")/tmux-agent-panes" "$action" "$@"
+exec "$(dirname "$0")/tmux-agent-panes" public-cli "$@"

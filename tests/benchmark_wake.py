@@ -7,9 +7,14 @@ import tempfile
 import time
 from unittest.mock import patch
 
-import test_attention
-from agent_panes import mailbox, wake, wake_policy
-from agent_panes.task_store import ledger
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
+from agent_panes.communication import mailbox
+from agent_panes.communication import wake
+from agent_panes.communication import wake_policy
+from agent_panes.storage.task_store import ledger
 
 
 async def sample(size, repeats=30):
@@ -28,7 +33,6 @@ async def sample(size, repeats=30):
 
         with ledger(mailbox=True) as store:
             db = store.db
-            mailbox.install(db)
             with db:
                 for index in range(size):
                     name = f"worker{index}"

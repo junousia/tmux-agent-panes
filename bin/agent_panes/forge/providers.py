@@ -2,7 +2,7 @@
 import json
 from urllib.parse import quote, urlencode
 
-from ..formatting import clean
+from agent_panes.shared.formatting import clean
 
 
 def github(key):

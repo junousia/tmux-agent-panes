@@ -3,7 +3,7 @@ import json
 from urllib.parse import quote
 
 from .logs import download, sanitize
-from ..formatting import clean
+from agent_panes.shared.formatting import clean
 
 
 def groups(provider, rows):

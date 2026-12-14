@@ -25,11 +25,16 @@ def ledger():
     directory = base / "tmux-agent-panes" / route
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = directory / "tasks.sqlite3"
-    path.touch(mode=0o600, exist_ok=True)
+    if not path.exists():
+        path.touch(mode=0o600, exist_ok=True)
     with closing(sqlite3.connect(path)) as db:
         db.row_factory = sqlite3.Row
-        if db.execute("PRAGMA user_version").fetchone()[0] > 1:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version > 1:
             raise Failure("unavailable", "Task database requires a newer hr.")
+        if version == 1:
+            yield Store(db, directory)
+            return
         db.executescript("""
             CREATE TABLE IF NOT EXISTS tasks (
                 task_id TEXT PRIMARY KEY, argv TEXT NOT NULL, cwd TEXT NOT NULL, created_ms INTEGER NOT NULL
@@ -80,11 +85,10 @@ class Store:
             sql += " LIMIT 1"
         return [dict(row) for row in self.db.execute(sql, (task_id, key, key))]
 
-    def reserve(self, task_id, key):
+    def insert_run(self, task_id, key):
         stamp = now()
-        with self.db:
-            self.db.execute("INSERT INTO runs (run_id,task_id,key,state,started_ms,updated_ms) VALUES (?,?,?,?,?,?)",
-                            (uuid.uuid4().hex, task_id, key, "starting", stamp, stamp))
+        self.db.execute("INSERT INTO runs (run_id,task_id,key,state,started_ms,updated_ms) VALUES (?,?,?,?,?,?)",
+                        (uuid.uuid4().hex, task_id, key, "starting", stamp, stamp))
         return self.runs(task_id, latest=True)[0]
 
     def update(self, run, state, **changes):
@@ -92,4 +96,9 @@ class Store:
         with self.db:
             self.db.execute("""UPDATE runs SET state=:state, updated_ms=:updated_ms, address=:address,
                             created_ms=:created_ms, exit_code=:exit_code, error=:error WHERE run_id=:run_id""", row)
+            root = self.db.execute("SELECT root FROM audit WHERE run_id=? AND event='reserved'",
+                                   (run["run_id"],)).fetchone()
+            if root and run["state"] != state:
+                from .guard import log
+                log(self.db, root[0], state, run["task_id"], run["run_id"], row["error"])
         return row

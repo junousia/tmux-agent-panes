@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.23.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.28.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -64,9 +64,24 @@ hr task history "$id"
 ![Captured task run and history](docs/screenshots/tasks.png)
 
 See [task recovery and retries](docs/headless.md#persistent-tasks) before
-automating launches. Built-in scheduling is planned. To launch a program
-named `task`, `agent`, `api` or
-`capabilities` in a pane, use `hr -- PROGRAM`.
+automating launches. Use `hr -- PROGRAM` for executables named after an hr subcommand.
+
+### Automation
+
+**Prefix + A → Ctrl-E** opens saved tasks, schedules, approvals and run history.
+The runner works independently of tmux. No schedules or services are installed.
+
+![Automation dashboard with saved tasks](docs/screenshots/schedules.png)
+
+| Command | Use |
+| --- | --- |
+| `hr schedule` | [Recurring tasks and approvals](docs/automation.md#recurring-schedules) |
+| `hr workflow` | [Parallel checks and dependencies](docs/automation.md#workflows) |
+| `hr mcp` | [Optional local MCP server](docs/automation.md#mcp) |
+| `hr guard` | [Repository launch budgets and audit](docs/automation.md#repository-controls) |
+
+Schedules and workflows require Python 3.9+. MCP requires the optional
+Python SDK. See [first unattended run](docs/automation.md#first-unattended-run).
 
 ## Quick start
 
@@ -276,6 +291,7 @@ with the same agent as the list changes. Use **Ctrl-U** to clear the query.
 | Ctrl-O | Open the actions menu |
 | Ctrl-G | Open Git & CI for this agent |
 | Ctrl-W | Browse Git worktrees with tmux-git-workspaces v0.15.0 or later |
+| Ctrl-E | Automation · saved tasks, schedules, approvals and run history |
 | Ctrl-T | Compose a task, choose recipients or check delivery history |
 | Ctrl-/ | Hide or show the preview |
 | Ctrl-Y / Ctrl-V | Page up / down in the preview |

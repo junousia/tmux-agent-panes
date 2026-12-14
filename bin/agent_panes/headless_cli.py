@@ -67,6 +67,40 @@ def task_parser():
     return command
 
 
+def schedule_parser():
+    command = Parser(prog="hr schedule", description="Recurring local tasks. Run tick or serve to execute.")
+    methods = command.add_subparsers(dest="method", required=True)
+    for name in ("create", "list", "pause", "resume", "remove", "approve", "tick", "serve"):
+        sub = methods.add_parser(name)
+        sub.add_argument("--json", action="store_true")
+        if name == "create":
+            sub.add_argument("task_id")
+            sub.add_argument("--every", type=int, help="Interval in seconds")
+            sub.add_argument("--daily", help="HH:MM")
+            sub.add_argument("--zone", help="IANA time zone, default UTC")
+            sub.add_argument("--missed", choices=("skip", "once"))
+            sub.add_argument("--approval", action="store_true")
+        elif name in ("tick", "serve"):
+            sub.add_argument("--limit", type=int, default=2)
+        elif name != "list":
+            sub.add_argument("schedule_id")
+            if name == "approve":
+                sub.add_argument("next_ms", type=int)
+    return command
+
+
+async def serve(params):
+    while True:
+        try:
+            result = await execute("schedule.tick", params)
+            if result:
+                print(json.dumps(dict(version=1, ok=True, result=result)), flush=True)
+        except Failure as error:
+            if error.kind != "busy":
+                raise
+        await asyncio.sleep(1)
+
+
 def stdin():
     require(not sys.stdin.isatty(), "Pipe a request or prompt to stdin.")
     data = sys.stdin.buffer.read(262145)
@@ -82,13 +116,42 @@ def parse(argv):
                 and "method" in data and data.keys() <= {"version", "method", "params"},
                 "Expected version 1, method and optional params.")
         return data["method"], data.get("params", {})
-    if argv[0] == "task":
+    if argv[0] == "guard":
+        cmd = Parser(prog="hr guard", description="Repository controls for saved task launches")
+        methods = cmd.add_subparsers(dest="method", required=True)
+        methods.add_parser("list")
+        audit = methods.add_parser("audit")
+        audit.add_argument("--cwd")
+        audit.add_argument("--limit", type=int)
+        rule = methods.add_parser("set")
+        rule.add_argument("cwd")
+        rule.add_argument("mode", choices=("allow", "deny"))
+        rule.add_argument("--daily", type=int)
+        args = vars(cmd.parse_args(argv[1:]))
+        args["method"] = "guard." + args["method"]
+    elif argv[0] == "workflow":
+        cmd = Parser(prog="hr workflow")
+        methods = cmd.add_subparsers(dest="method", required=True)
+        for name in ("create", "list", "get", "step", "run"):
+            sub = methods.add_parser(name)
+            if name == "create":
+                sub.add_argument("--limit", type=int)
+            elif name != "list":
+                sub.add_argument("workflow_id")
+        args = vars(cmd.parse_args(argv[1:]))
+        if args["method"] == "create":
+            args["nodes"] = json.loads(stdin())
+        args["method"] = "workflow." + args["method"]
+    elif argv[0] == "schedule":
+        args = vars(schedule_parser().parse_args(argv[1:]))
+        args["method"] = "schedule." + args["method"]
+    elif argv[0] == "task":
         args = vars(task_parser().parse_args(argv[1:]))
         args["method"] = "task." + args["method"]
     else:
         args = vars(parser().parse_args(argv[1:] if argv[0] == "agent" else argv))
     method = args.pop("method")
-    args.pop("json")
+    args.pop("json", None)
     args.pop("background", None)
     if method == "send":
         text = stdin()
@@ -97,13 +160,30 @@ def parse(argv):
 
 
 def main(argv):
+    if argv[0] == "mcp":
+        from .mcp_server import main as serve_mcp
+        return serve_mcp(argv[1:])
     if argv in (["api", "-h"], ["api", "--help"]):
         print('Pipe a JSON object to hr api, e.g. {"version":1,"method":"list","params":{}}')
         print("Run hr capabilities to discover methods and parameters.")
         return 0
     try:
         method, params = parse(argv)
-        result = asyncio.run(execute(method, params))
+        if method == "schedule.serve":
+            try:
+                asyncio.run(serve(params))
+            except KeyboardInterrupt:
+                pass
+            return 0
+        if method == "workflow.run":
+            import time
+            while True:
+                result = asyncio.run(execute("workflow.step", params))
+                if result["state"] != "pending":
+                    break
+                time.sleep(1)
+        else:
+            result = asyncio.run(execute(method, params))
     except Failure as error:
         kind, message = error.kind, str(error)
     except (ValueError, RecursionError):

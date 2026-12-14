@@ -14,6 +14,20 @@ from .rpc import CoreRPC, CoreRejected
 
 # Required and optional fields are shared with capability discovery.
 METHODS = {
+    "guard.set": (("cwd", "mode"), ("daily",)),
+    "guard.list": ((), ()),
+    "guard.audit": ((), ("cwd", "limit")),
+    "workflow.create": (("nodes",), ("limit",)),
+    "workflow.list": ((), ()),
+    "workflow.get": (("workflow_id",), ()),
+    "workflow.step": (("workflow_id",), ()),
+    "schedule.create": (("task_id",), ("every", "daily", "zone", "missed", "approval")),
+    "schedule.list": ((), ()),
+    "schedule.pause": (("schedule_id",), ()),
+    "schedule.resume": (("schedule_id",), ()),
+    "schedule.remove": (("schedule_id",), ()),
+    "schedule.approve": (("schedule_id", "next_ms"), ()),
+    "schedule.tick": ((), ("limit",)),
     "task.create": (("argv",), ("cwd",)),
     "task.list": ((), ()),
     "task.run": (("task_id",), ("key",)),
@@ -52,7 +66,7 @@ def validate(method, params):
     for key, low, high in (("timeout", 1, 3600), ("lines", 0, 1000), ("created_ms", 0, 2**64-1)):
         if key in params:
             require(type(params[key]) is int and low <= params[key] <= high, f"Invalid {key}.")
-    for field in ("task_id", "run_id", "key"):
+    for field in ("workflow_id", "schedule_id", "task_id", "run_id", "key"):
         if field in params:
             require(isinstance(params[field], str) and re.fullmatch(r"[a-zA-Z0-9._-]{1,128}", params[field]),
                     f"Invalid {field}.")
@@ -97,7 +111,16 @@ async def execute(method, params):
     if method == "capabilities":
         return dict(plugin_version=VERSION, methods={
             key: dict(required=required, optional=optional) for key, (required, optional) in METHODS.items()},
-            local_only=True, tmux_required=False, persistent_tasks=True, schedules=False)
+            local_only=True, tmux_required=False, persistent_tasks=True, schedules=True)
+    if method.startswith("guard."):
+        from .guard import dispatch
+        return dispatch(method.split(".")[1], params)
+    if method.startswith("workflow."):
+        from .workflow import dispatch
+        return await dispatch(method.split(".")[1], params, execute)
+    if method.startswith("schedule."):
+        from .schedule import dispatch
+        return await dispatch(method.split(".")[1], params, execute)
     if method.startswith("task."):
         from .tasks import dispatch
         return await dispatch(method[5:], params, execute)

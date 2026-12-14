@@ -501,3 +501,30 @@ uncertainty until explicit review. Check address and creation time before
 accepting exit information. Future schedulers should use a stable occurrence
 key and inspect recorded states on retries. Only the caller can evaluate
 the actual work.
+
+## Scheduling
+
+schedule.py owns recurrence and a SQLite cursor per task. Each tick holds
+the scheduler lock, uses a stable schedule ID and occurrence timestamp as
+the task key and advances only after dispatch. The foreground runner is
+independent of tmux. Keep scheduler actions outside bridge subscriptions.
+
+workflow.py persists DAG snapshots and drives independent tasks concurrently
+through the same task API. Each task uses the workflow ID as a stable
+key. Refresh by run identity even if a newer manual run exists. Keep
+process exit criteria distinct from evaluating agent-produced work.
+
+The optional MCP adapter registers a scoped subset of the same headless
+methods. Keep its discovery scoped and its SDK imports lazy.
+
+AutomationPanel reads the ledger on demand through the headless interface.
+Approval pins both schedule ID and occurrence. Avoid polling on redraw.
+
+## Repository launch controls
+
+guard.py checks the canonical repository and counts reservations in the
+same SQLite BEGIN IMMEDIATE transaction that records the launch intent.
+Commit before RPC. Store transitions with their audit entries. All saved
+task execution paths converge on tasks.apply_action. Keep the scope
+explicit when adding other launch paths. Raw Core access is outside this
+policy. The audit and budgets belong to one local route.

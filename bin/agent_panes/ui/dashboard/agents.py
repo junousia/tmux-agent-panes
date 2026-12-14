@@ -5,10 +5,12 @@ import time
 
 from agent_panes.integrations.workspaces.checkouts import in_checkout
 from agent_panes.integrations.herdr.core import agent_name, blocked
-from agent_panes.ui.dashboard.dashboard_layout import GROUP_MODES, fit, layout, sgr
+from agent_panes.ui.dashboard.dashboard_layout import GROUP_MODES, layout
+from agent_panes.ui.components.text import fit, sgr
 from agent_panes.ui.dashboard.dashboard_preview import Preview
-from agent_panes.ui.dashboard.dashboard_screen import MOUSE, Screen, clipped
-from agent_panes.shared.formatting import axolotl_color_fields, clean, picker_color, sgr_color, short_path
+from agent_panes.ui.components.screen import MOUSE, Screen, clipped
+from agent_panes.ui.theme import palette
+from agent_panes.shared.formatting import axolotl_color_fields, clean, picker_color, short_path
 from agent_panes.forge.panel import ForgePanel
 from agent_panes.ui.panels.task_panel import TaskPanel
 from agent_panes.ui.panels.automation_panel import AutomationPanel
@@ -34,8 +36,7 @@ class Dashboard:
         self.actions = ACTIONS
         self.panel = None
         self.color = picker_color()
-        self.highlight = sgr_color(active, "colour237", background=True) + ";38;5;255"
-        self.accent = sgr_color(accent, "cyan")
+        self.highlight, self.accent = palette(active, accent)
         self.preview = Preview(path, client, self.color, screen.events)
         self.attention = attention
         self.cwd = cwd

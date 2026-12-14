@@ -4,12 +4,13 @@ import os
 import subprocess
 import time
 
-from agent_panes.ui.dashboard.dashboard_layout import fit, sgr
-from agent_panes.ui.dashboard.dashboard_screen import MOUSE, Screen
-from agent_panes.shared.formatting import axolotl_color_fields, clean, picker_color, sgr_color
+from agent_panes.ui.components.text import fit, sgr
+from agent_panes.ui.components.screen import MOUSE, Screen
+from agent_panes.ui.theme import palette
+from agent_panes.shared.formatting import axolotl_color_fields, clean, picker_color
 from agent_panes.ui.dashboard.inbox_layout import layout
 from agent_panes.ui.inbox_actions import ActionPanel
-from agent_panes.ui.inbox_ui import perform
+from agent_panes.ui.inbox_actions import perform
 from agent_panes.shared.ipc import attention, socket_path
 from agent_panes.shared.process import output
 from agent_panes.bridge.subscriptions import INBOX_STREAM, snapshots
@@ -25,8 +26,7 @@ class InboxDashboard:
         self.color = picker_color()
         active, accent = output("tmux", "display-message", "-p", "-c", client,
                                 axolotl_color_fields("active", "accent")).split("|")
-        self.highlight = sgr_color(active, "colour237", background=True) + ";38;5;255"
-        self.accent = sgr_color(accent, "cyan")
+        self.highlight, self.accent = palette(active, accent)
         self.panel = None
         self.history = False
         self.query = self.notice = ""

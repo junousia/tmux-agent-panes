@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import test_attention
 from agent_panes.integrations.workspaces.checkouts import CheckoutIndex
-from agent_panes.ui.dashboard.dashboard_screen import Screen, clipped
+from agent_panes.ui.components.screen import Screen, clipped
 from agent_panes.shared.ipc import request
 
 

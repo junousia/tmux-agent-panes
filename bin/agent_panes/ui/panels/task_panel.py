@@ -4,22 +4,9 @@ import subprocess
 import time
 
 from agent_panes.ui.panels.action_panel import Panel
-from agent_panes.ui.dashboard.dashboard_layout import fit, sgr
-from agent_panes.shared.formatting import clean, text_width
+from agent_panes.ui.components.text import fit, sgr, wrap
+from agent_panes.shared.formatting import clean
 from agent_panes.shared.ipc import panel_request
-
-
-def wrap(text, width):
-    line = ""
-    size = 0
-    for ch in text:
-        cells = text_width(ch)
-        if size + cells > width:
-            yield line
-            line, size = "", 0
-        line += ch
-        size += cells
-    yield line
 
 
 def receipt_lines(receipt):
@@ -186,10 +173,8 @@ class TaskPanel(Panel):
                 footer = "Ctrl-Y confirm · " + footer
             else:
                 hint = "Submitted means Core accepted input · Check Agents for results"
-            self.count = len(lines)
-            self.index = min(self.index, max(0, self.count - self.rows))
             body = [sgr(fit(line, width), "1;" + accent if line in ("Exact prompt", "Recipients") else "", color)
-                    for line in lines[self.index:self.index + self.rows]]
+                    for line in self.detail_page(lines)]
         else:
             if self.page == "Choose recipients":
                 hint = "Same checkout · Idle agents only · Select up to three"

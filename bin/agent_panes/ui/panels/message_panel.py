@@ -4,13 +4,12 @@ import json
 import time
 
 from agent_panes.ui.panels.action_panel import Panel
-from agent_panes.ui.dashboard.dashboard_layout import fit, pad, sgr
+from agent_panes.ui.components.text import fit, pad, sgr
 from agent_panes.shared.formatting import clean
 from agent_panes.api.headless import Failure, execute
-from agent_panes.ui.panels.task_panel import wrap
+from agent_panes.ui.components.text import wrap
 
-STYLES = {"done": "32", "open": "1;33", "failed": "31", "declined": "31", "request": "36",
-          "result": "1;32", "broadcast": "35", "reply": "36"}
+from agent_panes.ui.theme import MESSAGE_STYLES
 
 
 def clock(ms):
@@ -113,18 +112,15 @@ class MessagePanel(Panel):
             if self.pending:
                 footer = "Ctrl-Y approve root wake · Ctrl-X cancel wake · Ctrl-R refresh · Esc back"
             lines = [(style, part) for style, text in self.lines for part in wrap(text, width)]
-            self.count = len(lines)
-            self.index = min(self.index, max(0, self.count - self.rows))
-            body = [sgr(text, STYLES.get(style, "2" if style == "data" else ""), color)
-                    for style, text in lines[self.index:self.index + self.rows]]
+            body = [sgr(text, MESSAGE_STYLES.get(style, "2" if style == "data" else ""), color)
+                    for style, text in self.detail_page(lines)]
         else:
-            self.start = max(0, self.index - self.rows + 1)
-            for i, (_, r) in enumerate(self.options[self.start:self.start + self.rows], self.start):
+            for i, (_, r) in self.visible_options():
                 pair = pad(r["sender"] + " → " + r["recipient"], 25)
                 state = r["state"]
                 label = (("▌ " if i == self.index else "  ") + clock(r["updated"]) +
                          f"  {state:9} {r['entries']:<4} {pair} {clean(r['text'])}")
-                style = highlight if i == self.index else STYLES.get(state, "")
+                style = highlight if i == self.index else MESSAGE_STYLES.get(state, "")
                 body.append(sgr(fit(label, width), style, color))
             if not body and not self.task:
                 body = ["No conversations yet · hr message --help"]

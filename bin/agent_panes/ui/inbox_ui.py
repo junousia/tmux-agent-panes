@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess as sp
 import time
 
+from agent_panes.ui.theme import KIND_COLORS
+from agent_panes.ui.components.text import age_label
 from agent_panes import LAUNCHER
 from agent_panes.integrations.tmux.control import tmux
 from agent_panes.shared.formatting import clean, picker_color, styled
@@ -12,25 +14,7 @@ from agent_panes.shared.ipc import attention as request_attention
 from agent_panes.shared.ipc import bridge_request
 from agent_panes.ui.picker import picker_palette
 from agent_panes.shared.process import output
-
-
-KIND_COLORS = {
-    "ci": "1;33", "review": "1;36", "approval": "32",
-    "permission": "1;33", "question": "1;36", "input": "1;33",
-    "completion": "32", "error": "1;31", "exit": "2",
-}
-ACTIONS = {"ctrl-a": "ack", "ctrl-x": "dismiss", "ctrl-s": "snooze"}
-
-
-def age_label(time_ms, now_ms):
-    seconds = max(0, (now_ms - time_ms) // 1000)
-    if seconds < 60:
-        return f"{seconds}s"
-    if seconds < 3600:
-        return f"{seconds // 60}m"
-    if seconds < 86400:
-        return f"{seconds // 3600}h"
-    return f"{seconds // 86400}d"
+from agent_panes.ui.inbox_actions import perform
 
 
 def inbox_rows(items, now_ms, color=True):
@@ -128,26 +112,3 @@ def pick_inbox(client, pid, source):
         notice = perform(key, item, client, pid, source)
         if notice is None:
             return
-
-
-def perform(key, item, client, pid, source):
-    item_id = item["id"]
-    try:
-        if key == "ctrl-s":
-            seconds = 0 if item.get("snoozed_until", 0) > time.time() else 600
-            request_attention("snooze", id=item_id, seconds=seconds)
-            notice = "Snoozed for 10 minutes" if seconds else "Snooze cleared"
-        elif key in ACTIONS:
-            request_attention(ACTIONS[key], id=item_id)
-            notice = "Acknowledged" if key == "ctrl-a" else "Dismissed"
-        elif item["live"]:
-            if bridge_request("focus", client=client, pid=pid, source=source,
-                              address=item["address"], item_id=item_id):
-                return
-            notice = "The Agent Panes bridge is unavailable. Press Ctrl-R to retry."
-        else:
-            notice = "This agent has exited." if item["address"] else "No agent linked to this checkout."
-    except (OSError, ValueError, sp.CalledProcessError) as error:
-        notice = str(error)
-
-    return notice

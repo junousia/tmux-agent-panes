@@ -3,15 +3,13 @@ import asyncio
 import json
 
 from agent_panes.ui.panels.action_panel import Panel
-from agent_panes.ui.dashboard.dashboard_layout import fit, pad, sgr
+from agent_panes.ui.components.text import fit, pad, sgr
 from agent_panes.shared.formatting import clean
 from agent_panes.shared.errors import Failure
 from agent_panes.automation.operations import snapshot
-from agent_panes.ui.panels.task_panel import wrap
+from agent_panes.ui.components.text import wrap
 
-ALERT = {"blocked", "review", "approval", "uncertain", "pending", "open"}
-ERROR = {"error", "failed", "rejected", "limited", "declined", "blocked_by_policy"}
-GOOD = {"done", "passed", "accepted", "submitted", "requested", "idle"}
+from agent_panes.ui.theme import operation_style
 
 
 class OperationsPanel(Panel):
@@ -82,15 +80,12 @@ class OperationsPanel(Panel):
         if self.lines:
             sub = "Recorded details"
             lines = [part for line in self.lines for part in wrap(line, width)]
-            self.count = len(lines)
-            self.index = min(self.index, max(0, self.count - self.rows))
-            body = lines[self.index:self.index + self.rows]
+            body = self.detail_page(lines)
             footer = "↑ ↓ scroll · Esc list"
         else:
-            self.start = max(0, self.index - self.rows + 1)
-            for i, (_, row) in enumerate(self.options[self.start:self.start + self.rows], self.start):
+            for i, (_, row) in self.visible_options():
                 state = row["state"]
-                style = "1;33" if state in ALERT else "31" if state in ERROR else "32" if state in GOOD else ""
+                style = operation_style(state)
                 label = ("▌ " if self.index == i else "  ") + pad(row["group"], 14) + pad(clean(state), 15)
                 label += pad(clean(row["name"]), 30) + clean(row["detail"])
                 body.append(sgr(fit(label, width), highlight if self.index == i else style, color))

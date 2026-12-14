@@ -3,7 +3,7 @@ import asyncio
 from functools import partial
 import subprocess as sp
 
-from agent_panes.ui.dashboard.dashboard_screen import SGR
+from agent_panes.ui.components.screen import SGR
 from agent_panes.shared.ipc import request, socket_path
 from agent_panes.shared.process import stop_process
 

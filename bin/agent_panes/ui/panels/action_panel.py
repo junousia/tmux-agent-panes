@@ -1,13 +1,21 @@
 """Reusable keyboard and mouse controls for native action panels."""
-from agent_panes.ui.dashboard.dashboard_layout import fit, sgr
-from agent_panes.ui.dashboard.dashboard_screen import MOUSE
+from agent_panes.ui.components.text import fit, sgr
+from agent_panes.ui.components.screen import MOUSE
 
 
 class Panel:
-    def choices(self, width, color, highlight):
+    def visible_options(self):
         self.start = max(0, self.index - self.rows + 1)
+        return enumerate(self.options[self.start:self.start + self.rows], self.start)
+
+    def detail_page(self, lines):
+        self.count = len(lines)
+        self.index = min(self.index, max(0, self.count - self.rows))
+        return lines[self.index:self.index + self.rows]
+
+    def choices(self, width, color, highlight):
         body = []
-        for i, (_, label) in enumerate(self.options[self.start:self.start + self.rows], self.start):
+        for i, (_, label) in self.visible_options():
             style = highlight if i == self.index else ("31" if label.startswith("failed ") else "")
             body.append(sgr(fit(("▌ " if i == self.index else "  ") + label, width), style, color))
         return body

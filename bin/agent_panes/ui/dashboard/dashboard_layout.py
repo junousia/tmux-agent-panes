@@ -1,4 +1,6 @@
 """List rendering for the native Agents dashboard."""
+from agent_panes.ui.components.text import fit, pad, sgr
+from agent_panes.ui.theme import STATUS
 from collections import Counter
 from pathlib import Path
 import unicodedata
@@ -7,43 +9,7 @@ from agent_panes.integrations.herdr.core import agent_name
 from agent_panes.shared.formatting import clean, text_width
 
 
-# The order keeps waiting requests and failures visible ahead of routine work.
-STATUS = {
-    "blocked": ("●", "Waiting", "1;33"),
-    "error": ("!", "Error", "1;31"),
-    "working": ("◉", "Working", "36"),
-    "done": ("✓", "Done", "32"),
-    "idle": ("○", "Idle", "2"),
-    "live": ("·", "Live", ""),
-}
 GROUP_MODES = ("status", "workspace", "repository", "none")
-
-
-def fit(text, width):
-    """Clip plain terminal text to its available columns."""
-    if width <= 0:
-        return ""
-    if text_width(text) <= width:
-        return text
-    remaining = width - 1
-    visible = []
-    for character in text:
-        cells = text_width(character)
-        if cells > remaining:
-            break
-        if visible or cells:
-            visible.append(character)
-        remaining -= cells
-    return "".join(visible) + "…"
-
-
-def pad(text, width):
-    text = fit(text, width)
-    return text + " " * max(0, width - text_width(text))
-
-
-def sgr(text, style, color, reset="0"):
-    return f"\x1b[{style}m{text}\x1b[{reset}m" if text and color and style else text
 
 
 def path_name(path):

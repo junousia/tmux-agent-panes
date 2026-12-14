@@ -4,10 +4,10 @@ import subprocess
 import time
 import textwrap
 
-from agent_panes.ui.dashboard.dashboard_layout import fit
+from agent_panes.ui.components.text import fit
 from agent_panes.ui.panels.action_panel import Panel
 from agent_panes.shared.formatting import clean
-from agent_panes.shared.ipc import inspect_job
+from agent_panes.shared.ipc import inspect_job, bridge_request, attention as request_attention
 
 
 def actions(item):
@@ -173,3 +173,29 @@ class ActionPanel(Panel):
                 self.push("Review thread", lines=self.threads[self.index]["lines"])
             elif self.page == "Destination":
                 self.request("prepare", target=action, **self.context)
+
+
+ACTIONS = {"ctrl-a": "ack", "ctrl-x": "dismiss", "ctrl-s": "snooze"}
+
+
+def perform(key, item, client, pid, source):
+    item_id = item["id"]
+    try:
+        if key == "ctrl-s":
+            seconds = 0 if item.get("snoozed_until", 0) > time.time() else 600
+            request_attention("snooze", id=item_id, seconds=seconds)
+            notice = "Snoozed for 10 minutes" if seconds else "Snooze cleared"
+        elif key in ACTIONS:
+            request_attention(ACTIONS[key], id=item_id)
+            notice = "Acknowledged" if key == "ctrl-a" else "Dismissed"
+        elif item["live"]:
+            if bridge_request("focus", client=client, pid=pid, source=source,
+                              address=item["address"], item_id=item_id):
+                return
+            notice = "The Agent Panes bridge is unavailable. Press Ctrl-R to retry."
+        else:
+            notice = "This agent has exited." if item["address"] else "No agent linked to this checkout."
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        notice = str(error)
+
+    return notice

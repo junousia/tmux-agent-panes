@@ -7,7 +7,7 @@ import time
 from agent_panes.ui.panels.action_panel import Panel
 from agent_panes.shared.formatting import clean
 from agent_panes.api.headless import execute, Failure
-from agent_panes.ui.panels.task_panel import wrap
+from agent_panes.ui.components.text import wrap
 
 
 def stamp(ms):
@@ -111,8 +111,7 @@ class AutomationPanel(Panel):
         hint = "Enter details & history · Ctrl-R refresh · Esc back"
         if self.lines:
             lines = [part for line in self.lines for part in wrap(line, width)]
-            self.count = len(lines)
-            body = lines[self.index:self.index + self.rows]
+            body = self.detail_page(lines)
             hint = "↑ ↓ scroll · Esc back"
             if self.schedule:
                 s = self.schedule

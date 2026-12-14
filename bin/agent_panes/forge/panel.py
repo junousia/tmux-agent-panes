@@ -5,7 +5,7 @@ import time
 
 from agent_panes.ui.panels.action_panel import Panel
 from agent_panes.integrations.herdr.core import agent_name
-from agent_panes.ui.dashboard.dashboard_layout import fit, sgr
+from agent_panes.ui.components.text import fit, sgr
 from agent_panes.shared.formatting import clean
 from agent_panes.shared.ipc import panel_request
 

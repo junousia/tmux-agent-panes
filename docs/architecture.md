@@ -665,3 +665,12 @@ commits data and revision together. Never call executescript inside the
 transaction. An incompatible schema must also bump user_version to
 prevent older clients from writing. Test downgrade refusal and recovery
 with the historic SQL fixtures before shipping.
+
+### Terminal components
+
+`ui/components` provides the screen driver, sanitized ANSI clipping,
+Unicode width, wrapping and padding. Native dashboards get selection
+and accent colors from `ui/theme.py`. Use `Panel.visible_options` for
+list navigation and `Panel.detail_page` for scrollable content. The
+shared panel owns header, hint and keyboard footer placement. Inbox
+actions are shared by native and fallback pickers.

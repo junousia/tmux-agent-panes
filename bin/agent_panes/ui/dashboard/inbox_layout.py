@@ -2,9 +2,10 @@
 import time
 import unicodedata
 
-from agent_panes.ui.dashboard.dashboard_layout import fit, pad, sgr
+from agent_panes.ui.components.text import fit, pad, sgr
 from agent_panes.shared.formatting import clean, text_width
-from agent_panes.ui.inbox_ui import age_label, KIND_COLORS
+from agent_panes.ui.components.text import age_label
+from agent_panes.ui.theme import KIND_COLORS
 
 
 def _searchable(item):

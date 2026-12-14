@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.33.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.34.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -66,6 +66,21 @@ hr task history "$id"
 See [task recovery and retries](docs/headless.md#persistent-tasks) before
 automating launches. Use `hr -- PROGRAM` for executables named after an hr subcommand.
 
+### Agent profiles
+
+Define [foreground profiles](docs/profiles.md) in
+`~/.config/tmux-agent-panes/agents.toml` with Python 3.11+.
+
+```toml
+[agents.architect]
+command = "codex"
+role = "coordinator"
+team = "app"
+```
+
+Run `hr architect` to launch in this pane with a bound mailbox.
+`hr profile list` checks the configuration. MCP and wake-ups are opt-in.
+
 ### Agent conversations
 
 **Prefix + A → Ctrl-F** opens the operator’s conversation list. Enter
@@ -88,6 +103,8 @@ See [agent mailboxes](docs/messaging.md) for team roles, forwarding and
 MCP setup. Use `hr -- message` to launch a program literally named message.
 
 [Optional wake-ups](docs/messaging.md#optional-wake-ups) can notify idle agents of new requests after approval or from a trusted sender.
+
+![Reviewing a pending wake-up in an isolated demo](docs/screenshots/wake-review.png)
 
 ### Automation
 

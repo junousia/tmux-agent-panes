@@ -79,3 +79,9 @@ bound to live address and creation time, with an explicit operator transfer.
 Check MCP identity inside the same transaction. Exercise real Core child
 environments without tmux and the private dashboard. Never inject mailbox
 contents into terminals or treat an agent's result as independent proof.
+
+Read docs/profiles.md and the wake-up section of docs/messaging.md before
+changing profile startup or delivery. Preserve the literal hr -- escape,
+single-use profile authorization and explicit binding transfers. Wake-up
+notices may include only a generated request ID and fixed instructions.
+Keep wake controls outside MCP and profile tools scoped to mail.

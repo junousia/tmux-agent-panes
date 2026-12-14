@@ -72,7 +72,7 @@ def attach(address, hold=False):
     show_view(core, pane, view, hold)
 
 
-def run_agent(program, hold=False):
+def run_agent(program, hold=False, profile=None):
     if program[0] == "kiro":
         kiro = shutil.which("kiro-cli")
         if not kiro:
@@ -82,7 +82,12 @@ def run_agent(program, hold=False):
         program.insert(1, "--no-daemon")
     name = Path(program[0]).name
     core = core_executable()
-    pane, cwd, argv = os.environ["TMUX_PANE"], os.getcwd(), terminal_command(program)
+    pane, cwd = os.environ["TMUX_PANE"], os.getcwd()
+    argv = terminal_command(program)
+    if profile:
+        from .profile_launch import prepare
+        argv = prepare(profile, argv)
+        name = profile["name"]
     view = view_request("launch", pane=pane, cwd=cwd, name=name, argv=argv,
                         caller=os.environ.get("HC_TERMINAL_ID"))
     if view is None:

@@ -54,6 +54,12 @@ def main(args):
     if args == ["--version"]:
         print(f"tmux-agent-panes v{VERSION}")
         return
+    if args[:1] == ["profile"]:
+        from .profiles import main as profiles
+        return profiles(args[1:])
+    if args[:1] == ["profile-exec"] and len(args) > 2:
+        from .profile_launch import start
+        return start(args[1], args[2:])
     if args[:1] == ["headless"]:
         from .headless_cli import main as headless
         return headless(args[1:])
@@ -108,6 +114,12 @@ def main(args):
         return
     if not os.environ.get("TMUX"):
         sys.exit("Run tmux-agent-panes inside tmux.")
+    if args[:1] == ["run-alias"] and len(args) > 1:
+        from .profiles import command, load
+        profile = load().get(args[1])
+        if profile:
+            return run_agent(command(profile, args[2:]), profile=profile)
+        return run_agent(args[1:])
     if args[:1] == ["run"] and len(args) > 1:
         return run_agent(args[1:])
     if args[:1] == ["run-view"] and len(args) > 1:

@@ -24,13 +24,6 @@ def next_time(spec, after):
         day += timedelta(days=1)
 
 
-def install(db):
-    db.execute("""CREATE TABLE IF NOT EXISTS schedules (
-        schedule_id TEXT PRIMARY KEY, task_id TEXT UNIQUE, every INTEGER, daily TEXT,
-        zone TEXT, missed TEXT, next_ms INTEGER, enabled INTEGER, approval INTEGER,
-        approved_ms INTEGER, last_result TEXT)""")
-
-
 def listing(db):
     return [dict(r) for r in db.execute("SELECT * FROM schedules ORDER BY next_ms")]
 
@@ -135,7 +128,6 @@ async def tick(store, execute, limit):
 async def dispatch(action, params, execute):
     try:
         with ledger() as store:
-            install(store.db)
             if action == "list":
                 return listing(store.db)
             with store.lock("scheduler"):

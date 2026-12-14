@@ -17,25 +17,6 @@ OPERATOR = "operator"
 EXPECTED = ContextVar("expected_mailbox", default=None)
 
 
-def install(db):
-    wake_policy.install(db)
-    db.executescript("""
-        CREATE TABLE IF NOT EXISTS identities (
-            name TEXT PRIMARY KEY, address TEXT UNIQUE, created_ms INTEGER);
-        INSERT OR IGNORE INTO identities(name) VALUES ('operator');
-        CREATE TABLE IF NOT EXISTS memberships (
-            name TEXT PRIMARY KEY, team TEXT, role TEXT, daily INTEGER);
-        CREATE TABLE IF NOT EXISTS messages (
-            message_id TEXT PRIMARY KEY, thread_id TEXT, parent_id TEXT,
-            sender TEXT, recipient TEXT, kind TEXT, text TEXT, payload TEXT,
-            depth INTEGER, sent_ms INTEGER, read_ms INTEGER);
-        CREATE INDEX IF NOT EXISTS inbox ON messages(recipient,sent_ms);
-        CREATE INDEX IF NOT EXISTS sent ON messages(sender,sent_ms);
-        CREATE INDEX IF NOT EXISTS replies ON messages(parent_id);
-        CREATE INDEX IF NOT EXISTS thread ON messages(thread_id);
-    """)
-
-
 def permit(condition, reason="Permission denied for this mailbox."):
     if not condition:
         raise Failure("forbidden", reason)
@@ -156,7 +137,6 @@ async def dispatch(action, p, execute):
     try:
         with ledger(mailbox=True) as store:
             db = store.db
-            install(db)
             with (store.lock("wake") if action in ("bind", "unbind", "team") else nullcontext()), db:
                 db.execute("BEGIN IMMEDIATE")
                 me = OPERATOR if action in ("bind", "unbind") else actor(db, terminal)

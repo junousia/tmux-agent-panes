@@ -23,10 +23,7 @@ def prepare(profile, argv):
     try:
         with ledger(mailbox=True) as store:
             db = store.db
-            mailbox.install(db)
             with db:
-                db.execute("""CREATE TABLE IF NOT EXISTS profile_launches (
-                    token TEXT PRIMARY KEY, name TEXT UNIQUE, membership TEXT, expires INTEGER)""")
                 db.execute("DELETE FROM profile_launches WHERE expires<=?", (now(),))
                 if db.execute("SELECT 1 FROM identities WHERE name=? AND address IS NOT NULL", (name,)).fetchone():
                     raise ValueError(f"{name} already bound. Review hr message list before unbinding.")

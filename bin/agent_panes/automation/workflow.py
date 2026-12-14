@@ -75,7 +75,6 @@ async def dispatch(action, params, execute):
     try:
         with ledger() as store:
             db = store.db
-            db.execute("CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, data TEXT)")
             if action == "create":
                 validate_graph(store, params["nodes"])
                 limit = params.get("limit", 2)

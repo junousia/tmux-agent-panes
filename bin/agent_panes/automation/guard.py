@@ -4,18 +4,9 @@ import sqlite3
 
 from agent_panes.integrations.workspaces.checkouts import checkout_id, repository_id
 from agent_panes.shared.errors import Failure, require
-from agent_panes.storage.task_store import ledger, now
+from agent_panes.storage.task_store import ledger, log, now
 
 DAY = 86400000
-
-
-def install(db):
-    db.execute("""CREATE TABLE IF NOT EXISTS guards (
-        root TEXT PRIMARY KEY, mode TEXT NOT NULL, daily INTEGER)""")
-    db.execute("""CREATE TABLE IF NOT EXISTS audit (
-        time_ms INTEGER, root TEXT, event TEXT, task_id TEXT, run_id TEXT, detail TEXT)""")
-    db.execute("CREATE INDEX IF NOT EXISTS audit_by_root ON audit(root,event,time_ms)")
-    db.execute("CREATE INDEX IF NOT EXISTS audit_by_run ON audit(run_id)")
 
 
 def root_for(path):
@@ -37,10 +28,6 @@ def root_for(path):
     return root
 
 
-def log(db, root, event, task_id=None, run_id=None, detail=None):
-    db.execute("INSERT INTO audit VALUES (?,?,?,?,?,?)", (now(), root, event, task_id, run_id, detail))
-
-
 def check(db, root):
     policy = db.execute("SELECT * FROM guards WHERE root=?", (root,)).fetchone()
     denial = None
@@ -59,7 +46,6 @@ def check(db, root):
 def reserve_wake(root, mid):
     with ledger() as store:
         db = store.db
-        install(db)
         with db:
             db.execute("BEGIN IMMEDIATE")
             denial = check(db, root)
@@ -88,7 +74,6 @@ def dispatch(action, params):
     try:
         with ledger() as store:
             db = store.db
-            install(db)
             if action == "list":
                 return [dict(row) for row in db.execute("SELECT * FROM guards ORDER BY root")]
             if action == "audit":

@@ -6,18 +6,6 @@ from agent_panes.shared.errors import require
 from agent_panes.storage.task_store import now
 
 
-def install(db):
-    db.executescript("""
-        CREATE TABLE IF NOT EXISTS wake_routes (
-            name TEXT PRIMARY KEY, mode TEXT, sender TEXT, quiet TEXT, daily INTEGER);
-        CREATE TABLE IF NOT EXISTS wakes (
-            message_id TEXT PRIMARY KEY, recipient TEXT, address TEXT, created_ms INTEGER,
-            state TEXT, updated_ms INTEGER, attempted_ms INTEGER, detail TEXT);
-        CREATE INDEX IF NOT EXISTS wake_state ON wakes(state,recipient);
-        CREATE INDEX IF NOT EXISTS wake_usage ON wakes(recipient,attempted_ms);
-    """)
-
-
 def quiet_now(span):
     if not span:
         return False

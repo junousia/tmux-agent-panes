@@ -79,7 +79,6 @@ def snapshot(terms):
     mailbox.permit(not os.environ.get("HC_TERMINAL_ID"), "Operations is an operator view.")
     try:
         with ledger(mailbox=True) as store:
-            mailbox.install(store.db)
             store.db.execute("BEGIN")
             rows = list(collaboration(store.db, terms))
             services = {"wake": runner(store.directory, "wake")}

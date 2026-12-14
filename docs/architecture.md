@@ -649,3 +649,19 @@ acceptance, runner controls and operator snapshots stay private.
 polls and subscriptions. `navigation.py` serializes focus changes per
 bridge. Pane registration remains in `views.py`. Keep the Core event
 stream independent of request and response traffic.
+
+### Ledger migrations
+
+`storage/task_store.py` opens the route-specific database, runs migrations
+and returns a task repository with lock and audit helpers. Mail and
+automation have separate revision sequences. SQLite user_version stays
+at 1 for compatibility with the earlier additive format. The first
+migration fills missing optional tables on existing installations.
+Read-only opens of a current ledger skip the migration write lock.
+
+Append immutable statement tuples to `storage/migrations.py` for additive
+changes. Each upgrade rechecks the revision under BEGIN IMMEDIATE and
+commits data and revision together. Never call executescript inside the
+transaction. An incompatible schema must also bump user_version to
+prevent older clients from writing. Test downgrade refusal and recovery
+with the historic SQL fixtures before shipping.

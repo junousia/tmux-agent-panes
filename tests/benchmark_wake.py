@@ -30,7 +30,6 @@ async def sample(size, repeats=30):
 
         with ledger(mailbox=True) as store:
             db = store.db
-            mailbox.install(db)
             with db:
                 for index in range(size):
                     name = f"worker{index}"

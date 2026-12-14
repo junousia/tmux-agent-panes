@@ -74,7 +74,6 @@ async def dispatch(action, params, execute):
     try:
         with ledger(mailbox=True) as store:
             db = store.db
-            mailbox.install(db)
             with store.lock("wake"):
                 with db:
                     db.execute("UPDATE wakes SET state='uncertain',updated_ms=? WHERE state='sending'", (now(),))

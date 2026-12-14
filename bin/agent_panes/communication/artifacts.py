@@ -8,13 +8,6 @@ KINDS = ("note", "plan", "decision", "review", "report", "commit", "worktree")
 FIELDS = "name,revision,kind,author,created_ms,checkout,sha256,team,root"
 
 
-def install(db):
-    db.execute("""CREATE TABLE IF NOT EXISTS artifacts (
-        team TEXT, root TEXT, name TEXT, revision INTEGER, kind TEXT, author TEXT,
-        created_ms INTEGER, checkout TEXT, sha256 TEXT, text TEXT,
-        PRIMARY KEY(team,root,name,revision))""")
-
-
 def read(db, key, revision=None):
     row = db.execute("""SELECT * FROM artifacts WHERE team=? AND root=? AND name=?
                         AND (? IS NULL OR revision=?) ORDER BY revision DESC LIMIT 1""",
@@ -26,7 +19,6 @@ def read(db, key, revision=None):
 
 def operate(db, user, team, location, action, p):
     root, checkout = location
-    install(db)
     if action == "list":
         return [dict(row) for row in db.execute(f"""SELECT {FIELDS} FROM artifacts
             WHERE team=? AND root=? AND (name,revision) IN

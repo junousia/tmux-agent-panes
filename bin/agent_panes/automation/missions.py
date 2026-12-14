@@ -10,11 +10,6 @@ from agent_panes.shared.errors import Failure, require
 from agent_panes.storage.task_store import now
 
 
-def install(db):
-    db.execute("""CREATE TABLE IF NOT EXISTS missions (
-        id TEXT PRIMARY KEY, team TEXT, root TEXT, owner TEXT, data TEXT)""")
-
-
 def binding(who):
     return [who["address"], who["created_ms"]]
 
@@ -103,8 +98,6 @@ def save(db, mission):
 
 def operate(db, user, team, location, action, p):
     root, _ = location
-    install(db)
-    artifacts.install(db)
     operator = user["role"] == "operator"
     mailbox.permit(operator or user["role"] == "coordinator")
     if action == "create":

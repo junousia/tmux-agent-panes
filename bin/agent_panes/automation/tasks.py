@@ -38,7 +38,6 @@ def observe(store, run, term):
 async def dispatch(action, params, execute):
     try:
         with ledger() as store:
-            guard.install(store.db)
             if action == "create":
                 return store.create(params["argv"], os.path.realpath(params.get("cwd", os.getcwd())))
             if action == "list":

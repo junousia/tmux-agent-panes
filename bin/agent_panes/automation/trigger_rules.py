@@ -17,16 +17,6 @@ EVENTS = ("ci.failed", "review.opened", "review.comment", "agent.done", "agent.e
 DAY = 86400000
 
 
-def install(db):
-    db.executescript("""
-        CREATE TABLE IF NOT EXISTS triggers (id TEXT PRIMARY KEY, config TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS deliveries (
-            id TEXT PRIMARY KEY, trigger_id TEXT, event TEXT, observed_ms INTEGER,
-            context TEXT, state TEXT, reference TEXT);
-        CREATE INDEX IF NOT EXISTS deliveries_rule ON deliveries(trigger_id, observed_ms);
-    """)
-
-
 def rules(db):
     return [json.loads(row[0]) for row in db.execute("SELECT config FROM triggers ORDER BY rowid")]
 
@@ -63,7 +53,6 @@ async def define(store, p, execute):
         if "to" in p:
             mailbox.validate(dict(to=p["to"]))
             with ledger(mailbox=True) as mail:
-                mailbox.install(mail.db)
                 target = mailbox.identity(mail.db, p["to"])
             require(target["address"] and target["role"] != "observer", "Choose a bound recipient.")
             rule.update(to=target["name"], target=[target["address"], target["created_ms"]])
@@ -87,7 +76,6 @@ async def dispatch(action, p, execute):
     try:
         with ledger() as store:
             db = store.db
-            install(db)
             if action == "add":
                 return await define(store, p, execute)
             if action == "list":
@@ -128,7 +116,6 @@ def reserve(db, rule, context):
 def request_review(rule, context):
     with ledger(mailbox=True) as mail:
         db = mail.db
-        mailbox.install(db)
         with db:
             db.execute("BEGIN IMMEDIATE")
             target = mailbox.identity(db, rule["to"])

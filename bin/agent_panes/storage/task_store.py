@@ -9,6 +9,7 @@ import sqlite3
 import time
 import uuid
 
+from agent_panes.storage.migrations import migrate
 from agent_panes.shared.ipc import core_route
 from agent_panes.shared.errors import Failure
 
@@ -33,25 +34,7 @@ def ledger(*, mailbox=False):
         path.touch(mode=0o600, exist_ok=True)
     with closing(sqlite3.connect(path)) as db:
         db.row_factory = sqlite3.Row
-        version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 1:
-            raise Failure("unavailable", "Task database requires a newer hr.")
-        if version == 1:
-            yield Store(db, directory)
-            return
-        db.executescript("""
-            CREATE TABLE IF NOT EXISTS tasks (
-                task_id TEXT PRIMARY KEY, argv TEXT NOT NULL, cwd TEXT NOT NULL, created_ms INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS runs (
-                run_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, key TEXT,
-                state TEXT NOT NULL, started_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL,
-                address TEXT, created_ms INTEGER, exit_code INTEGER, error TEXT,
-                UNIQUE(task_id, key)
-            );
-            CREATE INDEX IF NOT EXISTS runs_by_task ON runs(task_id);
-            PRAGMA user_version=1;
-        """)
+        migrate(db, mailbox=mailbox)
         yield Store(db, directory)
 
 
@@ -103,6 +86,9 @@ class Store:
             root = self.db.execute("SELECT root FROM audit WHERE run_id=? AND event='reserved'",
                                    (run["run_id"],)).fetchone()
             if root and run["state"] != state:
-                from agent_panes.automation.guard import log
                 log(self.db, root[0], state, run["task_id"], run["run_id"], row["error"])
         return row
+
+
+def log(db, root, event, task_id=None, run_id=None, detail=None):
+    db.execute("INSERT INTO audit VALUES (?,?,?,?,?,?)", (now(), root, event, task_id, run_id, detail))

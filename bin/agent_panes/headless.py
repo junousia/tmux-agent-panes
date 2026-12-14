@@ -15,6 +15,12 @@ from .rpc import CoreRPC, CoreRejected
 # Required and optional fields are shared with capability discovery.
 METHODS = {
     **message_api.METHODS,
+    "wake.set": (("name", "mode"), ("sender", "quiet", "daily")),
+    "wake.list": ((), ()),
+    "wake.history": ((), ()),
+    "wake.approve": (("message_id",), ()),
+    "wake.cancel": (("message_id",), ()),
+    "wake.tick": ((), ()),
     "guard.set": (("cwd", "mode"), ("daily",)),
     "guard.list": ((), ()),
     "guard.audit": ((), ("cwd", "limit")),
@@ -113,6 +119,9 @@ async def execute(method, params):
         return dict(plugin_version=VERSION, methods={
             key: dict(required=required, optional=optional) for key, (required, optional) in METHODS.items()},
             local_only=True, tmux_required=False, persistent_tasks=True, schedules=True)
+    if method.startswith("wake."):
+        from .wake import dispatch
+        return await dispatch(method.split(".")[1], params, execute)
     if method.startswith("message."):
         from .mailbox import dispatch
         return await dispatch(method.split(".")[1], params, execute)

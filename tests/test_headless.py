@@ -208,3 +208,24 @@ else:
         (self.root / "ready").touch()
         self.invoke("agent", "wait", lead, "--timeout", "11")
         self.assertEqual(self.invoke("message", "inbox")[0]["text"], "checked")
+
+    def test_idle_wake_notice(self):
+        script = self.root / "wake.py"
+        script.write_text(r'''
+import sys
+print("\033]7501;state=idle:app=probe\007", flush=True)
+for line in sys.stdin:
+    print("NOTICE-" + line, flush=True)
+''')
+        addr = self.invoke("agent", "start", "--cwd", str(self.root), "--", sys.executable, str(script))["address"]
+        self.invoke("message", "bind", "probe", addr)
+        self.invoke("wake", "set", "probe", "approval")
+        mid = self.invoke("message", "request", "probe", "Untrusted-body")["message_id"]
+        self.assertEqual(self.invoke("wake", "tick"), [])
+        self.invoke("wake", "approve", mid)
+        self.assertEqual(self.invoke("wake", "tick")[0]["state"], "submitted")
+        self.assertEqual(self.invoke("wake", "tick"), [])
+        screen = self.invoke("agent", "read", addr)["text"]
+        self.assertIn("NOTICE-Mailbox request", screen)
+        self.assertIn(mid, screen)
+        self.assertNotIn("Untrusted-body", screen)

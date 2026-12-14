@@ -4,8 +4,9 @@ import os
 import re
 import sqlite3
 import uuid
+from contextlib import nullcontext
 
-from . import conversations, teams
+from . import conversations, teams, wake_policy
 from .headless import Failure, require
 from .task_store import ledger, now
 
@@ -14,6 +15,7 @@ EXPECTED = ContextVar("expected_mailbox", default=None)
 
 
 def install(db):
+    wake_policy.install(db)
     db.executescript("""
         CREATE TABLE IF NOT EXISTS identities (
             name TEXT PRIMARY KEY, address TEXT UNIQUE, created_ms INTEGER);
@@ -71,6 +73,9 @@ def bind(db, action, p, terminal):
     permit(name != OPERATOR)
     if action == "unbind":
         identity(db, name)
+        wake_policy.reset(db, name)
+        for row in db.execute("SELECT name FROM wake_routes WHERE sender=?", (name,)).fetchall():
+            wake_policy.reset(db, row[0])
         db.execute("UPDATE identities SET address=NULL,created_ms=NULL WHERE name=?", (name,))
     else:
         if p.get("created_ms", terminal["created_ms"]) != terminal["created_ms"]:
@@ -94,6 +99,8 @@ def deliver(db, sender, recipient, text, kind="note", parent=None, payload=None,
     db.execute("INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,?,?,NULL)",
                (mid, parent["thread_id"] if parent else mid, parent["message_id"] if parent else None,
                 sender, recipient, kind, text, payload, depth, now()))
+    if kind == "request":
+        wake_policy.enqueue(db, mid, sender, recipient)
     return conversations.decode(db.execute("SELECT * FROM messages WHERE message_id=?", (mid,)).fetchone())
 
 
@@ -103,7 +110,8 @@ def operate(db, me, action, p):
         if action == "overview":
             return conversations.overview(db, p.get("limit", 50))
         return [conversations.decode(row) for row in db.execute(
-            "SELECT * FROM messages WHERE thread_id=(SELECT thread_id FROM messages WHERE message_id=?) ORDER BY rowid",
+            """SELECT m.*,w.state AS wake_state FROM messages m LEFT JOIN wakes w USING(message_id)
+               WHERE thread_id=(SELECT thread_id FROM messages WHERE message_id=?) ORDER BY m.rowid""",
             (p["message_id"],))]
     if action == "team":
         permit(me == OPERATOR and p["name"] != OPERATOR)
@@ -145,7 +153,7 @@ async def dispatch(action, p, execute):
         with ledger(mailbox=True) as store:
             db = store.db
             install(db)
-            with db:
+            with (store.lock("wake") if action in ("bind", "unbind", "team") else nullcontext()), db:
                 db.execute("BEGIN IMMEDIATE")
                 me = OPERATOR if action in ("bind", "unbind") else actor(db, terminal)
                 if EXPECTED.get() is not None:

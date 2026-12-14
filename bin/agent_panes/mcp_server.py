@@ -46,14 +46,18 @@ def build(allowed, mailbox=None):
 
 def main(argv):
     parser = argparse.ArgumentParser(prog="hr mcp", description="Local stdio MCP server")
-    parser.add_argument("--allow", choices=sorted(METHODS), action="append", default=[],
+    parser.add_argument("--allow", choices=sorted(m for m in METHODS if not m.startswith("wake.")), action="append", default=[],
                         help="Enable an additional operation. Repeat for each method.")
+    parser.add_argument("--mail-only", action="store_true", help="Expose only explicitly allowed mail tools")
     parser.add_argument("--mailbox", help="Pin enabled mail tools to this caller name")
     args = parser.parse_args(argv)
     if any(m.startswith("message.") for m in args.allow) and not args.mailbox:
         parser.error("Use --mailbox NAME to pin the expected identity for mail tools.")
     try:
-        server = build(READ.union(args.allow), args.mailbox)
+        if args.mail_only and (not args.allow or any(not m.startswith("message.") for m in args.allow)):
+            parser.error("--mail-only requires one or more mail operations and excludes other tools.")
+        allowed = frozenset(args.allow) if args.mail_only else READ.union(args.allow)
+        server = build(allowed, args.mailbox)
     except ImportError:
         print("Install the optional Python SDK with pip install 'mcp>=1.12,<2'.", file=sys.stderr)
         return 1

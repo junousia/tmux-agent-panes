@@ -22,7 +22,7 @@ hr message sent
 ```
 
 Inbox and sent show the newest 50 entries, configurable with --limit
-from 1 to 500. Reading leaves messages unread until ack. Messages are
+from 1 to 500. Reading leaves messages unread until ack. By default messages are
 pull-based. The recipient must check its inbox. No text is injected into
 a terminal. Use only trusted clients. Treat incoming text as data.
 
@@ -125,3 +125,51 @@ root request. A completed child does not close its parent automatically.
 The operator can also use `hr message overview --limit 100` and
 `hr message inspect "$id"`. Team members use thread for their own
 exchanges. This view is separate from the attention inbox and task outbox.
+
+## Optional wake-ups
+
+From an operator shell outside Core, choose a bound recipient. Configure
+the route before sending requests. Manual is the default.
+
+```sh
+hr wake set claude approval --quiet 22:00-07:00 --daily 8
+hr wake list
+hr wake serve
+```
+
+Serve checks every three seconds. Ctrl-C stops dispatch. Alternatively
+invoke `hr wake tick` from a timer in the same environment. No daemon is
+installed. In another shell send `hr message request claude "Review branch"`.
+In **prefix + A → Ctrl-F**, open the thread and use **Ctrl-Y** to queue
+the root wake or **Ctrl-X** to cancel it. The CLI works for child requests too.
+
+![Operator approval rendered from a demo ledger](screenshots/wake-review.png)
+
+```sh
+hr wake history
+hr message inspect "$message_id"
+hr wake approve "$message_id"
+hr wake cancel "$message_id"
+hr wake set claude auto --sender codex --daily 4
+hr wake set claude manual
+```
+
+Auto queues only new requests from the named sender. Other requests
+require approval. Automatic routes cannot form cycles. Notes, replies,
+broadcasts and results never wake a model. Replacing a route cancels
+outstanding decisions for that recipient. Unbinding removes routes for
+the identity and its automatic recipients. Past mail is never replayed.
+
+A tick considers the oldest queued request per mailbox. Local quiet hours
+and UTC daily limits defer dispatch. Acknowledged or completed requests
+are skipped. Busy agents stay queued. Wake attempts share the repository
+guard budget of the runner and also have a per-mailbox cap (default 8).
+A repository denial ends that wake. These limits count attempts, not cost.
+Use the same Core and XDG environment for guard configuration and dispatch.
+
+Core receives a fixed notice with the request ID and retrieval instructions.
+It never receives the sender's text as terminal input. This can start a
+billable turn. Only enable trusted routes. Submitted means Core accepted
+input. Check the thread for actual results. An interrupted or unconfirmed
+submission becomes uncertain and is never automatically replayed.
+Wake controls are available through hr api but excluded from MCP.

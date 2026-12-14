@@ -546,3 +546,23 @@ MessagePanel uses operator-only overview and inspect operations. It refreshes
 on demand and never acknowledges on view. MCP pins the expected mailbox
 using a request-local context variable. Check the pin inside the same
 transaction as the mailbox operation. Keep mail tools opt-in.
+
+## Request wake-ups
+
+wake_policy.py queues only new requests in the mail transaction. wake.py
+serializes dispatch and binding changes using a ledger lock. Commit the
+sending state before reserving repository budget or writing to Core.
+Interrupted writes are uncertain. Keep RPC outside SQLite transactions
+and use the shared identity and idle guard. Never interpolate request
+content into notices. The optional runner is independent of tmux.
+
+## Foreground profiles
+
+Only hr's alias path resolves user TOML. Literal launches, bridge actions
+and arbitrary task argv stay separate. profile_launch.py stores a random
+one-use authorization in the mailbox ledger before launch. The child
+checks its Core identity and consumes the authorization with binding and
+team assignment in one transaction. It then replaces itself with the
+original terminal command. Keep Python out of the steady-state attachment.
+Profile MCP servers restrict discovery to explicitly listed mail operations.
+See [engineering backlog](engineering-backlog.md) for further verification.

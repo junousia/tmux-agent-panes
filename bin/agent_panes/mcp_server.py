@@ -21,7 +21,7 @@ async def invoke(method, params, allowed):
     return dict(version=1, ok=True, result=result)
 
 
-def build(allowed):
+def build(allowed, mailbox=None):
     from mcp.server.fastmcp import FastMCP
     server = FastMCP("tmux-agent-panes")
 
@@ -32,7 +32,12 @@ def build(allowed):
 
         @server.tool(name="hr_" + method.replace(".", "_"), description=description)
         async def call(params: dict | None = None) -> dict[str, Any]:
-            return await invoke(method, {} if params is None else params, allowed)
+            from .mailbox import EXPECTED
+            token = EXPECTED.set(mailbox)
+            try:
+                return await invoke(method, {} if params is None else params, allowed)
+            finally:
+                EXPECTED.reset(token)
 
     for method in sorted(allowed):
         register(method)
@@ -43,9 +48,12 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="hr mcp", description="Local stdio MCP server")
     parser.add_argument("--allow", choices=sorted(METHODS), action="append", default=[],
                         help="Enable an additional operation. Repeat for each method.")
+    parser.add_argument("--mailbox", help="Pin enabled mail tools to this caller name")
     args = parser.parse_args(argv)
+    if any(m.startswith("message.") for m in args.allow) and not args.mailbox:
+        parser.error("Use --mailbox NAME to pin the expected identity for mail tools.")
     try:
-        server = build(READ.union(args.allow))
+        server = build(READ.union(args.allow), args.mailbox)
     except ImportError:
         print("Install the optional Python SDK with pip install 'mcp>=1.12,<2'.", file=sys.stderr)
         return 1

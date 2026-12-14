@@ -18,10 +18,14 @@ def now():
 
 
 @contextmanager
-def ledger():
+def ledger(*, mailbox=False):
     base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     # Keep the ledger across hc binary upgrades.
-    route = hashlib.sha256(json.dumps(core_route()[1:]).encode()).hexdigest()
+    identity = core_route()[1:]
+    if mailbox:
+        # Core injects HC_TERMINAL_SOCKET into children only.
+        identity = ["mail", identity[0] or "default", identity[1]]
+    route = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
     directory = base / "tmux-agent-panes" / route
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = directory / "tasks.sqlite3"

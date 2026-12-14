@@ -116,7 +116,10 @@ def parse(argv):
                 and "method" in data and data.keys() <= {"version", "method", "params"},
                 "Expected version 1, method and optional params.")
         return data["method"], data.get("params", {})
-    if argv[0] == "guard":
+    if argv[0] == "message":
+        from .message_api import parse as parse_message
+        args = parse_message(Parser, argv[1:])
+    elif argv[0] == "guard":
         cmd = Parser(prog="hr guard", description="Repository controls for saved task launches")
         methods = cmd.add_subparsers(dest="method", required=True)
         methods.add_parser("list")

@@ -12,6 +12,7 @@ from .formatting import axolotl_color_fields, clean, picker_color, sgr_color, sh
 from .forge.panel import ForgePanel
 from .task_panel import TaskPanel
 from .automation_panel import AutomationPanel
+from .message_panel import MessagePanel
 from .ipc import bridge_request, socket_path
 from .preview_cache import preview_key
 from .process import output
@@ -22,7 +23,8 @@ ACTIONS = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-G", "Git
            ("Ctrl-T", "Tasks", "\x14"), ("Ctrl-N", "Rename", "\x0e"),
            ("Tab", "Group", "\t"), ("Ctrl-/", "Preview", "\x1f"), ("Ctrl-L", "Follow", "\x0c"),
            ("Ctrl-Y", "Preview up", "\x19"), ("Ctrl-V", "Preview down", "\x16"),
-           ("Ctrl-R", "Refresh", "\x12"), ("Ctrl-E", "Automation", "\x05"))
+           ("Ctrl-R", "Refresh", "\x12"), ("Ctrl-E", "Automation", "\x05"),
+           ("Ctrl-F", "Conversations", "\x06"))
 
 
 class Dashboard:
@@ -210,8 +212,9 @@ class Dashboard:
         elif key == "\x0f":
             self.menu = 0
             self.menu_agent = self.selected
-        elif key == "\x05":
-            self.panel = AutomationPanel(self.screen.events)
+        elif key in ("\x05", "\x06"):
+            panel = AutomationPanel if key == "\x05" else MessagePanel
+            self.panel = panel(self.screen.events)
             self.preview.select(None, False)
             self.screen.cells.clear()
         elif key == "\x17" and self.selected:

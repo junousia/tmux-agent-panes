@@ -528,3 +528,21 @@ Commit before RPC. Store transitions with their audit entries. All saved
 task execution paths converge on tasks.apply_action. Keep the scope
 explicit when adding other launch paths. Raw Core access is outside this
 policy. The audit and budgets belong to one local route.
+
+## Agent mail
+
+message_api.py declares the headless methods. mailbox.py verifies the
+calling Core identity before acquiring a SQLite transaction. Bindings
+pair addresses with creation timestamps. A name owns history across
+explicit transfers. The mailbox ledger uses the Core session and explicit
+socket under XDG state. Ignore the child-only terminal socket so parents
+and children share mail. Never execute or paste message text implicitly.
+
+conversations.py owns request trees and explicit result handoff. teams.py
+enforces permissions and delivery budgets inside the same transaction as
+message insertion. Keep direct mail visibility scoped by participant.
+
+MessagePanel uses operator-only overview and inspect operations. It refreshes
+on demand and never acknowledges on view. MCP pins the expected mailbox
+using a request-local context variable. Check the pin inside the same
+transaction as the mailbox operation. Keep mail tools opt-in.

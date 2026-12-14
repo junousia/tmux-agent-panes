@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import re
 
-from . import VERSION, message_api
+from . import VERSION, message_api, team_api
 from .core import agent_name, eligible
 from .formatting import clean
 from .rpc import CoreRPC, CoreRejected
@@ -15,6 +15,7 @@ from .rpc import CoreRPC, CoreRejected
 # Required and optional fields are shared with capability discovery.
 METHODS = {
     **message_api.METHODS,
+    **team_api.METHODS,
     "trigger.add": (("event",), ("task_id", "to", "daily", "address", "cwd", "remote", "gitlab_host", "after")),
     "trigger.list": ((), ()),
     "trigger.history": ((), ()),
@@ -129,6 +130,9 @@ async def execute(method, params):
     if method.startswith("wake."):
         from .wake import dispatch
         return await dispatch(method.split(".")[1], params, execute)
+    if method in team_api.METHODS:
+        from .mailbox import dispatch
+        return await dispatch(method, params, execute)
     if method.startswith("message."):
         from .mailbox import dispatch
         return await dispatch(method.split(".")[1], params, execute)

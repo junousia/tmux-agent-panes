@@ -137,7 +137,10 @@ def parse(argv):
                 and "method" in data and data.keys() <= {"version", "method", "params"},
                 "Expected version 1, method and optional params.")
         return data["method"], data.get("params", {})
-    if argv[0] == "trigger":
+    if argv[0] in ("artifact",):
+        from . import team_api
+        args = team_api.parse(Parser, argv, stdin)
+    elif argv[0] == "trigger":
         from .trigger_rules import EVENTS
         cmd = Parser(prog="hr trigger", description="Operator rules for Core and forge events")
         methods = cmd.add_subparsers(dest="method", required=True)

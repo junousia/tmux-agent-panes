@@ -582,3 +582,10 @@ trigger_forge.py reuses Forge and Changes, maintaining a per-review high
 water mark for comment IDs. The only optional tmux side effect is a
 reminder on an existing, still-pending blocked Inbox item. Renderer updates
 do not initiate polling. See [trigger operations](triggers.md).
+
+## Shared team data
+
+team_api.py routes repository-scoped operations through the same verified
+mailbox transaction. Resolve Git identity before starting the transaction.
+artifacts.py checks the last revision and inserts immutable text in that
+transaction. Only explicitly enabled tools can access team data over MCP.

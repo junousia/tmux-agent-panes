@@ -1,0 +1,45 @@
+import asyncio
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import test_attention
+from agent_panes.headless import Failure, execute
+
+
+class TeamTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        env = patch.dict(os.environ, XDG_STATE_HOME=temp.name)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("HC_TERMINAL_ID", None)
+        async def rpc(method, p):
+            return dict(address=p["terminal"], created_ms=1, state="live", cwd=os.getcwd())
+        mock = patch("agent_panes.headless.CoreRPC.call", side_effect=rpc)
+        mock.start()
+        self.addCleanup(mock.stop)
+        for i, name in enumerate(("lead", "dev", "qa"), 1):
+            self.call("message.bind", name=name, address=f"t{i}")
+            self.call("message.team", name=name, team="app", role="coordinator" if i == 1 else "worker")
+
+    def call(self, method, **kw):
+        return asyncio.run(execute(method, kw))
+
+    def test_artifacts(self):
+        p = dict(team="app", name="plan")
+        self.call("artifact.put", **p, text="first")
+        with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
+            with self.assertRaises(Failure):
+                self.call("artifact.put", **p, text="lost")
+            self.call("artifact.put", **p, text="second", expected=1)
+            self.assertEqual(self.call("artifact.get", name="plan", revision=1)["text"], "first")
+            self.assertEqual(self.call("artifact.list")[0]["author"], "dev")
+            with self.assertRaises(Failure):
+                self.call("artifact.list", team="other")
+        self.call("message.team", name="qa", team="app", role="observer")
+        with patch.dict(os.environ, HC_TERMINAL_ID="t3"):
+            with self.assertRaises(Failure):
+                self.call("artifact.put", name="new", text="no")

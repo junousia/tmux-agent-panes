@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.35.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.36.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -80,6 +80,8 @@ team = "app"
 
 Run `hr architect` to launch in this pane with a bound mailbox.
 `hr profile list` checks the configuration. MCP and wake-ups are opt-in.
+
+Share [versioned plans, decisions and reports](docs/teams.md) across worktrees using `hr artifact`.
 
 ### Agent conversations
 

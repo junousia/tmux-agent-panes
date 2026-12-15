@@ -679,3 +679,16 @@ and accent colors from `ui/theme.py`. Use `Panel.visible_options` for
 list navigation and `Panel.detail_page` for scrollable content. The
 shared panel owns header, hint and keyboard footer placement. Inbox
 actions are shared by native and fallback pickers.
+
+## Agent directory and gateway
+
+The [agent card decision](decisions/002-agent-cards.md) describes the
+trust boundary. `agents/directory.py` joins profile metadata with a Core
+snapshot and mailbox bindings. `api/card_api.py` resolves skill requests
+inside the caller's mailbox transaction. The picker reads its existing
+bridge snapshot and loads card metadata outside the redraw loop.
+
+Only `hr agent serve` loads the optional SDK. `agents/gateway.py` owns the
+loopback transport and in-memory task state. `agents/gateway_mail.py`
+checks the pinned recipient and delivers pull-only requests through the
+local ledger. No gateway process starts with the bridge.

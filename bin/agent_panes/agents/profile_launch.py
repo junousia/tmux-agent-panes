@@ -15,6 +15,26 @@ from agent_panes.shared.errors import Failure
 from agent_panes.storage.task_store import ledger, now
 
 
+def reconnect(previous):
+    name = previous["name"]
+    reason = f"{name} already bound to {previous['address']}. Open hr setup → Mailboxes."
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise ValueError(reason)
+    try:
+        live = asyncio.run(execute("list", {}))
+    except Failure as error:
+        raise ValueError(reason) from error
+    if any((t["address"], t["created_ms"]) == (previous["address"], previous["created_ms"]) for t in live):
+        raise ValueError(reason)
+    print(f"{name} was bound to {previous['address']}, which is no longer live.")
+    try:
+        answer = input("Give this launch access to previous mail and clear related wake routes? [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() not in ("y", "yes"):
+        raise ValueError("Launch cancelled. Mailbox unchanged.")
+
+
 def prepare(profile, argv):
     if os.environ.get("HC_TERMINAL_ID"):
         raise ValueError("Launch profiles from an operator shell outside Core.")
@@ -23,10 +43,19 @@ def prepare(profile, argv):
     membership = {key: profile[key] for key in ("name", "team", "role", "daily")}
     try:
         with ledger(mailbox=True) as store:
+            bound = store.db.execute("SELECT name FROM identities WHERE name=? AND address IS NOT NULL", (name,)).fetchone()
+            previous = mailbox.identity(store.db, name) if bound else None
+    except sqlite3.Error as exc:
+        raise ValueError("Cannot check mailbox binding.") from exc
+    if previous:
+        reconnect(previous)
+        membership["previous"] = previous
+    try:
+        with ledger(mailbox=True) as store:
             db = store.db
             with db:
                 db.execute("DELETE FROM profile_launches WHERE expires<=?", (now(),))
-                if db.execute("SELECT 1 FROM identities WHERE name=? AND address IS NOT NULL", (name,)).fetchone():
+                if not previous and db.execute("SELECT 1 FROM identities WHERE name=? AND address IS NOT NULL", (name,)).fetchone():
                     raise ValueError(f"{name} already bound. Review hr message list before unbinding.")
                 db.execute("INSERT INTO profile_launches VALUES (?,?,?,?)",
                            (token, name, json.dumps(membership), now() + 60000))
@@ -46,6 +75,10 @@ def claim(db, token, term):
         if not row:
             raise ValueError("Missing or expired profile launch. Check Core session and XDG state.")
         membership = json.loads(row[0])
+        previous = membership.pop("previous", None)
+        if previous:
+            mailbox.permit(mailbox.identity(db, membership["name"]) == previous, "Binding changed. Retry from setup.")
+            mailbox.bind(db, "unbind", membership, None)
         mailbox.bind(db, "bind", membership, term)
         teams.assign(db, membership)
         db.execute("DELETE FROM profile_launches WHERE token=?", (token,))

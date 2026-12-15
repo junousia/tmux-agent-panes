@@ -404,7 +404,7 @@ conflicting edits.
 | Alt-b | Retrace jumps to your previous splits, skipping closed panes. | @agent-panes-back-key |
 | W | Toggle the floating Agents monitor in this window. | @agent-panes-monitor-key |
 
-Set binding options before loading the plugin. Use `off` to skip a binding.
+Use `hr setup → Keyboard shortcuts` or set binding options before loading the plugin. Use `off` to skip a binding.
 
 ## Agents dashboard
 
@@ -420,6 +420,7 @@ with the same agent as the list changes. Use **Ctrl-U** to clear the query.
 | Tab | Cycle through status, workspace, repository and ungrouped views |
 | Ctrl-N | Edit the selected agent's display name. Enter saves and Esc cancels. Clear the name to restore the default. |
 | Ctrl-O | Open the actions menu |
+| Ctrl-B | Settings · profiles, mailboxes, teams, shortcuts and notifications |
 | Ctrl-G | Open Git & CI for this agent |
 | Ctrl-W | Browse Git worktrees with tmux-git-workspaces v0.15.0 or later |
 | Ctrl-K | Agent card · workspace, branch, skills, assignments and reported activity |
@@ -767,8 +768,9 @@ daily to 100 message deliveries per UTC day.
 The profile name owns its mailbox. Before the program runs, a short-lived
 bootstrap checks the real Core address and creation timestamp, binds the
 name and assigns its team and role. It then execs the program. A second
-launch cannot take a bound identity. After exit, check `hr message list`
-and explicitly run `hr message unbind reviewer` before transferring history.
+launch cannot take a live identity. After exit, confirm the interactive
+reconnect prompt or review `hr message list` and explicitly run
+`hr message unbind reviewer` before transferring history.
 A failed launch can leave a reservation for up to 60 seconds. Check Agents
 before retrying. Keep the shell and Core server on the same XDG state
 directory and Core session.
@@ -822,7 +824,7 @@ With no selection, example and init include all three workers. The Kiro
 profile runs `kiro-cli chat`. Each alias ends in `-worker` so existing
 commands such as `hr codex` keep their meaning. Init creates a private
 file only if the destination is absent. If you have profiles already,
-copy selected sections from example into your file. MCP, schedules,
+use `hr setup edit` to add profiles. MCP, schedules,
 wake-ups and trigger runners remain off by default.
 
 Check exits 1 on missing required programs, a conflicting hr on PATH,
@@ -929,6 +931,71 @@ keeps tasks and duplicate IDs in memory for up to 1,000 submissions per
 process. Ctrl-C stops the server. A restart loses the A2A task IDs.
 Local mail persists after disconnect, restart or a roughly 30-minute
 result timeout. Check the mailbox before resubmitting work.
+
+## Interactive settings
+
+Run `hr setup` from an operator shell or open **Prefix + A → Ctrl-B**.
+The dashboard includes a shortcut for the selected terminal. Use ↑↓,
+Enter and Esc. Ctrl-U clears a text field. Enter accepts the field.
+Choose Save or press Ctrl-S on a form to commit changes. Esc from a
+form discards the draft. The command `hr setup edit` explicitly requests
+the interactive view. Noninteractive `hr setup` and `hr setup --json`
+keep the check behavior.
+
+### Create your first agent
+
+
+
+1. Choose **Agents & profiles → New profile** and select a program.
+   For Kiro the editor fills in `kiro-cli` and `chat`.
+2. Enter a lowercase alias such as `reviewer`. Pick a team and role.
+   Under Skills, add presets or enter your own skill and tags.
+3. Save, leave Settings and launch `hr reviewer`. The plugin binds the
+   new terminal and applies the profile's role and message limit.
+   Plain `hr codex` still works without setup.
+4. To configure a running agent, select it in Agents and open
+   **Ctrl-B → Selected agent → Create profile**. After saving, confirm
+   the proposed binding. Program arguments and MCP take effect on the
+   next profile launch.
+
+The editor reads the same agents.toml as the CLI. It writes one profile
+at a time, reformats that table and saves the previous file as
+`agents.toml.bak`. Comments inside the edited table can be lost. Other
+profiles keep their original text. Concurrent changes, symlinks and
+unsupported layouts stop the write. Edit managed dotfiles at their source.
+Profiles use Python 3.11 or newer.
+
+### Connect a mailbox
+
+Choose **Mailboxes**, select an unbound live terminal and choose a profile,
+an existing mailbox or a new name. Confirm the recipient, role and team.
+Reusing a mailbox transfers access to its message history. Unbinding
+clears related wake routes and leaves the program running. A live binding
+requires explicit unbinding before transfer. When a previous terminal
+has exited, an interactive profile launch offers to reconnect. Answering
+no cancels the launch. Automated launches continue to refuse a bound name.
+
+**Teams & permissions** changes the current mailbox. Edit the profile too
+if the new role and limits should apply on future launches. **Wake-ups**
+configures manual delivery, approval or a trusted sender, limits and quiet
+hours. Use `hr wake serve` or periodic `hr wake tick` for delivery.
+Changing a route's mode or sender cancels pending wakes.
+
+### Customize tmux
+
+**Keyboard shortcuts** edits the five prefix bindings. Enter a letter,
+`M-a`, `C-g`, `F9`, an arrow key or `off`. An occupied shortcut blocks
+saving. Free it first or choose another. **Notifications** controls
+toast placement and categories. **Appearance** controls dashboard
+grouping, live previews and monitor colors. Reopen the affected view to
+see its new defaults.
+
+The editor saves only changed preferences to `tmux.json` beside
+`agents.toml`, applies them to this tmux server and reloads them on
+plugin startup. Saved preferences override corresponding tmux options.
+To return control to your dotfiles, remove those entries and start
+a fresh tmux server. Use **Diagnostics** or `hr setup check` to check
+paths, available agents and profile errors.
 
 <!-- hr topic: messaging -->
 # Agent mailboxes

@@ -692,3 +692,18 @@ Only `hr agent serve` loads the optional SDK. `agents/gateway.py` owns the
 loopback transport and in-memory task state. `agents/gateway_mail.py`
 checks the pinned recipient and delivers pull-only requests through the
 local ledger. No gateway process starts with the bridge.
+
+## Interactive settings
+
+The dashboard and operator CLI share the settings panel, terminal controls
+and validation. Files under settings own optimistic, serialized writes.
+Profile edits verify the whole TOML document before replacing it. The
+tmux loader reads saved overrides once at startup. The editor checks
+prefix key ownership before changing shortcuts. No polling loop watches
+configuration.
+
+Mailbox actions resolve the Core terminal before acquiring the wake lock,
+then compare the displayed identity in the write transaction. Confirmed
+relaunch carries the previous binding in the one-use launch reservation.
+The new terminal claims it atomically, including wake cleanup. A failed
+reservation or a rejected transfer keeps the previous binding.

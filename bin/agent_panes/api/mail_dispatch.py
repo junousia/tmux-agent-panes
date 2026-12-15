@@ -26,6 +26,13 @@ async def dispatch(action, p, execute):
             raise
         if terminal["state"] != "live" or terminal["address"] != address:
             raise Failure("stale_target", "Expected a live local terminal.")
+    source = None
+    if action == "mission.create" and isinstance(p["nodes"], dict) and any(
+            isinstance(n, dict) and "skill" in n for n in p["nodes"].values()):
+        from agent_panes.api import card_api
+        source = await card_api.prepare(execute)
+        if terminal and (terminal["address"], terminal["created_ms"]) not in source[1]:
+            raise Failure("stale_target", "Mission caller changed during discovery.")
     location = team_api.scope(terminal) if action in team_api.METHODS else None
     try:
         with ledger(mailbox=True) as store:
@@ -39,6 +46,8 @@ async def dispatch(action, p, execute):
                     permit(expected == me, "MCP mailbox does not match the caller.")
                 if action in ("bind", "unbind"):
                     return bind(db, action, p, terminal)
+                if source:
+                    p = card_api.resolve_nodes(db, me, p, source)
                 if location:
                     return team_api.operate(db, me, action, p, location)
                 return operate(db, me, action, p)

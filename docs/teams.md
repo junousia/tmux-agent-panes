@@ -108,3 +108,18 @@ Run only one foreground service of each kind per ledger. Ctrl-C and
 SIGTERM stop schedule, wake and trigger runners. Stopping a runner
 leaves Core agents running. Watch the Runners group in Operations or
 invoke the health API with optional boolean verify.
+
+### Assign by skill
+
+A mission node can specify a [skill ID or tag](profiles.md#agent-cards).
+Choose the team explicitly when operating outside the default team.
+
+```sh
+echo '{"check":{"skill":"api-review","text":"Review API compatibility"}}' |
+  hr mission create "Compatibility check" --team app
+```
+
+Creation requires exactly one eligible live teammate per skill node.
+Add `"to":"architect"` to require a named match. The draft records the
+resolved alias, terminal address and creation timestamp. Later steps
+use that binding even if skills change. Review the draft before dispatch.

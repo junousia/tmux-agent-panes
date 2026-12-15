@@ -44,6 +44,26 @@ def parser():
             sub.add_argument("--timeout", type=int, help="Core wait in seconds, default 60")
         if name == "read":
             sub.add_argument("--lines", type=int, help="History above screen, 0 to 1000")
+    from agent_panes.cli import card_cli
+    card_cli.register(methods)
+    for action in ("find", "card", "delegate"):
+        sub = methods.add_parser(action, help="Local agent directory · " + action)
+        sub.set_defaults(method="agent." + action)
+        sub.add_argument("--json", action="store_true")
+        if action == "card":
+            sub.add_argument("name")
+            continue
+        sub.add_argument("--workspace")
+        sub.add_argument("--team")
+        sub.add_argument("--idle", action="store_true")
+        if action == "find":
+            sub.add_argument("--skill")
+            sub.add_argument("--capability")
+        else:
+            sub.add_argument("skill")
+            sub.add_argument("text")
+            sub.add_argument("--name")
+            sub.add_argument("--parent")
     return command
 
 
@@ -208,6 +228,13 @@ def main(argv):
         return 0
     try:
         method, params = parse(argv)
+        if method in ("export", "import", "serve") and argv[0] == "agent":
+            from agent_panes.cli import card_cli
+            result = card_cli.run(method, params, stdin, execute)
+            if result is None:
+                return 0
+            print(json.dumps(dict(version=1, ok=True, result=result)))
+            return 0
         if method in ("schedule.serve", "wake.serve", "trigger.serve"):
             from agent_panes.automation.runners import serve
             try:

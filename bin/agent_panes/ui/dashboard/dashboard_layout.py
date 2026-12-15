@@ -63,6 +63,12 @@ def searchable(term):
               term.get("checkout"), term.get("repository"), detail_text(term),
               status.get("title"), term.get("title"), status.get("app"), term.get("agent"),
               (term.get("forge") or {}).get("label"))
+    entry = term.get("card_entry")
+    if entry:
+        card = entry["card"]
+        fields += (entry["alias"], entry["team"], entry["role"], card["name"], card["description"])
+        for skill in card["skills"]:
+            fields += (skill["id"], skill["name"], *skill["tags"])
     return unicodedata.normalize("NFC", " ".join(clean(value) for value in fields if value)).casefold()
 
 
@@ -101,6 +107,11 @@ def agent_row(term, selected, width, now_ms, color, highlight):
     checkout = path_name(term.get("checkout") or term.get("cwd"))
     elapsed = age(term, now_ms)
     details = detail_text(term)
+    entry = term.get("card_entry")
+    if entry:
+        name = entry["alias"] + " · " + name
+        skills = ", ".join(s["id"] for s in entry["card"]["skills"])
+        details = " · ".join(filter(None, (entry["team"] + "/" + entry["role"], skills, details)))
     if width >= 46:
         badge = pad(f"{glyph} {label}", 10)
         name_width = min(23, max(10, width // 4))

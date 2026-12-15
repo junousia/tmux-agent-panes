@@ -6,12 +6,13 @@ import re
 import sys
 
 from agent_panes import LAUNCHER
+from agent_panes.agents import cards
 from agent_panes.api import team_api
 
 from agent_panes.cli.routes import RESERVED
 
-TOOLS = ("whoami", "list", "inbox", "sent", "ack", "send", "request", "reply", "result", "thread",
-         "status", "delegate", "forward", "broadcast")
+TOOLS = ("agent.find", "agent.card", "agent.delegate", "whoami", "list", "inbox", "sent", "ack",
+         "send", "request", "reply", "result", "thread", "status", "delegate", "forward", "broadcast")
 
 
 def check(ok, message):
@@ -30,11 +31,13 @@ def config_path():
 def parse(name, fields):
     check(valid_name(name) and name not in RESERVED, f"Invalid or reserved agent name {name}.")
     check(isinstance(fields, dict) and fields.keys() <= {
-        "command", "args", "role", "team", "daily", "mcp", "mcp_python", "tools",
+        "command", "args", "role", "team", "daily", "mcp", "mcp_python", "tools", "name", "description", "version", "skills",
     }, f"Unknown fields in profile {name}.")
-    p = dict({"name": name, "args": [], "team": "default", "role": "worker", "daily": 100,
+    public = cards.metadata(fields, name)
+    launch = {k: v for k, v in fields.items() if k not in public}
+    p = dict({"name": name, "card": public, "args": [], "team": "default", "role": "worker", "daily": 100,
               "mcp": False, "mcp_python": sys.executable,
-              "tools": ["whoami", "inbox", "ack", "reply", "result", "thread", "status"]}, **fields)
+              "tools": ["whoami", "inbox", "ack", "reply", "result", "thread", "status"]}, **launch)
     command = p.get("command")
     check(isinstance(command, str) and command.strip() and "\0" not in command, f"Invalid command for {name}.")
     check(isinstance(p["args"], list) and all(isinstance(a, str) and "\0" not in a for a in p["args"]),

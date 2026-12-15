@@ -108,6 +108,12 @@ team = "app"
 Run `hr architect` to launch in this pane with a bound mailbox.
 `hr profile list` checks the configuration. MCP and wake-ups are opt-in.
 
+In **Prefix + A**, search by team or skill and press **Ctrl-K** to inspect
+the selected [agent card](docs/profiles.md#agent-cards). Use
+`hr agent find --skill python --idle` to discover available teammates.
+[Card exchange and the local A2A gateway](docs/profiles.md#local-a2a-gateway)
+are optional.
+
 Share [versioned plans, decisions and reports](docs/teams.md) across worktrees using `hr artifact`.
 
 [Supervised missions](docs/teams.md#supervised-missions) assign parallel work to bound teammates and collect explicit results for operator review.
@@ -369,6 +375,7 @@ with the same agent as the list changes. Use **Ctrl-U** to clear the query.
 | Ctrl-O | Open the actions menu |
 | Ctrl-G | Open Git & CI for this agent |
 | Ctrl-W | Browse Git worktrees with tmux-git-workspaces v0.15.0 or later |
+| Ctrl-K | Agent card · workspace, branch, skills, assignments and reported activity |
 | Ctrl-P | Operations · agents, missions, tasks, schedules, triggers and mail |
 | Ctrl-F | Conversations · inspect delegated requests and results |
 | Ctrl-E | Automation · saved tasks, schedules, approvals and run history |

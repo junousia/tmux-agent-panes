@@ -67,7 +67,7 @@ def bind(db, action, p, terminal):
     return identity(db, name)
 
 
-def deliver(db, sender, recipient, text, kind="note", parent=None, payload=None, depth=0):
+def deliver(db, sender, recipient, text, kind="note", parent=None, payload=None, depth=0, *, wake=True):
     identity(db, recipient)
     require(sender != recipient, "Choose another mailbox.")
     teams.authorize(db, sender, recipient, kind, depth)
@@ -75,7 +75,7 @@ def deliver(db, sender, recipient, text, kind="note", parent=None, payload=None,
     db.execute("INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,?,?,NULL)",
                (mid, parent["thread_id"] if parent else mid, parent["message_id"] if parent else None,
                 sender, recipient, kind, text, payload, depth, now()))
-    if kind == "request":
+    if kind == "request" and wake:
         wake_policy.enqueue(db, mid, sender, recipient)
     return conversations.decode(db.execute("SELECT * FROM messages WHERE message_id=?", (mid,)).fetchone())
 

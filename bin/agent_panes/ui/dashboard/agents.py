@@ -15,6 +15,7 @@ from agent_panes.forge.panel import ForgePanel
 from agent_panes.ui.panels.task_panel import TaskPanel
 from agent_panes.ui.panels.automation_panel import AutomationPanel
 from agent_panes.ui.panels.message_panel import MessagePanel
+from agent_panes.ui.panels.card_panel import CardPanel, load_cards
 from agent_panes.ui.panels.operations_panel import OperationsPanel
 from agent_panes.shared.ipc import bridge_request, socket_path
 from agent_panes.ui.preview_cache import preview_key
@@ -27,7 +28,8 @@ ACTIONS = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-G", "Git
            ("Tab", "Group", "\t"), ("Ctrl-/", "Preview", "\x1f"), ("Ctrl-L", "Follow", "\x0c"),
            ("Ctrl-Y", "Preview up", "\x19"), ("Ctrl-V", "Preview down", "\x16"),
            ("Ctrl-R", "Refresh", "\x12"), ("Ctrl-E", "Automation", "\x05"),
-           ("Ctrl-F", "Conversations", "\x06"), ("Ctrl-P", "Operations", "\x10"))
+           ("Ctrl-F", "Conversations", "\x06"), ("Ctrl-P", "Operations", "\x10"),
+           ("Ctrl-K", "Agent card", "\x0b"))
 
 
 class Dashboard:
@@ -40,6 +42,9 @@ class Dashboard:
         self.preview = Preview(path, client, self.color, screen.events)
         self.attention = attention
         self.cwd = cwd
+        self.cards = {}
+        self.card_task = None
+        self.card_keys = set()
         self.terms = terms
         self.group = group if group in GROUP_MODES else "status"
         self.follow = follow
@@ -85,6 +90,8 @@ class Dashboard:
         footer = self.notice or "Enter open · Ctrl-S split · Tab group · Ctrl-N rename · Ctrl-L follow · Ctrl-/ preview · Ctrl-O actions"
         if not self.notice and width < len(footer):
             footer = "Enter open · Ctrl-S split · Tab group · Ctrl-O actions"
+        if term and term.get("card_entry") and not self.notice and width >= 68:
+            footer = "Enter open · Ctrl-K card · Ctrl-S split · Tab group · Ctrl-O actions"
         if self.edit is not None:
             footer = self.notice or "Enter save · Empty name restores default · Esc cancel"
         if self.menu is not None:
@@ -229,9 +236,9 @@ class Dashboard:
                 return
             term = next(t for t in self.terms if t["address"] == self.selected)
             return term.get("checkout") or term["cwd"], "worktrees"
-        elif key in ("\x07", "\x14") and self.selected:
+        elif key in ("\x07", "\x14", "\x0b") and self.selected:
             term = next(t for t in self.terms if t["address"] == self.selected)
-            panel = TaskPanel if key == "\x14" else ForgePanel
+            panel = {"\x14": TaskPanel, "\x07": ForgePanel, "\x0b": CardPanel}[key]
             self.panel = panel(term, self.screen.events)
             self.preview.select(None, False)
             self.screen.cells.clear()
@@ -260,11 +267,31 @@ class Dashboard:
         self.terms = [t for t in snapshot["terminals"] if in_checkout(t, self.cwd)
                       and (not self.attention or blocked(t))]
 
+        self.decorate()
+        if self.card_task and self.keys_for_cards() != self.card_keys:
+            self.reload_cards()
+
+    def keys_for_cards(self):
+        return {(t["address"], t.get("created_ms")) for t in self.terms}
+
+    def decorate(self):
+        for term in self.terms:
+            term["card_entry"] = self.cards.get((term["address"], term.get("created_ms")))
+
+    def reload_cards(self):
+        if self.card_task:
+            self.card_task.cancel()
+        self.card_keys = self.keys_for_cards()
+        self.card_task = asyncio.create_task(load_cards(self.screen.events, tuple(self.terms)))
+
     def refresh(self):
         try:
             snapshot = bridge_request("snapshot")
             if snapshot:
+                previous = self.card_task
                 self.update(snapshot)
+                if self.card_task is previous:
+                    self.reload_cards()
         except (OSError, ValueError):
             self.notice = "Bridge reconnecting…"
         self.last_key = None
@@ -274,6 +301,7 @@ class Dashboard:
             async for snapshot in picker_snapshots(path):
                 self.screen.events.put_nowait(("snapshot", snapshot))
 
+        self.reload_cards()
         worker = asyncio.create_task(watch()) if live else None
         try:
             self.draw(True)
@@ -285,6 +313,9 @@ class Dashboard:
                 if isinstance(event, tuple):
                     if event[0] == "snapshot":
                         self.update(event[1])
+                    elif event[0] == "cards" and event[1] is self.card_task:
+                        self.cards = event[2]
+                        self.decorate()
                     elif event[0] is self.panel and self.panel:
                         self.panel.loaded(*event[1:])
                     elif event[0] == "preview" and event[1] == self.preview.serial:
@@ -298,6 +329,8 @@ class Dashboard:
             if self.panel and self.panel.task:
                 self.panel.task.cancel()
             self.preview.select(None, False)
+            if self.card_task:
+                self.card_task.cancel()
             if worker:
                 worker.cancel()
                 await asyncio.gather(worker, return_exceptions=True)

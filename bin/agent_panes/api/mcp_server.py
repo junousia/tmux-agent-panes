@@ -71,10 +71,10 @@ def main(argv):
             validate(dict(name=args.mailbox))
         except Failure as error:
             parser.error(str(error))
-    if any(m.startswith(("message.", "artifact.", "mission.")) for m in args.allow) and not args.mailbox:
+    if any(m.startswith(("agent.", "message.", "artifact.", "mission.")) for m in args.allow) and not args.mailbox:
         parser.error("Use --mailbox NAME to pin the expected identity for mail tools.")
     try:
-        if args.mail_only and (not args.allow or any(not m.startswith(("message.", "artifact.", "mission.")) for m in args.allow)):
+        if args.mail_only and (not args.allow or any(not m.startswith(("agent.", "message.", "artifact.", "mission.")) for m in args.allow)):
             parser.error("--mail-only requires one or more mail operations and excludes other tools.")
         allowed = frozenset(args.allow) if args.mail_only else READ.union(args.allow)
         server = build(allowed, args.mailbox)

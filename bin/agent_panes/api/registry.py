@@ -5,6 +5,9 @@ from agent_panes.api import message_api, team_api
 
 # Required and optional fields are shared with capability discovery.
 METHODS = {
+    "agent.find": ((), ("skill", "capability", "workspace", "team", "idle")),
+    "agent.card": (("name",), ()),
+    "agent.delegate": (("skill", "text"), ("name", "team", "workspace", "parent", "idle")),
     **message_api.METHODS,
     **team_api.METHODS,
     "trigger.add": (("event",), ("task_id", "to", "daily", "address", "cwd", "remote", "gitlab_host", "after")),
@@ -54,6 +57,7 @@ READ = frozenset(("capabilities", "list", "get", "read", "task.list", "task.hist
                   "schedule.list", "workflow.get", "workflow.list"))
 # New methods stay private until explicitly reviewed.
 OPT_IN = frozenset("""
+agent.find agent.card agent.delegate
 artifact.get artifact.history artifact.list artifact.put guard.audit guard.list guard.set
 message.ack message.broadcast message.delegate message.forward message.inbox
 message.list message.reply message.request message.result
@@ -65,6 +69,7 @@ send start task.create task.resolve task.run task.status wait workflow.create wo
 
 # Resolve only the requested subsystem so short-lived clients stay light.
 HANDLERS = {
+    "agent": "api.card_api",
     "trigger": "automation.trigger_rules",
     "wake": "communication.wake",
     "message": "api.mail_dispatch",

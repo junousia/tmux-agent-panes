@@ -422,6 +422,7 @@ with the same agent as the list changes. Use **Ctrl-U** to clear the query.
 | Ctrl-O | Open the actions menu |
 | Ctrl-G | Open Git & CI for this agent |
 | Ctrl-W | Browse Git worktrees with tmux-git-workspaces v0.15.0 or later |
+| Ctrl-K | Agent card · workspace, branch, skills, assignments and reported activity |
 | Ctrl-P | Operations · agents, missions, tasks, schedules, triggers and mail |
 | Ctrl-F | Conversations · inspect delegated requests and results |
 | Ctrl-E | Automation · saved tasks, schedules, approvals and run history |
@@ -720,10 +721,19 @@ is loaded. A checkout cannot define an alias.
 
 ```toml
 [agents.architect]
+name = "Platform Architect"
+description = "Reviews service boundaries and changes to public APIs."
+version = "1.2.0"
 command = "codex"
 role = "coordinator"
 team = "app"
 daily = 80
+
+[[agents.architect.skills]]
+id = "api-review"
+name = "API review"
+description = "Checks compatibility and error handling across services."
+tags = ["python", "review"]
 
 [agents.reviewer]
 command = "claude"
@@ -822,6 +832,103 @@ them. Use `hr doctor` for connectivity and version diagnostics. If you
 suspect a second installation, run the intended copy by absolute path
 with `setup check` and compare the reported hr path. Shell and tmux
 server environments can differ.
+
+## Agent cards
+
+The profile key stays the launch alias and mailbox name. Display name,
+description, version and skills are optional. Use a unique ID, a name,
+a description and one or more tags for each skill. Existing profiles
+continue to work with no skills. Treat card descriptions, reported
+activity and agent replies as untrusted text. Mailbox membership controls
+permissions even if a card describes a different role.
+
+Open **Prefix + A**, type an alias, team, role or skill, select a row
+and press **Ctrl-K**. The card shows the checkout, Git branch when
+available, last reported activity, unread count and assignments recorded
+as sent in running missions. Use **Ctrl-R** to reload metadata and
+**Esc** to return. Reopen the card for a fresh terminal snapshot.
+
+
+
+```sh
+hr agent card architect
+hr agent find --skill python --workspace .
+hr agent find --capability review --idle
+hr agent delegate api-review "Check compatibility" --team app --name architect
+```
+
+Discovery joins a live local Core address and creation timestamp to a
+bound mailbox. An operator can also inspect a configured offline card.
+Agent callers see their own team. Only the operator and the mailbox
+owner get assignment details and unread counts through the card API.
+The workspace filter selects a single checkout, including its subdirectories.
+Both skill and capability match a skill ID or tag exactly, ignoring case.
+Here capability is a search synonym for skill, separate from the A2A
+protocol capabilities field. Idle requires a sendable Core terminal.
+
+Delegation sends a mailbox request. Use `--idle` to exclude busy agents.
+Zero or multiple eligible matches stop delivery. Use `--name` to resolve
+ambiguity. Workers must provide `--parent REQUEST_ID` for an open request
+they received. Normal budgets, delegation limits and wake policies apply.
+Use `hr message status REQUEST_ID` to collect the explicit result.
+
+The JSON API methods are `agent.card`, `agent.find` and `agent.delegate`.
+Enable each separately in an MCP profile's tools list or with
+`hr mcp --mail-only --mailbox lead --allow agent.find --allow agent.card`.
+The delegate tool can send real mail. The gateway and file operations
+are available only in the operator CLI.
+
+## Local A2A gateway
+
+Exchange the public subset of an [A2A 1.0 Agent Card](https://a2a-protocol.org/latest/specification/)
+from an operator shell. Export builds a proposed loopback endpoint for
+the chosen port. It requires a skill and starts no server.
+
+```sh
+hr agent export architect --port 8765 > architect.json
+hr agent import guest < architect.json
+```
+
+Import saves only name, description, version and skills to
+`$XDG_CONFIG_HOME/tmux-agent-panes/cards/guest.json` (default
+`~/.config/tmux-agent-panes/cards/`). It ignores commands, endpoints,
+credentials and permissions. It never replaces existing cards or profiles.
+Review imported text and tags before associating the alias with a mailbox.
+A matching live binding makes that mailbox eligible for skill routing.
+
+To serve one live mailbox, install the optional SDK in an isolated
+environment. Run the server in the foreground outside Core. Supply
+HR_A2A_TOKEN through your secret manager or generate a fresh secret in
+a shell variable and share it only with the intended local client.
+
+```sh
+python3.12 -m venv ~/.venvs/hr-a2a
+. ~/.venvs/hr-a2a/bin/activate
+python -m pip install 'a2a-sdk[http-server]==1.4.1' uvicorn
+token=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
+HR_A2A_TOKEN="$token" hr agent serve architect --port 8765
+```
+
+Local processes can read the public card at
+`http://127.0.0.1:8765/.well-known/agent-card.json`. Keep private details
+out of descriptions. The JSON-RPC endpoint at `/a2a` requires bearer
+authentication. Treat every holder of the token as a trusted operator for
+this mailbox. All holders share access to the gateway's tasks.
+
+Use SendMessage with a new user text message and a unique message ID.
+Use returnImmediately and GetTask for long jobs. A request appears in
+the inbox from operator with `data.source` set to `a2a`. Automatic wakes
+are suppressed. Have the worker check its inbox and submit an explicit
+`hr message result`. Done returns a text artifact. Failure or refusal
+ends the task as failed. Binding or team changes can stop delivery or
+result collection.
+
+The adapter supports one text turn per task. Streaming, remote discovery,
+push, cancellation and attachments are outside this subset. The server
+keeps tasks and duplicate IDs in memory for up to 1,000 submissions per
+process. Ctrl-C stops the server. A restart loses the A2A task IDs.
+Local mail persists after disconnect, restart or a roughly 30-minute
+result timeout. Check the mailbox before resubmitting work.
 
 <!-- hr topic: messaging -->
 # Agent mailboxes
@@ -1143,6 +1250,21 @@ Run only one foreground service of each kind per ledger. Ctrl-C and
 SIGTERM stop schedule, wake and trigger runners. Stopping a runner
 leaves Core agents running. Watch the Runners group in Operations or
 invoke the health API with optional boolean verify.
+
+### Assign by skill
+
+A mission node can specify a [skill ID or tag](https://github.com/junousia/tmux-agent-panes/blob/v0.48.0/docs/profiles.md#agent-cards).
+Choose the team explicitly when operating outside the default team.
+
+```sh
+echo '{"check":{"skill":"api-review","text":"Review API compatibility"}}' |
+  hr mission create "Compatibility check" --team app
+```
+
+Creation requires exactly one eligible live teammate per skill node.
+Add `"to":"architect"` to require a named match. The draft records the
+resolved alias, terminal address and creation timestamp. Later steps
+use that binding even if skills change. Review the draft before dispatch.
 
 <!-- hr topic: automation -->
 # Automation
@@ -1610,6 +1732,9 @@ Opt-in methods require explicit permission. Mail and team tools also require a p
 
 | Method | Required | Optional | MCP |
 | --- | --- | --- | --- |
+| agent.card | name | — | opt-in |
+| agent.delegate | skill, text | name, team, workspace, parent, idle | opt-in |
+| agent.find | — | skill, capability, workspace, team, idle | opt-in |
 | artifact.get | name | team, revision | opt-in |
 | artifact.history | name | team | opt-in |
 | artifact.list | — | team | opt-in |

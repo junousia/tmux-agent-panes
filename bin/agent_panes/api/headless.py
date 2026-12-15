@@ -18,6 +18,7 @@ def summary(term):
     status = term.get("status") or {}
     return dict(address=term["address"], created_ms=term["created_ms"], name=clean(agent_name(term)),
                 cwd=term["cwd"], state=term["state"], status=status.get("state"),
+                activity=clean(status.get("msg") or status.get("title") or term.get("title") or ""),
                 app=status.get("app"), turn=term.get("turn"), exit_code=term.get("exit_code"),
                 can_send=bool(eligible(term)))
 

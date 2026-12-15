@@ -84,7 +84,7 @@ Read docs/profiles.md and the wake-up section of docs/messaging.md before
 changing profile startup or delivery. Preserve the literal hr -- escape,
 single-use profile authorization and explicit binding transfers. Wake-up
 notices may include only a generated request ID and fixed instructions.
-Keep wake controls outside MCP and profile tools scoped to explicit mail, artifact and mission permissions.
+Keep wake controls outside MCP and profile tools scoped to explicit directory, mail, artifact and mission permissions.
 
 Read docs/triggers.md when changing event rules. Use a private Core
 subscription and simulated provider transitions. Cover initial baselines,

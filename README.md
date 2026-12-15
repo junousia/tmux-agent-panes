@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.49.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.50.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -33,6 +33,12 @@ run-shell '~/.local/share/tmux-agent-panes/tmux-agent-panes.tmux'
 ```
 
 ### Check your installation
+
+Open **`hr setup`** in a terminal for [interactive settings](docs/profiles.md#interactive-settings).
+From the Agents dashboard press **Ctrl-B** to configure the selected
+agent, manage mailboxes, or change shortcuts, notifications and colors.
+
+![Interactive settings](docs/screenshots/settings.png)
 
 Run `hr setup check` to see which executables this shell selects.
 For an optional [worker profile](docs/profiles.md#first-time-setup)
@@ -357,7 +363,7 @@ conflicting edits.
 | Alt-b | Retrace jumps to your previous splits, skipping closed panes. | @agent-panes-back-key |
 | W | Toggle the floating Agents monitor in this window. | @agent-panes-monitor-key |
 
-Set binding options before loading the plugin. Use `off` to skip a binding.
+Use `hr setup → Keyboard shortcuts` or set binding options before loading the plugin. Use `off` to skip a binding.
 
 ## Agents dashboard
 
@@ -373,6 +379,7 @@ with the same agent as the list changes. Use **Ctrl-U** to clear the query.
 | Tab | Cycle through status, workspace, repository and ungrouped views |
 | Ctrl-N | Edit the selected agent's display name. Enter saves and Esc cancels. Clear the name to restore the default. |
 | Ctrl-O | Open the actions menu |
+| Ctrl-B | Settings · profiles, mailboxes, teams, shortcuts and notifications |
 | Ctrl-G | Open Git & CI for this agent |
 | Ctrl-W | Browse Git worktrees with tmux-git-workspaces v0.15.0 or later |
 | Ctrl-K | Agent card · workspace, branch, skills, assignments and reported activity |

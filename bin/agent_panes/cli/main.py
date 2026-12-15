@@ -81,6 +81,8 @@ def main(args):
     if args[:1] == ["doctor"]:
         sys.exit("Usage: hr doctor [--json]")
     if args == ["bind-overlay-clicks"]:
+        from agent_panes.settings.tmux_options import install
+        install()
         return bind_overlay_clicks()
     if len(args) == 4 and args[0] == "open-toast":
         client, pid, toast = args[1:]

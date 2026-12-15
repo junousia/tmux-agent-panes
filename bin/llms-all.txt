@@ -1,4 +1,4 @@
-# tmux-agent-panes v0.49.0
+# tmux-agent-panes v0.50.0
 
 > Use hr to inspect local Herdr Core terminals, coordinate bound agents and run tasks.
 > tmux provides the interactive interface. Headless commands also work outside tmux.
@@ -15,20 +15,20 @@
 
 ## Guides
 
-- [headless](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/headless.md) — Inspect terminals, start agents, send input, run saved tasks and handle retries
-- [interactive](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/README.md#quick-start) — Launch in tmux, navigate panes, inspect GitHub and GitLab checks and manage attention
-- [profiles](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/profiles.md) — Configure Codex, Claude or Kiro workers and mailbox permissions
-- [messaging](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/messaging.md) — Exchange requests, acknowledge messages, report results and configure wakes
-- [teams](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/teams.md) — Share artifacts, supervise missions and inspect operations and runner health
-- [automation](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/automation.md) — Schedule tasks, run workflows, apply repository budgets and configure MCP
-- [triggers](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/triggers.md) — React to Core and forge events with explicit delivery rules
-- [troubleshooting](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/troubleshooting.md) — Diagnose PATH, bridge, Core and attachment problems
-- [api](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/bin/agent_panes/api/registry.py) — Run `hr --llms api` for every method, field and MCP permission
-- [Interactive commands and keybindings](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/README.md)
+- [headless](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/headless.md) — Inspect terminals, start agents, send input, run saved tasks and handle retries
+- [interactive](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/README.md#quick-start) — Launch in tmux, navigate panes, inspect GitHub and GitLab checks and manage attention
+- [profiles](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/profiles.md) — Configure Codex, Claude or Kiro workers and mailbox permissions
+- [messaging](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/messaging.md) — Exchange requests, acknowledge messages, report results and configure wakes
+- [teams](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/teams.md) — Share artifacts, supervise missions and inspect operations and runner health
+- [automation](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/automation.md) — Schedule tasks, run workflows, apply repository budgets and configure MCP
+- [triggers](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/triggers.md) — React to Core and forge events with explicit delivery rules
+- [troubleshooting](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/troubleshooting.md) — Diagnose PATH, bridge, Core and attachment problems
+- [api](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/bin/agent_panes/api/registry.py) — Run `hr --llms api` for every method, field and MCP permission
+- [Interactive commands and keybindings](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/README.md)
 
 ## Full reference
 
-- [llms-all.txt](https://raw.githubusercontent.com/junousia/tmux-agent-panes/v0.49.0/bin/llms-all.txt) — Same content as `hr --llms all`
+- [llms-all.txt](https://raw.githubusercontent.com/junousia/tmux-agent-panes/v0.50.0/bin/llms-all.txt) — Same content as `hr --llms all`
 
 <!-- hr topic: headless -->
 # Headless API v1
@@ -197,7 +197,7 @@ independent evidence. Avoid repeating a send based on idle alone.
 
 ## Automation milestones
 
-See [automation](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/automation.md) for implemented milestones.
+See [automation](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/automation.md) for implemented milestones.
 
 | Target | Scope | Acceptance check |
 | --- | --- | --- |
@@ -232,7 +232,7 @@ Run `hr --version` to see which plugin your shell uses, even outside tmux.
 Inside tmux, `hr doctor` compares that installation with the running bridge
 and reports tool versions, Core readiness and live update counters.
 Use `hr doctor --json` for scripts.
-See [diagnosing picker load](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/troubleshooting.md#diagnosing-picker-load).
+See [diagnosing picker load](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/troubleshooting.md#diagnosing-picker-load).
 
 ### Agent commands
 
@@ -286,7 +286,7 @@ hr forge t3 --unwatch   # stop watching that checkout
 The same status appears in [tmux-git-workspaces](https://github.com/junousia/tmux-git-workspaces)
 v0.14.0 and newer. A watch lasts until you stop it, the bridge restarts,
 or the next refresh detects a different branch or project. See the
-[setup, limitations and roadmap](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/forge.md).
+[setup, limitations and roadmap](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/forge.md).
 
 ### Review and pipeline alerts
 
@@ -301,7 +301,7 @@ an alert only changes your Inbox.
 A watch started without an address links to the only live agent in the
 checkout, if there is one. With no clear target, the Inbox shows a checkout
 alert. Set `@agent-panes-toast-forge off` to silence these toasts while
-keeping Inbox updates. See [alert behavior and limits](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/forge.md#alerts).
+keeping Inbox updates. See [alert behavior and limits](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/forge.md#alerts).
 
 ### Optional CI investigations
 
@@ -322,7 +322,7 @@ The watch stays active. The agent retains its usual permissions.
 
 
 
-See [scope, rate limits and audit history](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/forge.md#ci-automation).
+See [scope, rate limits and audit history](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/forge.md#ci-automation).
 
 ### Git & CI in Agents
 
@@ -404,7 +404,7 @@ conflicting edits.
 | Alt-b | Retrace jumps to your previous splits, skipping closed panes. | @agent-panes-back-key |
 | W | Toggle the floating Agents monitor in this window. | @agent-panes-monitor-key |
 
-Set binding options before loading the plugin. Use `off` to skip a binding.
+Use `hr setup → Keyboard shortcuts` or set binding options before loading the plugin. Use `off` to skip a binding.
 
 ## Agents dashboard
 
@@ -420,6 +420,7 @@ with the same agent as the list changes. Use **Ctrl-U** to clear the query.
 | Tab | Cycle through status, workspace, repository and ungrouped views |
 | Ctrl-N | Edit the selected agent's display name. Enter saves and Esc cancels. Clear the name to restore the default. |
 | Ctrl-O | Open the actions menu |
+| Ctrl-B | Settings · profiles, mailboxes, teams, shortcuts and notifications |
 | Ctrl-G | Open Git & CI for this agent |
 | Ctrl-W | Browse Git worktrees with tmux-git-workspaces v0.15.0 or later |
 | Ctrl-K | Agent card · workspace, branch, skills, assignments and reported activity |
@@ -493,7 +494,7 @@ set -g @agent-panes-preview-live on
 `@agent-panes-group` accepts `status` (default), `workspace`, `repository`
 or `none`. Use `set -g @agent-panes-picker-live off` for a snapshot on open.
 The native dashboard requires a 0.10 or newer bridge. Older bridges and
-`set -g @agent-panes-ui fzf` use the [classic picker](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/screenshots/agents.png).
+`set -g @agent-panes-ui fzf` use the [classic picker](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/screenshots/agents.png).
 
 The classic Agents and Attention pickers
 follow events with fzf 0.73 or newer. Their live preview cache keeps one
@@ -548,7 +549,7 @@ pan with **← / →** and press **Esc** to go back one level.
 The bridge keeps job lists for up to 200 alerts in memory. After a restart,
 use `hr forge --ci` for current checks and start a new watch for future alerts.
 The viewer shows up to 200 lines. **Logs may contain secrets even after
-redaction.** See [job inspection limits](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/forge.md#job-inspection).
+redaction.** See [job inspection limits](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/forge.md#job-inspection).
 
 ### Investigate a job or review thread
 
@@ -568,7 +569,7 @@ or GitLab discussions. Open a thread or job log and press **Ctrl-D**.
 
 New agents start in Core without taking focus. Open **prefix + A** to attach.
 The prompt asks for read-only investigation. The agent retains its usual
-permissions. See [investigation limits and cleanup](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/forge.md#investigations).
+permissions. See [investigation limits and cleanup](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/forge.md#investigations).
 
 ### Shell commands
 
@@ -630,7 +631,7 @@ that may be sensitive. A new tmux server starts with separate state.
 Choose a compact count, waiting-only panel or expanded list with all live
 agents. You can also choose a corner, set the maximum dimensions or open
 the panel automatically when an agent needs input.
-See [monitor options and examples](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/monitor.md).
+See [monitor options and examples](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/monitor.md).
 
 On tmux 3.8 or newer, press **`prefix + W`** (uppercase) to toggle a live summary in the
 lower-right corner. It stays open in that window, including over a zoomed
@@ -751,7 +752,7 @@ team = "app"
 ```
 
 Replace the example interpreter with one containing the [optional MCP
-SDK](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/automation.md#mcp), or omit the three MCP settings for CLI-only access.
+SDK](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/automation.md#mcp), or omit the three MCP settings for CLI-only access.
 Run `hr profile list` to validate all profiles. Use `hr profile show reviewer`
 to inspect one. These commands show local configuration in JSON. Keep secrets
 out of arguments. Use a single executable name or path for command and an
@@ -767,8 +768,9 @@ daily to 100 message deliveries per UTC day.
 The profile name owns its mailbox. Before the program runs, a short-lived
 bootstrap checks the real Core address and creation timestamp, binds the
 name and assigns its team and role. It then execs the program. A second
-launch cannot take a bound identity. After exit, check `hr message list`
-and explicitly run `hr message unbind reviewer` before transferring history.
+launch cannot take a live identity. After exit, confirm the interactive
+reconnect prompt or review `hr message list` and explicitly run
+`hr message unbind reviewer` before transferring history.
 A failed launch can leave a reservation for up to 60 seconds. Check Agents
 before retrying. Keep the shell and Core server on the same XDG state
 directory and Core session.
@@ -793,7 +795,7 @@ The pinned adapter refuses a mismatched caller.
 ## Wake a reviewer
 
 From a separate operator shell after binding both agents, configure
-[optional wake-ups](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/messaging.md#optional-wake-ups).
+[optional wake-ups](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/messaging.md#optional-wake-ups).
 
 ```sh
 hr wake set reviewer auto --sender architect --daily 4 --quiet 22:00-07:00
@@ -822,7 +824,7 @@ With no selection, example and init include all three workers. The Kiro
 profile runs `kiro-cli chat`. Each alias ends in `-worker` so existing
 commands such as `hr codex` keep their meaning. Init creates a private
 file only if the destination is absent. If you have profiles already,
-copy selected sections from example into your file. MCP, schedules,
+use `hr setup edit` to add profiles. MCP, schedules,
 wake-ups and trigger runners remain off by default.
 
 Check exits 1 on missing required programs, a conflicting hr on PATH,
@@ -930,6 +932,71 @@ process. Ctrl-C stops the server. A restart loses the A2A task IDs.
 Local mail persists after disconnect, restart or a roughly 30-minute
 result timeout. Check the mailbox before resubmitting work.
 
+## Interactive settings
+
+Run `hr setup` from an operator shell or open **Prefix + A → Ctrl-B**.
+The dashboard includes a shortcut for the selected terminal. Use ↑↓,
+Enter and Esc. Ctrl-U clears a text field. Enter accepts the field.
+Choose Save or press Ctrl-S on a form to commit changes. Esc from a
+form discards the draft. The command `hr setup edit` explicitly requests
+the interactive view. Noninteractive `hr setup` and `hr setup --json`
+keep the check behavior.
+
+### Create your first agent
+
+
+
+1. Choose **Agents & profiles → New profile** and select a program.
+   For Kiro the editor fills in `kiro-cli` and `chat`.
+2. Enter a lowercase alias such as `reviewer`. Pick a team and role.
+   Under Skills, add presets or enter your own skill and tags.
+3. Save, leave Settings and launch `hr reviewer`. The plugin binds the
+   new terminal and applies the profile's role and message limit.
+   Plain `hr codex` still works without setup.
+4. To configure a running agent, select it in Agents and open
+   **Ctrl-B → Selected agent → Create profile**. After saving, confirm
+   the proposed binding. Program arguments and MCP take effect on the
+   next profile launch.
+
+The editor reads the same agents.toml as the CLI. It writes one profile
+at a time, reformats that table and saves the previous file as
+`agents.toml.bak`. Comments inside the edited table can be lost. Other
+profiles keep their original text. Concurrent changes, symlinks and
+unsupported layouts stop the write. Edit managed dotfiles at their source.
+Profiles use Python 3.11 or newer.
+
+### Connect a mailbox
+
+Choose **Mailboxes**, select an unbound live terminal and choose a profile,
+an existing mailbox or a new name. Confirm the recipient, role and team.
+Reusing a mailbox transfers access to its message history. Unbinding
+clears related wake routes and leaves the program running. A live binding
+requires explicit unbinding before transfer. When a previous terminal
+has exited, an interactive profile launch offers to reconnect. Answering
+no cancels the launch. Automated launches continue to refuse a bound name.
+
+**Teams & permissions** changes the current mailbox. Edit the profile too
+if the new role and limits should apply on future launches. **Wake-ups**
+configures manual delivery, approval or a trusted sender, limits and quiet
+hours. Use `hr wake serve` or periodic `hr wake tick` for delivery.
+Changing a route's mode or sender cancels pending wakes.
+
+### Customize tmux
+
+**Keyboard shortcuts** edits the five prefix bindings. Enter a letter,
+`M-a`, `C-g`, `F9`, an arrow key or `off`. An occupied shortcut blocks
+saving. Free it first or choose another. **Notifications** controls
+toast placement and categories. **Appearance** controls dashboard
+grouping, live previews and monitor colors. Reopen the affected view to
+see its new defaults.
+
+The editor saves only changed preferences to `tmux.json` beside
+`agents.toml`, applies them to this tmux server and reloads them on
+plugin startup. Saved preferences override corresponding tmux options.
+To return control to your dotfiles, remove those entries and start
+a fresh tmux server. Use **Diagnostics** or `hr setup check` to check
+paths, available agents and profile errors.
+
 <!-- hr topic: messaging -->
 # Agent mailboxes
 
@@ -983,7 +1050,7 @@ hr mcp --mailbox claude --allow message.inbox --allow message.ack \
 As of v0.32 the MCP adapter requires a pinned mailbox whenever mail tools
 are enabled. The name must match the calling terminal. It cannot select
 another identity. Keep operator tools out of agent clients. See the
-[MCP setup guide](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/automation.md#mcp) for installation. Tool names use
+[MCP setup guide](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/automation.md#mcp) for installation. Tool names use
 underscores, e.g. hr_message_result takes
 `{"params":{"message_id":"…","status":"done","text":"Reviewed"}}`.
 
@@ -1205,7 +1272,7 @@ Already delivered requests and processes may continue. A running mission
 can wait indefinitely for a missing result.
 
 Workers receive mailbox requests. Respond with `hr message result` as
-described in [messaging](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/messaging.md). Only explicit done results unlock
+described in [messaging](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/messaging.md). Only explicit done results unlock
 dependents. Failed or declined prerequisites skip descendants. Each
 dependent gets the first 128 characters of each prerequisite report and
 a result ID. Share larger findings through a named artifact. The owner
@@ -1253,7 +1320,7 @@ invoke the health API with optional boolean verify.
 
 ### Assign by skill
 
-A mission node can specify a [skill ID or tag](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/profiles.md#agent-cards).
+A mission node can specify a [skill ID or tag](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/profiles.md#agent-cards).
 Choose the team explicitly when operating outside the default team.
 
 ```sh
@@ -1269,11 +1336,11 @@ use that binding even if skills change. Review the draft before dispatch.
 <!-- hr topic: automation -->
 # Automation
 
-For event-based rules, see [trigger setup and limits](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/triggers.md).
+For event-based rules, see [trigger setup and limits](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/triggers.md).
 
 ## Recurring schedules
 
-Use Python 3.9+ with system time zone data. Start with a trusted [saved task](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/headless.md#persistent-tasks).
+Use Python 3.9+ with system time zone data. Start with a trusted [saved task](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/headless.md#persistent-tasks).
 All examples use the same local Core environment as task creation.
 
 ```sh
@@ -1418,7 +1485,7 @@ start or send. Only expose existing commands you trust.
 
 Use `hr trigger` in an operator shell outside Core. A trigger observes one
 source and performs one action. Definitions persist in the same local
-ledger as [saved tasks](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/headless.md#persistent-tasks). Use the same Core
+ledger as [saved tasks](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/headless.md#persistent-tasks). Use the same Core
 session, socket variables and XDG environment throughout.
 
 ## First rule
@@ -1480,7 +1547,7 @@ id=$(hr task create -- /bin/sh -c 'make test' | jq -er .result.task_id)
 hr trigger add agent.exited --address t1 --task-id "$id"
 ```
 
-For forge events, choose a task or a named [mailbox](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/messaging.md).
+For forge events, choose a task or a named [mailbox](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/messaging.md).
 For example, after binding a reviewer in the same Core session, run
 these from the checkout being reviewed.
 
@@ -1497,7 +1564,7 @@ Requests are sent as operator with a fixed instruction, source identity
 and numeric review or comment references. CI requests include a revision
 when available. Provider titles, bodies and logs stay out of automatic
 mail. A changed binding blocks delivery. Review the recipient's
-[wake settings](https://github.com/junousia/tmux-agent-panes/blob/v0.49.0/docs/messaging.md#optional-wake-ups) first. A trusted operator
+[wake settings](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/messaging.md#optional-wake-ups) first. A trusted operator
 route can wake the model and incur cost. Agent events cannot send mail.
 The operator can also inspect requests via **prefix + A → Ctrl-F**.
 

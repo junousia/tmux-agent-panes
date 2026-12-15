@@ -11,6 +11,7 @@ from agent_panes.api import team_api
 
 from agent_panes.cli.routes import RESERVED
 
+DEFAULT_TOOLS = ("whoami", "inbox", "ack", "reply", "result", "thread", "status")
 TOOLS = ("agent.find", "agent.card", "agent.delegate", "whoami", "list", "inbox", "sent", "ack",
          "send", "request", "reply", "result", "thread", "status", "delegate", "forward", "broadcast")
 
@@ -37,7 +38,7 @@ def parse(name, fields):
     launch = {k: v for k, v in fields.items() if k not in public}
     p = dict({"name": name, "card": public, "args": [], "team": "default", "role": "worker", "daily": 100,
               "mcp": False, "mcp_python": sys.executable,
-              "tools": ["whoami", "inbox", "ack", "reply", "result", "thread", "status"]}, **launch)
+              "tools": list(DEFAULT_TOOLS)}, **launch)
     command = p.get("command")
     check(isinstance(command, str) and command.strip() and "\0" not in command, f"Invalid command for {name}.")
     check(isinstance(p["args"], list) and all(isinstance(a, str) and "\0" not in a for a in p["args"]),

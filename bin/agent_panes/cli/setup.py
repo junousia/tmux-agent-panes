@@ -1,4 +1,4 @@
-"""Offline onboarding for user-owned profiles."""
+"""Interactive settings and offline checks for user-owned profiles."""
 import argparse
 import json
 import os
@@ -44,6 +44,11 @@ def inspect():
     except (OSError, ValueError) as exc:
         errors.append(f"Fix {profiles.config_path()} ({exc}).")
         configured = {}
+    from agent_panes.settings import tmux_options
+    try:
+        tmux_options.saved(tmux_options.files.read(tmux_options.path()))
+    except (OSError, ValueError) as exc:
+        errors.append(f"Fix {tmux_options.path()} ({exc}).")
     commands = {}
     for name, profile in configured.items():
         commands[name] = shutil.which(profile["command"])
@@ -57,11 +62,22 @@ def inspect():
 
 
 def main(args):
-    parser = argparse.ArgumentParser(prog="hr setup")
-    parser.add_argument("action", choices=("check", "example", "init"), nargs="?", default="check")
+    parser = argparse.ArgumentParser(prog="hr setup", description="Open settings in a terminal or run an offline check.")
+    parser.add_argument("action", choices=("check", "example", "init", "edit"), nargs="?")
     parser.add_argument("--agent", action="append", choices=AGENTS)
     parser.add_argument("--json", action="store_true")
     opts = parser.parse_args(args)
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if opts.action == "edit" or (not args and interactive):
+        if not interactive or opts.json or opts.agent:
+            parser.error("Use hr setup edit in an interactive terminal without additional flags.")
+        if os.environ.get("HC_TERMINAL_ID"):
+            parser.error("Run hr setup from an operator shell outside Core.")
+        import asyncio
+        from agent_panes.ui.panels.settings_panel import run
+        return asyncio.run(run(inspect))
+    if opts.action is None:
+        opts.action = "check"
     if opts.action != "check":
         if opts.json:
             parser.error("--json requires check")
@@ -75,7 +91,7 @@ def main(args):
         try:
             create(path, content)
         except FileExistsError:
-            parser.error(f"{path} already exists. Use hr setup example to merge manually.")
+            parser.error(f"{path} already exists. Use hr setup edit to add profiles.")
         except OSError as exc:
             parser.error(str(exc))
         print(f"Created {path}. Run hr setup check.")

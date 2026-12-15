@@ -29,7 +29,7 @@ ACTIONS = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-G", "Git
            ("Ctrl-Y", "Preview up", "\x19"), ("Ctrl-V", "Preview down", "\x16"),
            ("Ctrl-R", "Refresh", "\x12"), ("Ctrl-E", "Automation", "\x05"),
            ("Ctrl-F", "Conversations", "\x06"), ("Ctrl-P", "Operations", "\x10"),
-           ("Ctrl-K", "Agent card", "\x0b"))
+           ("Ctrl-K", "Agent card", "\x0b"), ("Ctrl-B", "Settings", "\x02"))
 
 
 class Dashboard:
@@ -92,6 +92,8 @@ class Dashboard:
             footer = "Enter open · Ctrl-S split · Tab group · Ctrl-O actions"
         if term and term.get("card_entry") and not self.notice and width >= 68:
             footer = "Enter open · Ctrl-K card · Ctrl-S split · Tab group · Ctrl-O actions"
+        if not self.notice and width >= len(footer) + 18:
+            footer += " · Ctrl-B settings"
         if self.edit is not None:
             footer = self.notice or "Enter save · Empty name restores default · Esc cancel"
         if self.menu is not None:
@@ -221,6 +223,16 @@ class Dashboard:
         elif key == "\x0f":
             self.menu = 0
             self.menu_agent = self.selected
+        elif key == "\x02":
+            if os.environ.get("HC_TERMINAL_ID"):
+                self.notice = "Open settings from an operator shell."
+                return
+            from agent_panes.cli.setup import inspect
+            from agent_panes.ui.panels.settings_panel import Settings
+            term = next((t for t in self.terms if t["address"] == self.selected), None)
+            self.panel = Settings(self.screen.events, inspect, term)
+            self.preview.select(None, False)
+            self.screen.cells.clear()
         elif key == "\x10":
             self.panel = OperationsPanel(self.screen.events, lambda: self.terms)
             self.preview.select(None, False)

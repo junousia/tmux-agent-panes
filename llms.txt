@@ -21,6 +21,7 @@
 - [messaging](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/messaging.md) — Exchange requests, acknowledge messages, report results and configure wakes
 - [teams](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/teams.md) — Share artifacts, supervise missions and inspect operations and runner health
 - [automation](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/automation.md) — Schedule tasks, run workflows, apply repository budgets and configure MCP
+- [watchers](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/watchers.md) — Run scheduled checks and route new alerts to agent mailboxes
 - [triggers](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/triggers.md) — React to Core and forge events with explicit delivery rules
 - [troubleshooting](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/docs/troubleshooting.md) — Diagnose PATH, bridge, Core and attachment problems
 - [api](https://github.com/junousia/tmux-agent-panes/blob/v0.50.0/bin/agent_panes/api/registry.py) — Run `hr --llms api` for every method, field and MCP permission

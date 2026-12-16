@@ -54,7 +54,7 @@ def collect(verify=False):
     if type(verify) is not bool:
         raise Failure("invalid_request", "Expected boolean verify.")
     result = dict(sampled_ms=now())
-    for key, names in (("automation", ("schedule", "trigger")), ("mail", ("wake",))):
+    for key, names in (("automation", ("schedule", "trigger")), ("mail", ("wake", "watcher"))):
         try:
             with ledger(mailbox=key == "mail") as store:
                 result[key] = inspect(store, names, verify)

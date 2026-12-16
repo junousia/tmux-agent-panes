@@ -49,3 +49,17 @@ class MigrationTest(unittest.TestCase):
         self.db.execute("PRAGMA user_version=2")
         with self.assertRaises(Failure):
             migrate(self.db, mailbox=False)
+
+    def test_watcher_upgrade(self):
+        self.fixture("29")
+        with patch.dict(STEPS, mail=STEPS["mail"][:1]):
+            migrate(self.db, mailbox=True)
+        self.assertEqual(revision(self.db, "mail"), 1)
+        with patch.dict(STEPS, mail=STEPS["mail"] + (("INVALID SQL",),)):
+            with self.assertRaises(sqlite3.Error):
+                migrate(self.db, mailbox=True)
+        self.assertEqual(revision(self.db, "mail"), 1)
+        migrate(self.db, mailbox=True)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM watcher_jobs").fetchone(), (0,))
+        with patch.dict(STEPS, mail=STEPS["mail"][:1]), self.assertRaises(Failure):
+            migrate(self.db, mailbox=True)

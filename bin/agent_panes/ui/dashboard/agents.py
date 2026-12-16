@@ -166,7 +166,20 @@ class Dashboard:
         if key in ("\x03", "\x04"):
             return False
         if self.panel:
+            if isinstance(self.panel, AutomationPanel) and key == "\x17" and not self.panel.task:
+                if os.environ.get("HC_TERMINAL_ID"):
+                    self.panel.notice = "Use an operator shell for watchers."
+                    return
+                from agent_panes.ui.panels.watcher_panel import Watchers
+                self.panel = Watchers(self.screen.events)
+                self.screen.cells.clear()
+                return
             if self.panel.handle(key) == "back":
+                from agent_panes.ui.panels.watcher_panel import Watchers
+                if isinstance(self.panel, Watchers):
+                    self.panel = AutomationPanel(self.screen.events)
+                    self.screen.cells.clear()
+                    return
                 self.panel = None
                 self.screen.cells.clear()
                 self.refresh()

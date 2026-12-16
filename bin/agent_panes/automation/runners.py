@@ -14,7 +14,7 @@ async def ticks(params, method):
     while True:
         try:
             result = await execute(method, params)
-            if result and (method == "schedule.tick" or previous != result):
+            if result and (method in ("schedule.tick", "watcher.tick") or previous != result):
                 print(json.dumps(dict(version=1, ok=True, result=result)), flush=True)
             previous = result
         except Failure as error:
@@ -28,7 +28,7 @@ async def worker(name, params):
         from agent_panes.automation.trigger_rules import dispatch
         return await dispatch("serve", params, execute)
     try:
-        with ledger(mailbox=name == "wake") as store:
+        with ledger(mailbox=name in ("wake", "watcher")) as store:
             with store.lock(name + "-runner"):
                 await ticks(params, name + ".tick")
     except sqlite3.Error as error:

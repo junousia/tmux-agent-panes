@@ -49,6 +49,12 @@ def inspect():
         tmux_options.saved(tmux_options.files.read(tmux_options.path()))
     except (OSError, ValueError) as exc:
         errors.append(f"Fix {tmux_options.path()} ({exc}).")
+    from agent_panes.automation.watchers import config as watchers
+    from agent_panes.shared.errors import Failure
+    try:
+        watchers.load()
+    except (OSError, ValueError, Failure) as exc:
+        errors.append(f"Fix {watchers.path()} ({exc}).")
     commands = {}
     for name, profile in configured.items():
         commands[name] = shutil.which(profile["command"])

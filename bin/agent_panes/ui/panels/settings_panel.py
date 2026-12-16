@@ -5,7 +5,7 @@ import os
 from agent_panes.settings import mail, profile_file, tmux_options as opts
 from agent_panes.shared.formatting import picker_color
 from agent_panes.ui.components.screen import Screen
-from agent_panes.ui.panels import mail_editor, profile_editor
+from agent_panes.ui.panels import mail_editor, profile_editor, watcher_panel
 from agent_panes.ui.panels.settings_menu import Menu
 from agent_panes.ui.theme import palette
 
@@ -27,6 +27,7 @@ class Settings(Menu):
                 ("Notifications", "Toast style and events", lambda: self.options_page("Notifications")),
                 ("Wake-ups", "Delivery and quiet hours", lambda: mail_editor.open_mail(self, self.selected, "Wake-ups")),
                 ("Appearance", "Grouping, preview and colors", lambda: self.options_page("Appearance")),
+                ("Watchers", "Conditional checks and alert routing", lambda: watcher_panel.open_page(self)),
                 ("Diagnostics", "Paths and configuration", self.diagnostics)]
         if self.term:
             rows.insert(0, ("Selected agent", mail_editor.describe(self.term), self.configure))

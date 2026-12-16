@@ -6,6 +6,8 @@ local Core terminals across all sessions on the current tmux server.
 
 ![Native Agents dashboard with status groups and a terminal preview](docs/screenshots/dashboard.png)
 
+[Project wiki](docs/wiki/index.md) · [Upstream status](docs/wiki/upstream-status.md) · [Roadmap](docs/wiki/roadmap.md)
+
 ## Install
 
 Requires tmux 3.6+, [Herdr Core](https://github.com/herdrdev/herdr-core#install)

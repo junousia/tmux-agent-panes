@@ -1,0 +1,60 @@
+name: Check Herdr Core
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: wiki-upstream
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.repository == 'junousia/tmux-agent-panes' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+      - name: Check tagged RPC contract and tracked GitHub items
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B tools/check_upstream.py
+          page=docs/wiki/upstream-status.md
+          cat "$page" >> "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet -- "$page"; then
+            echo "Upstream unchanged."
+            exit 0
+          fi
+          git diff -U0 -- "$page" > "$RUNNER_TEMP/changes"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$page"
+          git commit -m 'Refresh Herdr Core compatibility status' -- "$page"
+          git push origin HEAD:main
+          # Tag-only updates stay in the wiki. Notify on contract or tracked state changes.
+          if grep -Eq '^\+(\| \[|Guard values|The send parameters|\*\*)' "$RUNNER_TEMP/changes"; then
+            title='Review Herdr Core delivery changes'
+            body="$RUNNER_TEMP/update.md"
+            {
+              echo 'The upstream check detected a change. Review the [integration checklist](https://github.com/junousia/tmux-agent-panes/blob/main/docs/wiki/upstream-dependencies.md) before changing delivery.'
+              echo
+              echo '~~~diff'
+              grep -E '^[-+][^-+]' "$RUNNER_TEMP/changes"
+              echo '~~~'
+              echo
+              echo "[Wiki update](https://github.com/$GITHUB_REPOSITORY/commit/$(git rev-parse HEAD))"
+            } > "$body"
+            issue=$(gh api 'repos/junousia/tmux-agent-panes/issues?state=open&per_page=100' --jq '.[] | select(.user.login=="github-actions[bot]" and .title=="Review Herdr Core delivery changes") | .number' | head -1)
+            if [[ -n "$issue" ]]; then
+              gh issue comment "$issue" --body-file "$body"
+            else
+              gh issue create --title "$title" --body-file "$body" --assignee "$GITHUB_REPOSITORY_OWNER"
+            fi
+          fi

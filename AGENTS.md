@@ -1,5 +1,14 @@
 # Working on tmux-agent-panes
 
+## Project memory
+
+Read [the project wiki](docs/wiki/index.md) at the start of work and follow
+the relevant links. Check upstream status and the integration checklist before
+changing send eligibility or wake behavior. Update the relevant wiki page
+when a decision, blocker, test finding or roadmap item changes. Preserve
+proposal versus shipped status. Regenerate upstream-status.md only through
+tools/check_upstream.py. Keep raw session findings and private data local.
+
 Read [the architecture guide](docs/architecture.md) before changing launch,
 attachments, monitoring, or workspace integration. The [README](README.md)
 defines the user-facing commands and key bindings.

@@ -5,6 +5,16 @@ from agent_panes.api import message_api, team_api
 
 # Required and optional fields are shared with capability discovery.
 METHODS = {
+    "watcher.list": ((), ()),
+    "watcher.history": (("name",), ()),
+    "watcher.run": (("name",), ("dry_run",)),
+    "watcher.ingest": (("name", "events"), ("dry_run",)),
+    "watcher.tick": ((), ()),
+    "watcher.pause": (("name",), ()),
+    "watcher.resume": (("name",), ()),
+    "watcher.retarget": (("name", "address", "created_ms"), ()),
+
+
     "agent.find": ((), ("skill", "capability", "workspace", "team", "idle")),
     "agent.card": (("name",), ()),
     "agent.delegate": (("skill", "text"), ("name", "team", "workspace", "parent", "idle")),
@@ -69,6 +79,7 @@ send start task.create task.resolve task.run task.status wait workflow.create wo
 
 # Resolve only the requested subsystem so short-lived clients stay light.
 HANDLERS = {
+    "watcher": "automation.watchers.service",
     "agent": "api.card_api",
     "trigger": "automation.trigger_rules",
     "wake": "communication.wake",

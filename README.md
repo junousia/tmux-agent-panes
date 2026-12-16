@@ -23,7 +23,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.50.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.51.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -155,6 +155,13 @@ Use [delayed wake-ups](docs/messaging.md#delayed-wake-ups) to make a request vis
 **Prefix + A → Ctrl-P** opens the [operations dashboard](docs/teams.md#operations).
 
 ![Operations rendered from an isolated demo](docs/screenshots/operations.png)
+
+[Watchers](docs/watchers.md) run preflight scripts on a schedule and send
+new alerts to a mailbox or a uniquely matching idle specialist. Configure
+them in **hr setup → Watchers**, preview with `hr watcher run NAME --dry-run`
+and start the opt-in runner with `hr watcher serve`. Empty and repeated
+checks stay quiet. Upgrade all clients sharing a mail ledger together
+before opening the new ledger revision.
 
 **Prefix + A → Ctrl-E** opens saved tasks, schedules, approvals and run history.
 The runner works independently of tmux. No schedules or services are installed.

@@ -1,6 +1,6 @@
 """Public hr commands and the profile alias namespace."""
 
-HEADLESS = frozenset("agent health ops mission artifact trigger wake message task guard mcp workflow schedule api capabilities".split())
+HEADLESS = frozenset("agent health ops mission artifact watcher trigger wake message task guard mcp workflow schedule api capabilities".split())
 ATTENTION = frozenset("jobs forge list next back inbox history ack dismiss snooze dnd policy name".split())
 DIRECT = frozenset(("setup", "profile", "doctor"))
 RESERVED = HEADLESS | ATTENTION | DIRECT | {"operator"}

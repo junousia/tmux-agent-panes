@@ -17,6 +17,7 @@ TOPICS = {
     "messaging": "Exchange requests, acknowledge messages, report results and configure wakes",
     "teams": "Share artifacts, supervise missions and inspect operations and runner health",
     "automation": "Schedule tasks, run workflows, apply repository budgets and configure MCP",
+    "watchers": "Run scheduled checks and route new alerts to agent mailboxes",
     "triggers": "React to Core and forge events with explicit delivery rules",
     "troubleshooting": "Diagnose PATH, bridge, Core and attachment problems",
 }

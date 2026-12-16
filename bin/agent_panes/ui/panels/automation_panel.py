@@ -109,7 +109,7 @@ class AutomationPanel(Panel):
 
     def draw(self, screen, width, height, color, accent, highlight, reset):
         self.rows = max(1, height - 4)
-        hint = "Enter details & history · Ctrl-R refresh · Esc back"
+        hint = "Enter details & history · Ctrl-W watchers · Ctrl-R refresh · Esc back"
         if self.lines:
             lines = [part for line in self.lines for part in wrap(line, width)]
             body = self.detail_page(lines)

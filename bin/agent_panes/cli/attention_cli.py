@@ -33,7 +33,7 @@ def do_not_disturb(value):
 def parser():
     command = argparse.ArgumentParser(
         prog="hr",
-        description="Manage local agents and attention. Other commands include setup, ops, health, artifact, mission, agent, trigger, profile, wake, message, task, schedule, workflow, guard, mcp and capabilities.",
+        description="Manage local agents and attention. Other commands include setup, ops, health, artifact, mission, agent, watcher, trigger, profile, wake, message, task, schedule, workflow, guard, mcp and capabilities.",
         epilog="Launch with hr PROGRAM [ARG ...], or hr -- PROGRAM [ARG ...] if the "
                "program name matches a command. Run hr --llms for agent documentation. Run hr --version or hr doctor [--json] for diagnostics.",
     )

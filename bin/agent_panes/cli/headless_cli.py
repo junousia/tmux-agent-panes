@@ -132,6 +132,24 @@ def parse(argv):
     if argv[0] in ("artifact", "mission"):
         from agent_panes.api import team_api
         args = team_api.parse(Parser, argv, stdin)
+    elif argv[0] == "watcher":
+        cmd = Parser(prog="hr watcher", description="Conditional checks configured in watchers.toml")
+        methods = cmd.add_subparsers(dest="action", required=True)
+        for action in ("list", "history", "run", "ingest", "tick", "serve", "pause", "resume", "retarget"):
+            sub = methods.add_parser(action)
+            if action not in ("list", "tick", "serve"):
+                sub.add_argument("name")
+            if action in ("run", "ingest"):
+                sub.add_argument("--dry-run", action="store_true")
+            if action == "retarget":
+                sub.add_argument("address")
+                sub.add_argument("--created-ms", type=int, required=True)
+        args = vars(cmd.parse_args(argv[1:]))
+        if args["action"] == "ingest":
+            body = json.loads(stdin())
+            require(isinstance(body, dict) and "events" in body, "Expected an events array.")
+            args["events"] = body["events"]
+        args["method"] = "watcher." + args.pop("action")
     elif argv[0] == "trigger":
         from agent_panes.automation.trigger_rules import EVENTS
         cmd = Parser(prog="hr trigger", description="Operator rules for Core and forge events")
@@ -235,7 +253,8 @@ def main(argv):
                 return 0
             print(json.dumps(dict(version=1, ok=True, result=result)))
             return 0
-        if method in ("schedule.serve", "wake.serve", "trigger.serve"):
+        if method in ("schedule.serve", "wake.serve", "trigger.serve", "watcher.serve"):
+            require(method != "watcher.serve" or argv[0] == "watcher", "Use hr watcher serve in an operator shell.")
             from agent_panes.automation.runners import serve
             try:
                 asyncio.run(serve(method.split(".")[0], params))

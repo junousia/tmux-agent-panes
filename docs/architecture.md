@@ -707,3 +707,21 @@ then compare the displayed identity in the write transaction. Confirmed
 relaunch carries the previous binding in the one-use launch reservation.
 The new terminal claims it atomically, including wake cleanup. A failed
 reservation or a rejected transfer keeps the previous binding.
+
+## Conditional watchers
+
+`automation/watchers/config.py` reads trusted operator configuration.
+The foreground runner uses the existing runner lock and tick loop.
+Per-watcher locks serialize checks, ingestion and control changes.
+Reserve the next due time before launching. Script checks run under
+the operator with repository guard accounting outside Core. The script
+returns data only and cannot select a recipient through its output.
+
+`delivery.py` plans from durable fingerprints, looks up Core only for
+potential mail, then recalculates in a single mail write transaction.
+That transaction pins named recipients, authorizes delivery and commits
+the event changes, mail, optional wake and audit record together.
+Revision 2 of the mail ledger keeps this atomic across restarts. A check
+interrupted before delivery consumes its scheduled slot. A source must
+repeat outstanding alerts to retry. No script runs on the bridge or
+dashboard paint path.

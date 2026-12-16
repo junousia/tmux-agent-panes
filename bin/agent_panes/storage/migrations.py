@@ -1,11 +1,11 @@
 """Transactional, per-ledger additive upgrades within storage format 1."""
 from agent_panes.shared.errors import Failure
-from agent_panes.storage import schema_v1
+from agent_panes.storage import schema_v1, watcher_schema
 
 # Append a tuple of SQL statements for each new revision. Never modify old steps.
 STEPS = {
     "automation": (schema_v1.COMMON + schema_v1.AUTOMATION,),
-    "mail": (schema_v1.COMMON + schema_v1.MAIL,),
+    "mail": (schema_v1.COMMON + schema_v1.MAIL, watcher_schema.STEP),
 }
 
 

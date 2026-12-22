@@ -61,6 +61,8 @@ def view_request(method, **params):
         return None
     if not capabilities or capabilities.get("view_api") != VIEW_API:
         return None
+    if method == "launch" and params.get("env") and not capabilities.get("launch_env"):
+        return None
     if method in ("launch", "register-view") and capabilities.get("core_route") != core_route():
         return None
     try:

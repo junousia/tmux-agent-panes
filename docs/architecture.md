@@ -64,6 +64,17 @@ compatible bridge, a missing reply is ambiguous. Check Agents before trying
 again. If the pane closes after Core started the agent, open the agent from
 Agents to attach it elsewhere.
 
+The launching client resolves [named environment overrides](profiles.md#forwarding-shell-variables)
+before profile reservation. The shared agents.toml parser separates
+optional global exports from required profile and CLI names. It reads
+variable names only. The client resolves values at launch time without
+provider-specific defaults. The bridge advertises `launch_env` and passes
+the override map to `terminal.run.env`. An older or incompatible bridge
+is bypassed before launch. Direct launches with overrides use the same
+RPC request builder over a short-lived `hc connect`. The client never
+replays an ambiguous launch. The new values stay out of program arguments
+and tmux options. Core can persist them as restart environment.
+
 ## Events, actions, and recovery
 
 - `control.py` opens one tmux control-mode client. Pane IDs and their options
@@ -708,6 +719,13 @@ relaunch carries the previous binding in the one-use launch reservation.
 The new terminal claims it atomically, including wake cleanup. A failed
 reservation or a rejected transfer keeps the previous binding.
 
+For interactive provider resumes, agents/resume.py joins one Core
+terminal.list snapshot including finished terminals to the local ledger
+by address and creation time. Provider and directory filter suggestions
+only. A live selection rechecks the binding and terminal before attaching.
+A finished selection reuses profile authorization after operator confirmation.
+The provider owns the conversation picker. No transcript is inspected.
+
 ## Conditional watchers
 
 `automation/watchers/config.py` reads trusted operator configuration.
@@ -725,3 +743,17 @@ Revision 2 of the mail ledger keeps this atomic across restarts. A check
 interrupted before delivery consumes its scheduled slot. A source must
 repeat outstanding alerts to retry. No script runs on the bridge or
 dashboard paint path.
+
+## Runtime capability discovery and receipts
+
+Only an explicit doctor diagnostics request asks a ready bridge to probe
+Core. A separate bounded RPC connection inspects hello and, if advertised,
+rpc.discover. The probe shares the terminal.send contract parser with the
+upstream tracker. It retains no server identity or terminal data. Ordinary
+diagnostics and event subscriptions do no extra RPC work. Discovery has
+no authority to relax send guards.
+
+Request receipts use the existing participant-scoped message.status
+transaction and one indexed wake lookup. Submission uses the timestamp
+of the terminal submitted state. Acknowledgment and result times come
+from the actual request and result rows. No new ledger writes or polling.

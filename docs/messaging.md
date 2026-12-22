@@ -54,6 +54,35 @@ another identity. Keep operator tools out of agent clients. See the
 underscores, e.g. hr_message_result takes
 `{"params":{"message_id":"…","status":"done","text":"Reviewed"}}`.
 
+## Reopening a conversation
+
+To keep the same Core terminal and all mailbox settings, detach with
+**Ctrl-Backslash** and reattach through **Prefix + A**.
+
+When you use `hr claude --resume`, `hr codex resume`, `hr kiro --resume`
+or `hr kiro-cli chat --resume` in an interactive tmux shell, hr looks for
+bound terminals for that provider in the same directory. Choose a number
+or press Enter to launch normally without transferring a mailbox.
+
+- **Running** attaches the current pane to the existing terminal. No new
+  program starts. The resume arguments and picker are skipped.
+- **Finished** starts your requested command after a second confirmation.
+  The new terminal claims the mailbox, including history, unread requests,
+  team, role and daily mail limit. Related wake routes are cleared and
+  pending wakes cancelled. Review `hr wake list` and any watchers pinned
+  to the old terminal before enabling automation again.
+
+The choice grants access **before** the provider's conversation picker opens.
+hr cannot verify which conversation you select. Cancelling the picker or
+a program failure after binding can leave the mailbox on a finished terminal.
+Run `hr message list` to check. Use `hr -- claude --resume` to skip lookup.
+
+Only matching records still visible to local Core with the original address
+and creation timestamp are offered. If a record is gone or the working
+directory changed, use [Mailboxes in setup](profiles.md#connect-a-mailbox)
+to review the binding. Named profile launches use their own reconnect prompt.
+Noninteractive commands skip the chooser.
+
 ## Requests and results
 
 ```sh
@@ -72,6 +101,29 @@ result envelope with data.output. Read the output as an agent report.
 No independent check of the claim is implied. Text is limited to 16,000
 characters and encoded structured data to 32 KiB including result metadata.
 Threads contain only messages addressed to or from the current mailbox.
+
+### Delivery receipts
+
+Run `hr message status REQUEST_ID` as the sender or recipient. The existing
+`state` stays open until a result arrives. The additional `receipt` object
+reports independent observations. Times are Unix milliseconds.
+
+| Field | Observation |
+| --- | --- |
+| `saved_ms` | Request stored in the mailbox |
+| `wake_state` | Current notification state, or null if no wake was created |
+| `submitted_ms` | Core accepted a notice |
+| `acknowledged_ms` | Recipient explicitly acknowledged the request |
+| `result_ms` | Recipient recorded a final result |
+
+Missing timestamps are null. A recipient can file a result without
+acknowledging a request. Opening a thread leaves the acknowledgment
+unchanged. A submitted wake gives no evidence that the agent read it.
+
+In **Prefix + A → Ctrl-F**, open a conversation to see acknowledgment
+times and queued wakes held because an agent reported done. The same
+hold appears as `waiting_done` in `hr wake history`. A tick still returns
+`waiting`. The next tick checks eligibility again.
 
 ## Teams and delegation
 

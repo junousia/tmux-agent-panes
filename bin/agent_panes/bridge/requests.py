@@ -64,10 +64,13 @@ async def handle(bridge, reader, writer):
             result = await bridge.forge.request(data, bridge.core)
         elif method == "diagnostics":
             result = bridge.diagnostics()
+            if data.get("inspect_core") is True and result["ready"]:
+                from agent_panes.integrations.herdr.capabilities import probe
+                result["core"] = await probe()
         elif method in ("snapshot", "wait"):
             result = dict(await bridge.snapshot(), view_api=VIEW_API, core_route=core_route())
         elif method == "capabilities":
-            result = {"forge_ci": 1, "forge_api": 1, "inbox_stream": INBOX_STREAM, "dashboard_api": 1, "attention_api": 1, "picker_api": PICKER_API, "view_api": VIEW_API,
+            result = {"forge_ci": 1, "forge_api": 1, "inbox_stream": INBOX_STREAM, "dashboard_api": 1, "attention_api": 1, "picker_api": PICKER_API, "view_api": VIEW_API, "launch_env": True,
                       "core_route": core_route(), "build": bridge.build}
         elif method == "shutdown":
             bridge.stopping.set()

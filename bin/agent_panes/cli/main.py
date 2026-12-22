@@ -51,9 +51,10 @@ def run_in_new_view(action, *args, opening=None):
 
 
 def main(args):
+    env_names = ()
     if args[:1] == ["public-cli"]:
-        from agent_panes.cli.routes import route
-        args = route(args[1:])
+        from agent_panes.cli.routes import launch_options
+        args, env_names = launch_options(args[1:])
     if args[:1] == ["--llms"]:
         from agent_panes.cli.reference import main as reference
         return reference(args[1:])
@@ -126,13 +127,10 @@ def main(args):
     if not os.environ.get("TMUX"):
         sys.exit("Run tmux-agent-panes inside tmux.")
     if args[:1] == ["run-alias"] and len(args) > 1:
-        from agent_panes.agents.profiles import command, load
-        profile = load().get(args[1])
-        if profile:
-            return run_agent(command(profile, args[2:]), profile=profile)
-        return run_agent(args[1:])
+        from agent_panes.agents.launch import run_alias
+        return run_alias(args[1:], env_names)
     if args[:1] == ["run"] and len(args) > 1:
-        return run_agent(args[1:])
+        return run_agent(args[1:], env_names=env_names)
     if args[:1] == ["run-view"] and len(args) > 1:
         return run_in_new_view(run_agent, args[1:])
     if args[:1] == ["workspace-launch"] and len(args) > 5:

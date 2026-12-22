@@ -35,7 +35,7 @@ def reconnect(previous):
         raise ValueError("Launch cancelled. Mailbox unchanged.")
 
 
-def prepare(profile, argv):
+def prepare(profile, argv, *, expected=None):
     if os.environ.get("HC_TERMINAL_ID"):
         raise ValueError("Launch profiles from an operator shell outside Core.")
     name = profile["name"]
@@ -47,6 +47,8 @@ def prepare(profile, argv):
             previous = mailbox.identity(store.db, name) if bound else None
     except sqlite3.Error as exc:
         raise ValueError("Cannot check mailbox binding.") from exc
+    if expected is not None and previous != expected:
+        raise ValueError("Mailbox changed during selection. Retry the resume.")
     if previous:
         reconnect(previous)
         membership["previous"] = previous

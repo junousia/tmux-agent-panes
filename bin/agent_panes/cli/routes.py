@@ -6,6 +6,23 @@ DIRECT = frozenset(("setup", "profile", "doctor"))
 RESERVED = HEADLESS | ATTENTION | DIRECT | {"operator"}
 
 
+def launch_options(args):
+    names = []
+    while args and (args[0] == "--env" or args[0].startswith("--env=")):
+        if args[0] == "--env":
+            if len(args) < 2:
+                raise ValueError("Usage: hr --env NAME PROGRAM [ARG ...]")
+            names.append(args[1])
+            args = args[2:]
+        else:
+            names.append(args[0].split("=", 1)[1])
+            args = args[1:]
+    routed = route(args)
+    if names and routed[0] not in ("run", "run-alias"):
+        raise ValueError("--env applies to program and profile launches only.")
+    return routed, names
+
+
 def route(args):
     if not args or args == ["--"]:
         import sys

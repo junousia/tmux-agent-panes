@@ -26,7 +26,10 @@ def details(items):
         yield tag, (f"{level}{clock(item['sent_ms'])}  {item['sender']} → {item['recipient']}"
                     f"  ·  {tag}  ·  {item['message_id']}")
         if item.get("wake_state"):
-            yield "open", level + "  Wake · " + item["wake_state"]
+            reason = " · agent done, waiting for idle" if item.get("wake_detail") == "waiting_done" else ""
+            yield "open", level + "  Wake · " + item["wake_state"] + reason
+        if item["kind"] == "request" and item.get("read_ms") is not None:
+            yield "open", level + "  Acknowledged · " + clock(item["read_ms"])
         for line in item["text"].splitlines():
             yield "", level + "  " + clean(line)
         if item["data"]:

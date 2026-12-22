@@ -37,6 +37,17 @@ def outcome(db, parent):
     return decode(row) if row else None
 
 
+def receipt(db, parent, result):
+    """Report observed events only. Never infer a read from a terminal state."""
+    wake = db.execute("SELECT state, updated_ms FROM wakes WHERE message_id=?",
+                      (parent["message_id"],)).fetchone()
+    return dict(saved_ms=parent["sent_ms"],
+                wake_state=wake["state"] if wake else None,
+                submitted_ms=wake["updated_ms"] if wake and wake["state"] == "submitted" else None,
+                acknowledged_ms=parent["read_ms"],
+                result_ms=result["sent_ms"] if result else None)
+
+
 def handle(db, me, action, p, deliver):
     if action == "request":
         return deliver(db, me, p["to"], p["text"], "request", payload=encode(p.get("data", {})))
@@ -64,7 +75,8 @@ def handle(db, me, action, p, deliver):
                      AND (sender=? OR recipient=?) ORDER BY rowid""", (parent["thread_id"], me, me))]
     if action == "status":
         result = outcome(db, parent)
-        return dict(request=parent, state=result["data"]["status"] if result else "open", result=result)
+        return dict(request=parent, state=result["data"]["status"] if result else "open",
+                    result=result, receipt=receipt(db, parent, result))
     require(parent["recipient"] == me, "Only the recipient can respond.")
     if action == "reply":
         return deliver(db, me, parent["sender"], p["text"], "reply", parent, depth=parent["depth"])

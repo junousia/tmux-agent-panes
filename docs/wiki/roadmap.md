@@ -11,6 +11,7 @@
 | [v0.49.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.49.0) | Agent cards, skill routing, discovery, import/export and optional A2A gateway |
 | [v0.50.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.50.0) | Shared settings editor, mailbox reconnection and shortcut management |
 | [v0.51.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.51.0) | Conditional watchers, deduplication, event ingestion and mail ledger revision 2 |
+| [v0.52.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.52.0) | Opt-in environment forwarding, mailbox reconnection on resume, delivery receipts and Core send diagnostics |
 
 ## Open work
 

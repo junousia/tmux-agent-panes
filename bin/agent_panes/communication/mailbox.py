@@ -86,7 +86,7 @@ def operate(db, me, action, p):
         if action == "overview":
             return conversations.overview(db, p.get("limit", 50))
         return [conversations.decode(row) for row in db.execute(
-            """SELECT m.*,w.state AS wake_state FROM messages m LEFT JOIN wakes w USING(message_id)
+            """SELECT m.*,w.state AS wake_state,w.detail AS wake_detail FROM messages m LEFT JOIN wakes w USING(message_id)
                WHERE thread_id=(SELECT thread_id FROM messages WHERE message_id=?) ORDER BY m.rowid""",
             (p["message_id"],))]
     if action == "team":

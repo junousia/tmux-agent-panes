@@ -6,7 +6,7 @@ import re
 import sys
 
 from agent_panes import LAUNCHER
-from agent_panes.agents import cards
+from agent_panes.agents import cards, environment
 from agent_panes.api import team_api
 
 from agent_panes.cli.routes import RESERVED
@@ -32,8 +32,9 @@ def config_path():
 def parse(name, fields):
     check(valid_name(name) and name not in RESERVED, f"Invalid or reserved agent name {name}.")
     check(isinstance(fields, dict) and fields.keys() <= {
-        "command", "args", "role", "team", "daily", "mcp", "mcp_python", "tools", "name", "description", "version", "skills",
+        "command", "args", "env", "role", "team", "daily", "mcp", "mcp_python", "tools", "name", "description", "version", "skills",
     }, f"Unknown fields in profile {name}.")
+    environment.validate(fields.get("env", []))
     public = cards.metadata(fields, name)
     launch = {k: v for k, v in fields.items() if k not in public}
     p = dict({"name": name, "card": public, "args": [], "team": "default", "role": "worker", "daily": 100,
@@ -53,18 +54,33 @@ def parse(name, fields):
     return p
 
 
-def load():
-    path = config_path()
-    if not path.is_file():
+def document(raw):
+    if raw is None:
         return {}
     try:
         import tomllib
     except ImportError:
         raise ValueError("Agent profiles require Python 3.11 or newer.") from None
-    with path.open("rb") as stream:
-        data = tomllib.load(stream)
-    check(set(data) == {"agents"} and isinstance(data["agents"], dict), "Expected [agents.NAME] sections.")
-    return {name: parse(name, fields) for name, fields in data["agents"].items()}
+    data = tomllib.loads(raw.decode())
+    check(data.keys() <= {"agents", "environment"} and isinstance(data.get("agents", {}), dict),
+          "Expected [environment] or [agents.NAME] sections.")
+    env = data.get("environment", {})
+    check(isinstance(env, dict) and env.keys() <= {"forward"}, "Expected [environment] with forward only.")
+    environment.validate(env.get("forward", []))
+    return data
+
+
+def configuration():
+    path = config_path()
+    return document(path.read_bytes() if path.is_file() else None)
+
+
+def parsed(data):
+    return {name: parse(name, fields) for name, fields in data.get("agents", {}).items()}
+
+
+def load():
+    return parsed(configuration())
 
 
 def server(p):

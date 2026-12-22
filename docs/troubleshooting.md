@@ -47,6 +47,15 @@ If the picker still feels slow, try `tmux set-option -g @agent-panes-picker-live
 and reopen it. Restore live updates with `tmux set-option -gu @agent-panes-picker-live`.
 If the bridge is too old for diagnostics, reload the plugin after updating.
 
+## Server send guards
+
+Inside tmux, `hr doctor` shows the installed hc client version and the
+bridge's Core server version separately. `hr doctor --json` includes
+`bridge.core` with methods, features, send parameters and guards from
+the connected endpoint. A missing bridge, old server or failed discovery
+can leave capabilities unknown. The plugin still requires idle for
+automatic input, even when a server advertises additional guards.
+
 ## Core says the registry writer stopped
 
 `cannot save terminals: registry writer stopped` comes from Herdr Core

@@ -331,6 +331,10 @@ class AttentionTest(unittest.TestCase):
         endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
         self.wait(lambda: request(endpoint, "diagnostics")["inbox_wakeups"] >= 1)
         report = json.loads(self.hr("doctor", "--json"))
+        core = report["bridge"]["core"]
+        self.assertIn("terminal.send", core["methods"])
+        self.assertIn("idle", core["send_guards"])
+        self.assertNotIn("core", request(endpoint, "diagnostics"))
         self.assertTrue(report["bridge"]["build_matches"])
         self.assertEqual(report["bridge"]["plugin_version"], report["plugin_version"])
         self.assertEqual(report["bridge"]["inbox_subscribers"], 1)

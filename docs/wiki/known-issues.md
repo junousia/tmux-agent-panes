@@ -51,3 +51,20 @@ describes both problems.
   and old mailbox names. Preserve audit history and referenced records.
 - Decide how to replace a declined prerequisite while preserving mission
   history. Review the current graph before launching replacement work.
+
+## Resume opens a different Core terminal
+
+Provider resume arguments restore conversation context. Mailbox access
+belongs to a pinned Core terminal. The v0.52.0 [resume chooser](../messaging.md#reopening-a-conversation)
+offers a verified live attachment or an explicit transfer for an exited
+terminal. The chooser cannot identify which transcript the provider will
+open. Detached live terminals preserve their wake configuration.
+
+## Shell exports differ inside an agent
+
+Core starts programs from its own environment. The v0.52.0
+[launch overrides](../profiles.md#forwarding-shell-variables) forward
+only configured exports. Global names are optional, while profile and
+CLI names must be present. No gateway is forwarded automatically. A private
+0.1.23 probe found RPC overrides in `terminals.json`. Use a credential
+provider for secrets. A running terminal keeps its original environment.

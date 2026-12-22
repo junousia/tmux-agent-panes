@@ -85,6 +85,7 @@ def edit(menu, raw, original, name, command, finish):
 
     def items():
         args = shlex.join(draft.get("args", []))
+        exports = ", ".join(draft.get("env", []))
         tools = ", ".join(draft.get("tools", profiles.DEFAULT_TOOLS))
         rows = [field(menu, alias, "alias", "Launch alias") if new else
                 ("Launch alias", name, lambda: setattr(menu, "notice", "Create another profile to use a new alias.")),
@@ -99,6 +100,8 @@ def edit(menu, raw, original, name, command, finish):
         if draft.get("mcp") or Path(draft["command"]).name not in ("codex", "claude"):
             rows.extend([field(menu, draft, "mcp_python", "MCP Python"),
                          ("MCP tools", tools, lambda: menu.ask("Tool names", tools, lambda v: draft.update(tools=csv(v))))])
+        rows.append(("Environment names", exports or "Default", lambda: menu.ask(
+            "Export names, comma-separated. Core saves values on disk.", exports, lambda v: draft.update(env=csv(v)))))
         return rows + [("+ Save profile", "Apply on next launch", save)]
     menu.push("New profile" if new else "Edit " + name,
               "Enter edits a field. Save writes agents.toml. Esc discards this draft.", items)

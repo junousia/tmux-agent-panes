@@ -42,6 +42,29 @@ class SettingsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "symlink"):
             profile_file.load()
 
+    def test_environment_and_profile_edits_preserve_each_other(self):
+        path = profiles.config_path()
+        path.parent.mkdir(exist_ok=True)
+        for before in (True, False):
+            env = b'[environment]\nforward = ["PROJECT"]\n'
+            agent = b'[agents.dev]\ncommand = "codex"\n[[agents.dev.skills]]\nid="check"\nname="Check"\ndescription="Tests"\ntags=["test"]\n'
+            path.write_bytes(env + agent if before else agent + env)
+            raw, data = profile_file.load()
+            profile_file.save(raw, "dev", dict(data["dev"], team="dev"), False)
+            self.assertIn(env, path.read_bytes())
+            profile_file.save_forward(path.read_bytes(), ["REGION"])
+            self.assertEqual(profiles.configuration()["environment"]["forward"], ["REGION"])
+            self.assertEqual(profiles.load()["dev"]["card"]["skills"][0]["id"], "check")
+            self.assertEqual(profiles.load()["dev"]["team"], "dev")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                profile_file.save_forward(raw, [])
+
+    def test_invalid_global_configuration(self):
+        for body in ('forward = "REGION"', 'forward = ["HC_SESSION"]',
+                     'forward = ["NAME=value"]', 'forwad = ["REGION"]'):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                profiles.document(("[environment]\n" + body).encode())
+
     def test_mailbox(self):
         term = dict(address="t1", created_ms=123, state="live")
         with patch.object(mail, "execute", return_value=term):
@@ -120,6 +143,23 @@ class SettingsTerminalTest(unittest.TestCase):
         rows = json.loads(tm.hr("message", "list"))["result"]
         self.assertTrue(any(row["name"] == "reviewer" and row["role"] == "worker" for row in rows))
 
+    def test_global_environment_editor(self):
+        tm = self.tm
+        pane = tm.active()
+        tm.command(pane, "hr setup")
+        def see(text):
+            tm.wait(lambda: text in tm.tmux("capture-pane", "-p", "-t", pane))
+        see("Agents & profiles")
+        tm.tmux("send-keys", *["Down"]*9, "Enter")
+        see("Forward names")
+        tm.tmux("send-keys", "Enter", "REGION,PROJECT,REGION", "Enter")
+        see("REGION, PROJECT")
+        tm.tmux("send-keys", "C-s")
+        see("Saved global forwarding")
+        self.assertEqual(json.loads(tm.hr("profile", "list")), [])
+        self.assertIn('forward = ["REGION", "PROJECT"]',
+                      (tm.root / "tmux-agent-panes/agents.toml").read_text())
+
     def test_editor(self):
         tm = self.tm
         pane = tm.active()
@@ -131,10 +171,13 @@ class SettingsTerminalTest(unittest.TestCase):
         see("reviewer")
         tm.tmux("send-keys", *["Down"]*9, "Enter", "Down", "Enter", "Escape")
         see("Skills                           python")
-        tm.tmux("send-keys", "Down", "Down", "Enter")
+        tm.tmux("send-keys", "Down", "Down", "Enter", "AWS_PROFILE,AWS_REGION", "Enter")
+        see("AWS_PROFILE, AWS_REGION")
+        tm.tmux("send-keys", "Down", "Enter")
         see("Saved. Run hr reviewer")
         result = json.loads(tm.hr("profile", "show", "reviewer"))
         self.assertEqual(result["card"]["skills"][0]["id"], "python")
+        self.assertEqual(result["env"], ["AWS_PROFILE", "AWS_REGION"])
         tm.tmux("send-keys", "Down", "Down", "Down", "Enter", "Enter", "C-u", "F", "9", "Enter")
         see("F9")
         tm.tmux("send-keys", *["Down"]*5, "Enter")

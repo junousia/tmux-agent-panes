@@ -18,6 +18,7 @@ class WakeTest(unittest.TestCase):
         self.addCleanup(env.stop)
         os.environ.pop("HC_TERMINAL_ID", None)
         self.idle = False
+        self.busy_status = "working"
         self.lost = False
         self.calls = 0
 
@@ -29,7 +30,7 @@ class WakeTest(unittest.TestCase):
                     raise ValueError("lost reply")
                 return dict(turn=1)
             return dict(address=params["terminal"], created_ms=1, state="live", cwd=self.cwd,
-                        status=dict(app="probe", state="idle" if self.idle else "working"))
+                        status=dict(app="probe", state="idle" if self.idle else self.busy_status))
 
         mock = patch("agent_panes.api.headless.CoreRPC.call", side_effect=rpc)
         mock.start()
@@ -44,6 +45,30 @@ class WakeTest(unittest.TestCase):
     def request(self):
         with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
             return self.call("message.request", to="worker", text="test")["message_id"]
+
+    def test_done_hold_and_delivery_receipt(self):
+        self.busy_status = "done"
+        mid = self.request()
+        self.assertEqual(self.call("wake.tick")[0]["state"], "waiting")
+        self.assertEqual(self.calls, 0)
+        self.assertEqual(self.call("wake.history")[0]["detail"], "waiting_done")
+        from agent_panes.ui.panels.message_panel import details
+        thread = self.call("message.inspect", message_id=mid)
+        self.assertIn("waiting for idle", str(list(details(thread))))
+        self.idle = True
+        self.call("wake.tick")
+        with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
+            receipt = self.call("message.status", message_id=mid)["receipt"]
+            self.assertEqual(receipt["wake_state"], "submitted")
+            self.assertGreaterEqual(receipt["submitted_ms"], receipt["saved_ms"])
+            self.assertIsNone(receipt["acknowledged_ms"])
+            self.assertIsNone(receipt["result_ms"])
+        with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
+            self.call("message.ack", message_id=mid)
+            status = self.call("message.status", message_id=mid)
+            self.assertEqual(status["state"], "open")
+            self.assertIsNotNone(status["receipt"]["acknowledged_ms"])
+        self.assertIn("Acknowledged", str(list(details(self.call("message.inspect", message_id=mid)))))
 
     def test_limits_and_recovery(self):
         self.request()

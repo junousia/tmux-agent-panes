@@ -6,22 +6,19 @@ from agent_panes.settings import files
 
 
 def decode(raw):
-    try:
-        import tomllib
-    except ImportError:
-        raise ValueError("Editing profiles requires Python 3.11+.") from None
-    if raw is None:
-        return {}
-    doc = tomllib.loads(raw.decode())
-    profiles.check(set(doc) == {"agents"} and isinstance(doc["agents"], dict), "Expected [agents.NAME] sections.")
-    for name, fields in doc["agents"].items():
-        profiles.parse(name, fields)
-    return doc["agents"]
+    doc = profiles.document(raw)
+    profiles.parsed(doc)
+    return doc
+
+
+def load_document():
+    raw = files.read(profiles.config_path())
+    return raw, decode(raw)
 
 
 def load():
-    raw = files.read(profiles.config_path())
-    return raw, decode(raw)
+    raw, doc = load_document()
+    return raw, doc.get("agents", {})
 
 
 def encode(name, fields):
@@ -38,24 +35,37 @@ def encode(name, fields):
 
 
 def save(original, name, fields, new):
-    path = profiles.config_path()
-    current = decode(original)
+    doc = decode(original)
+    current = doc.get("agents", {})
     profiles.parse(name, fields)
     profiles.check(not new or name not in current, "Profile name already exists.")
     profiles.check(name not in cards.imported(), "This name has an imported card. Choose another alias.")
+    doc["agents"] = {**current, name: fields}
+    replace_section(original, doc, name, encode(name, fields), new)
+
+
+def save_forward(original, names):
+    doc = decode(original)
+    new = "environment" not in doc
+    doc["environment"] = {"forward": names}
+    section = "[environment]\nforward = " + json.dumps(names) + "\n"
+    replace_section(original, doc, None, section, new)
+
+
+def replace_section(original, expected, name, section, new):
+    path = profiles.config_path()
     text = (original or b"").decode()
-    section = encode(name, fields)
     if new:
         text += ("\n\n" if text else "") + section
     else:
-        header = re.compile(r'''(?m)^[ \t]*\[agents\.(?:"([^"]+)"|'([^']+)'|([\w-]+))\][ \t]*(?:#.*)?$''')
+        header = re.compile(r'''(?m)^[ \t]*\[(?:environment|agents\.(?:"([^"]+)"|'([^']+)'|([\w-]+)))\][ \t]*(?:#.*)?$''')
         headers = list(header.finditer(text))
-        start = next((i for i, h in enumerate(headers) if name in h.groups()), None)
-        profiles.check(start is not None, "Use a standard [agents.NAME] table to edit this profile.")
+        start = next((i for i, h in enumerate(headers) if next(filter(None, h.groups()), None) == name), None)
+        profiles.check(start is not None, "Use a standard [environment] or [agents.NAME] table.")
         end = headers[start+1].start() if start+1 < len(headers) else len(text)
         text = text[:headers[start].start()] + section + "\n" + text[end:]
     data = text.encode()
-    profiles.check(decode(data) == {**current, name: fields}, "Unsupported table layout. Edit agents.toml directly.")
+    profiles.check(decode(data) == expected, "Unsupported table layout. Edit agents.toml directly.")
     with files.editing(path, original):
         if original is not None:
             backup = path.with_suffix(".toml.bak")

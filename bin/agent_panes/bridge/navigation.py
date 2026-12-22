@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 from agent_panes import LAUNCHER
 from agent_panes.integrations.herdr.core import attachment_name, blocked
+from agent_panes.integrations.herdr.launch import params as launch_params
 from agent_panes.integrations.tmux.panes import CLIENT_FIELDS, TARGET, PaneTarget, client_location, preferred_view
 from agent_panes.bridge.views import validate
 
@@ -159,11 +160,7 @@ class Navigation:
         target = await self.bridge.tmux.command("display-message", "-p", "-t", pane, "#{pane_id}")
         if target != [pane]:
             raise ValueError("The launch pane was closed")
-        params = {"argv": args["argv"], "cwd": args["cwd"],
-                  "labels": {"tmux-agent-panes-program": args["name"]}}
-        if args.get("caller"):
-            params["caller"] = args["caller"]
-        terminal = await self.bridge.rpc.call("terminal.run", params)
+        terminal = await self.bridge.rpc.call("terminal.run", launch_params(args))
         try:
             return await self.bridge.views.register(pane, terminal["address"], args["name"])
         except ValueError as error:

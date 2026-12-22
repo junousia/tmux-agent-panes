@@ -87,7 +87,11 @@ class MailTest(unittest.TestCase):
             with self.assertRaises(Failure) as failure:
                 self.mail("result", message_id=mid, status="failed", text="Again")
             self.assertFalse(error_body(failure.exception)["retryable"])
-        self.assertEqual(self.mail("status", message_id=mid)["result"]["data"]["output"]["count"], 3)
+        status = self.mail("status", message_id=mid)
+        self.assertEqual(status["result"]["data"]["output"]["count"], 3)
+        self.assertEqual(status["receipt"]["result_ms"], status["result"]["sent_ms"])
+        self.assertIsNone(status["receipt"]["acknowledged_ms"])
+        self.assertIsNone(status["receipt"]["wake_state"])
         self.assertEqual([m["kind"] for m in self.mail("thread", message_id=mid)], ["request", "reply", "result"])
 
     def test_delegation(self):

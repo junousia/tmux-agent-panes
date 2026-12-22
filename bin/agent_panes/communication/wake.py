@@ -31,11 +31,12 @@ async def attempt(db, row, execute, live):
     mid, address = row["message_id"], row["address"]
     if not current(db, mid):
         return record(db, mid, "cancelled", "read_or_completed")
-    def defer(reason):
-        if row["detail"] != reason:
+    def defer(reason, detail=None):
+        detail = detail or reason
+        if row["detail"] != detail:
             with db:
                 db.execute("""UPDATE wakes SET detail=?,updated_ms=?
-                              WHERE message_id=? AND state='queued'""", (reason, now(), mid))
+                              WHERE message_id=? AND state='queued'""", (detail, now(), mid))
         return reason
 
     if wake_policy.quiet_now(row["quiet"]):
@@ -55,7 +56,7 @@ async def attempt(db, row, execute, live):
         if term["created_ms"] != row["created_ms"] or term["state"] != "live":
             return record(db, mid, "cancelled", "stale_target")
         if not term["can_send"]:
-            return defer("waiting")
+            return defer("waiting", "waiting_done" if term.get("status") == "done" else None)
         root = guard.root_for(term["cwd"])
     except Failure as err:
         return defer(err.kind)

@@ -15,6 +15,10 @@ defines the user-facing commands and key bindings.
 
 ## Design constraints
 
+- Prefer waiting for an upstream capability when a workaround would add
+  fragile behavior, manual upkeep or unnecessary complexity. Document the
+  gap and trade-offs before proposing implementation. For example, keep
+  automatic sends idle-only pending verified Core support for `done`.
 - Keep tmux as the user's interface. Preserve the current pane, shell prompt,
   native keys, window names, colors, and resize behavior around `hr`. New views
   and notifications must fit the existing tmux and Axolotl workflow.

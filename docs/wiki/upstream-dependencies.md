@@ -72,3 +72,18 @@ from the repository root. Exit 0 means current, 1 means different and
 fetch or unknown schema leaves the previous snapshot intact. Inspect the
 last successful Actions run before relying on it. New comments and
 untracked replacement PRs require manual review.
+
+## Local integration decision
+
+Wait for official guarded delivery. The experimental Claude and Kiro
+adapters were shelved before release. Background job lifecycle and
+provider-specific hooks add failure modes and may trigger billable turns.
+No provider-specific listeners are required. The [resume chooser](../messaging.md#reopening-a-conversation)
+remains independent of delivery.
+
+Inspired by [hc-tui](https://github.com/followcat/hc-tui), the v0.52.0
+[diagnostic probe](../troubleshooting.md#server-send-guards)
+checks the connected server. Compare its guards with the tagged snapshot.
+Inspired by [Entwurf](https://github.com/junghan0611/entwurf/blob/main/DELIVERY.md),
+[request receipts](../messaging.md#delivery-receipts) track only observable
+events. No notification state serves as evidence of completion.

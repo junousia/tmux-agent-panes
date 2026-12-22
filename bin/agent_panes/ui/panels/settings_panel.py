@@ -28,7 +28,8 @@ class Settings(Menu):
                 ("Wake-ups", "Delivery and quiet hours", lambda: mail_editor.open_mail(self, self.selected, "Wake-ups")),
                 ("Appearance", "Grouping, preview and colors", lambda: self.options_page("Appearance")),
                 ("Watchers", "Conditional checks and alert routing", lambda: watcher_panel.open_page(self)),
-                ("Diagnostics", "Paths and configuration", self.diagnostics)]
+                ("Diagnostics", "Paths and configuration", self.diagnostics),
+                ("Environment", "Forward exports to all new agents", self.environment)]
         if self.term:
             rows.insert(0, ("Selected agent", mail_editor.describe(self.term), self.configure))
         return rows
@@ -53,6 +54,26 @@ class Settings(Menu):
                 return
             self.notice = f"Saved. Run hr {alias} or open Mailboxes to bind an existing terminal."
         profile_editor.edit(self, raw, original, name, command, finish)
+
+    def environment(self):
+        raw, doc = profile_file.load_document()
+        names = doc.get("environment", {}).get("forward", [])
+
+        def update(value):
+            names[:] = profile_editor.csv(value)
+
+        def save():
+            profile_file.save_forward(raw, names)
+            self.pop()
+            self.notice = "Saved global forwarding for new agent launches."
+
+        def items():
+            text = ", ".join(names)
+            return [("Forward names", text or "None", lambda: self.ask(
+                "Comma-separated export names", text, update)),
+                    ("+ Save forwarding", "Skip names missing from the shell", save)]
+
+        self.push("Environment", "Core saves values on disk. Only include non-secret exports.", items)
 
     def profiles(self):
         raw, profiles = profile_file.load()

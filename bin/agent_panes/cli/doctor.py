@@ -11,7 +11,7 @@ from agent_panes.shared.process import output
 
 
 DIAGNOSTIC_FIELDS = (
-    "plugin_version", "inbox_subscribers", "inbox_wakeups",
+    "core", "plugin_version", "inbox_subscribers", "inbox_wakeups",
     "ready", "terminals", "attached", "subscribers", "frames",
     "preview_requests", "title_events", "title_updates", "uptime_seconds",
 )
@@ -47,7 +47,7 @@ def collect():
         except (OSError, sp.CalledProcessError):
             report["picker_live"] = None
         try:
-            diagnostics = bridge_request("diagnostics")
+            diagnostics = bridge_request("diagnostics", inspect_core=True)
         except (OSError, ValueError, sp.CalledProcessError):
             diagnostics = None
         if isinstance(diagnostics, dict) and diagnostics.get("version") == 1:
@@ -84,6 +84,10 @@ def render(report):
         else:
             state = "ready" if bridge["ready"] else "starting"
             lines.append(f"bridge: {state}    uptime: {bridge['uptime_seconds']}s")
+            core = bridge.get("core") or {}
+            guards = ", ".join(core.get("send_guards") or []) or "unknown"
+            lines.append(f"Core server: {core.get('version') or 'unknown'}    send guards: {guards}")
+            lines.append("Automatic sends require idle.")
             version = bridge.get("plugin_version")
             match = bridge.get("build_matches")
             status = "matches installation" if match else "different build" if match is False else "unknown build"

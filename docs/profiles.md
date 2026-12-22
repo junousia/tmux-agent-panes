@@ -59,6 +59,55 @@ A failed launch can leave a reservation for up to 60 seconds. Check Agents
 before retrying. Keep the shell and Core server on the same XDG state
 directory and Core session.
 
+## Forwarding shell variables
+
+Core starts terminals with the server's environment. To forward shell
+exports to every new interactive launch, open **hr setup → Environment**
+and enter comma-separated names, or add this table to
+`~/.config/tmux-agent-panes/agents.toml`. No profiles are required.
+
+```toml
+[environment]
+forward = ["ANTHROPIC_BASE_URL", "AWS_PROFILE", "AWS_REGION", "KUBECONFIG"]
+```
+
+By default the global list is empty. Every listed export is shared with
+every program launched through `hr`, including `hr -- PROGRAM`. An unset
+global name is skipped, leaving any Core default intact. Exported empty
+strings are forwarded. Clear the list with `forward = []`.
+
+To limit a variable to one profile, omit it from the global list and set
+**Environment names** in that profile's editor or use its `env` field.
+
+```toml
+[agents.sre]
+command = "kiro-cli"
+args = ["chat"]
+env = ["SERVICE_REGION"]
+```
+
+For one launch, put repeatable `--env NAME` options before the program
+or profile. Arguments after the program pass through unchanged.
+
+```sh
+ANTHROPIC_BASE_URL=https://gateway.example.com hr --env ANTHROPIC_BASE_URL claude
+hr --env AWS_PROFILE --env AWS_REGION kiro
+```
+
+The launcher combines all three lists and forwards each name once.
+Profile and CLI names must be exported, even if they are also global.
+Missing required exports stop the launch before mailbox reservation.
+Reattaching cannot change an existing agent's environment. Headless
+tasks and scheduled launches are unchanged.
+
+**Core saves environment overrides on disk.** Core 0.1.23 stores them in
+`terminals.json` for restarts. Only forward non-secret values. Keep API
+keys, tokens, private URLs and passwords in your credential provider.
+The launcher rejects common credential names, Core and tmux identity
+variables, and URLs with user information, queries or fragments.
+These checks cannot identify all secrets. Profile files and agent cards
+never receive resolved values from this feature.
+
 ## Optional MCP
 
 With mcp enabled, Codex receives per-launch configuration overrides and

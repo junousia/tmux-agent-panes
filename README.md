@@ -25,7 +25,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.51.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.52.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -144,6 +144,7 @@ hr message bind claude t2
 hr message request claude "Review the retry changes"
 ```
 
+Check [delivery receipts](docs/messaging.md#delivery-receipts) with `hr message status REQUEST_ID`.
 See [agent mailboxes](docs/messaging.md) for team roles, forwarding and
 MCP setup. Use `hr -- message` to launch a program literally named message.
 
@@ -196,9 +197,18 @@ Python SDK. See [first unattended run](docs/automation.md#first-unattended-run).
 4. When you need to answer an agent, use **`prefix + Alt-a`** to jump to a
    waiting agent. Use **`prefix + Alt-b`** to return to your previous pane.
 
+Open **hr setup → Environment** to [forward exported names](docs/profiles.md#forwarding-shell-variables)
+to every new interactive agent. The default list is empty. For a single
+launch use `hr --env ANTHROPIC_BASE_URL claude`. Core persists overrides
+on disk, so only forward non-secret values.
+
+Resuming with `hr claude --resume`, `hr codex resume` or `hr kiro --resume`?
+[Reconnect your mailbox](docs/messaging.md#reopening-a-conversation) when
+hr finds a matching terminal in this directory.
+
 Run `hr --version` to see which plugin your shell uses, even outside tmux.
 Inside tmux, `hr doctor` compares that installation with the running bridge
-and reports tool versions, Core readiness and live update counters.
+and reports tool versions, [Core send guards](docs/troubleshooting.md#server-send-guards), readiness and live update counters.
 Use `hr doctor --json` for scripts.
 See [diagnosing picker load](docs/troubleshooting.md#diagnosing-picker-load).
 

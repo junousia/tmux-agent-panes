@@ -34,7 +34,8 @@ def parser():
     command = argparse.ArgumentParser(
         prog="hr",
         description="Manage local agents and attention. Other commands include setup, ops, health, artifact, mission, agent, watcher, trigger, profile, wake, message, task, schedule, workflow, guard, mcp and capabilities.",
-        epilog="Launch with hr PROGRAM [ARG ...], or hr -- PROGRAM [ARG ...] if the "
+        epilog="Launch with hr [--env NAME] PROGRAM [ARG ...]. Repeat --env for exported non-secret names. "
+               "Core saves overrides on disk. Use hr -- PROGRAM [ARG ...] if the "
                "program name matches a command. Run hr --llms for agent documentation. Run hr --version or hr doctor [--json] for diagnostics.",
     )
     commands = command.add_subparsers(dest="action", required=True)

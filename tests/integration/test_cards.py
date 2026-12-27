@@ -49,7 +49,7 @@ class CardsTest(unittest.IsolatedAsyncioTestCase):
                 return dict(terminals=list(self.terms.values()))
             return self.terms[p["terminal"]]
 
-        mock = patch("agent_panes.api.headless.CoreRPC.call", side_effect=rpc)
+        mock = patch("agent_panes.integrations.herdr.rpc.CoreRPC.call", side_effect=rpc)
         mock.start()
         self.addCleanup(mock.stop)
         for i, name in enumerate(("lead", "dev"), 1):

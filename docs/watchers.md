@@ -6,8 +6,8 @@ starts a separate runner. The bridge and the tmux plugin never start it.
 
 **Upgrade all processes using the same mailbox ledger together.** Watcher
 state is stored alongside mail so requests and deduplication commit together.
-Opening this version upgrades the mail ledger to revision 2. Older clients
-that only understand revision 1 will refuse to open it. Back up your ledger
+Use [`hr setup upgrade-mail`](messaging.md#upgrading-an-existing-mailbox) for revision 3. Older clients
+that only understand revisions 1 or 2 will refuse to open it. Back up your ledger
 before upgrading if you need to downgrade.
 
 ## Try a local check

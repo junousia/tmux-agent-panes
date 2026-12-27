@@ -30,9 +30,14 @@ def open_mail(menu, selected=None, section="Mailboxes", offer=None):
             def done(result):
                 msg = f"Updated {name}."
                 if action == "wake":
-                    msg += f" Cancelled {result['cancelled']} pending notices."
+                    notices = result["cancelled"]
+                    subs = result["cancelled_subscriptions"]
+                    if notices or subs:
+                        msg += (f" Cancelled {notices} notice{'s' if notices != 1 else ''}"
+                                f" and {subs} subscription{'s' if subs != 1 else ''}.")
                 refresh(msg)
-            menu.request(mail.change(name, identities.get(name), action, values), done)
+            menu.request(mail.change(name, identities.get(name), action, values,
+                                     previous_route=routes.get(name)), done)
 
         def bind(name, term):
             previous = identities.get(name)
@@ -63,23 +68,41 @@ def open_mail(menu, selected=None, section="Mailboxes", offer=None):
                                ("+ Save permissions", "Current mailbox", lambda: change(name, "team", draft))])
 
         def wakes(name):
-            draft = dict(mode="manual", daily=8, sender="", quiet="")
-            if name in routes:
-                draft.update({k: routes[name][k] or "" for k in draft})
+            original = routes.get(name, {})
+            draft = dict(mode=original.get("mode", "manual"), daily=original.get("daily", 8),
+                         sender=original.get("sender") or "", quiet=original.get("quiet") or "",
+                         allow_results=original.get("allow_results", False))
+
+            def toggle_results():
+                draft["allow_results"] = not draft["allow_results"]
+
             def save():
                 values = {k:v for k,v in draft.items() if v != ""}
                 if values["mode"] != "auto":
                     values.pop("sender", None)
-                menu.confirm("Save wake route?", "Changing mode or sender cancels pending wakes.",
-                             lambda: change(name, "wake", values))
+                if values["mode"] == "manual":
+                    values["allow_results"] = False
+                title, hint = "Save wake route?", "Keep outstanding wakes and subscriptions."
+                if original and any(original[k] != values.get(k) for k in ("mode", "sender")):
+                    hint = "Changing mode or sender cancels pending wakes and result subscriptions."
+                elif values["allow_results"] and not original.get("allow_results"):
+                    hint = "Requested final results can start a billable turn without further approval."
+                if original.get("allow_results") and not values["allow_results"]:
+                    title = "Revoke result wakes?"
+                    if values["mode"] == original["mode"] and values.get("sender") == original["sender"]:
+                        hint = "Cancel outstanding subscriptions and queued result wakes. Keep other notices."
+                menu.confirm(title, hint, lambda: change(name, "wake", values))
+
             def items():
                 rows = [field(menu, draft, "mode", "Delivery", choices=["manual", "approval", "auto"])]
                 if draft["mode"] == "auto":
                     rows.append(field(menu, draft, "sender", "Trusted sender",
                                       choices=["operator", *(n for n in identities if n != name)]))
-                return rows + [field(menu, draft, "daily", "Daily wake limit", int),
-                               field(menu, draft, "quiet", "Quiet HH:MM-HH:MM"),
-                               ("+ Save wake route", "", save)]
+                rows += [field(menu, draft, "daily", "Daily wake limit", int),
+                         field(menu, draft, "quiet", "Quiet HH:MM-HH:MM")]
+                if draft["mode"] != "manual":
+                    rows.append(("Result wakes", "on" if draft["allow_results"] else "off", toggle_results))
+                return rows + [("+ Save wake route", "", save)]
             menu.push("Wake-ups · " + name, "Delivery requires hr wake serve or periodic hr wake tick.", items)
 
         def manage(name):
@@ -92,11 +115,12 @@ def open_mail(menu, selected=None, section="Mailboxes", offer=None):
                              lambda: change(name, "unbind", {})))]
             menu.push(name, "Mailbox settings", lambda: choices)
 
-        if section == "Mailboxes":
-            for t in sorted(live, key=lambda t: mail.pin(t) != selected):
-                if mail.pin(t) not in occupied:
-                    options.append(("+ Bind " + t["address"], describe(t), lambda t=t: choose(t)))
-        for name, row in sorted(identities.items(), key=lambda pair: mail.pin(pair[1]) != selected):
+        connected = occupied & available
+        unbound = [t for t in live if mail.pin(t) not in occupied]
+        for t in unbound:
+            if section == "Mailboxes" or mail.pin(t) == selected or not connected:
+                options.append(("+ Bind " + t["address"], describe(t), lambda t=t: choose(t)))
+        for name, row in identities.items():
             addr = row["address"] or "unbound"
             state = "live" if mail.pin(row) in available else "offline"
             if section == "Wake-ups":
@@ -106,9 +130,19 @@ def open_mail(menu, selected=None, section="Mailboxes", offer=None):
                 options.append((name, row["team"] + " / " + row["role"], lambda n=name: permissions(n)))
             else:
                 options.append((name, f"{addr} · {state} · {row['team']} / {row['role']}", lambda n=name: manage(n)))
+        if selected:
+            preferred = {name for name, row in identities.items() if mail.pin(row) == selected}
+            if selected not in occupied:
+                preferred.add("+ Bind " + selected[0])
+            options.sort(key=lambda option: option[0] not in preferred)
         if not options:
             options.append(("No agents available", "Launch a profile with hr NAME", menu.pop))
-        menu.push(section, "Select a terminal or a named mailbox. Esc returns to Settings.", lambda: options)
+        hint = "Select a terminal or a named mailbox. Esc returns to Settings."
+        if selected and selected not in available:
+            hint = "Selected terminal is offline. Check the target before making changes."
+        elif unbound and not connected:
+            hint = "No mailboxes connected. Bind a terminal to configure delivery."
+        menu.push(section, hint, lambda: options)
         if offer and not menu.notice:
             term = next((t for t in live if mail.pin(t) == selected), None)
             if term and selected not in occupied:

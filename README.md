@@ -25,7 +25,7 @@ For a manual install, clone the release and add its `bin` directory to your
 shell PATH.
 
 ```sh
-git clone --branch v0.52.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
+git clone --branch v0.53.0 https://github.com/junousia/tmux-agent-panes.git ~/.local/share/tmux-agent-panes
 ```
 
 Add the following line to your tmux configuration and reload it.
@@ -48,6 +48,78 @@ with Python 3.11+, run `hr setup init --agent codex` and then
 `hr codex-worker`. Choose claude or kiro for other clients.
 Use `hr setup example` to preview all profiles. Init never overwrites
 your configuration.
+
+## Quick start
+
+`prefix` means your configured tmux prefix, which defaults to Ctrl-B.
+
+1. In a tmux pane in the checkout you want to work in, run `hr codex`,
+   `hr claude`, or `hr kiro`. Use the agent interactively in that pane.
+2. Press **Ctrl-Backslash** to return to the shell while the agent keeps
+   running in Core.
+3. Press **`prefix + A`** to open Agents. Select an agent and press **Enter**
+   to focus its pane or reattach it in a new window. **Ctrl-S** attaches
+   the same agent in a new split to the right.
+4. When you need to answer an agent, use **`prefix + Alt-a`** to jump to a
+   waiting agent. Use **`prefix + Alt-b`** to return to your previous pane.
+
+Open **hr setup → Environment** to [forward exported names](docs/profiles.md#forwarding-shell-variables)
+to every new interactive agent. The default list is empty. For a single
+launch use `hr --env ANTHROPIC_BASE_URL claude`. Core persists overrides
+on disk, so only forward non-secret values.
+
+Resuming with `hr claude --resume`, `hr codex resume` or `hr kiro --resume`?
+[Reconnect your mailbox](docs/messaging.md#reopening-a-conversation) when
+hr finds a matching terminal in this directory.
+
+Run `hr --version` to see which plugin your shell uses, even outside tmux.
+Inside tmux, `hr doctor` compares that installation with the running bridge
+and reports tool versions, [Core send guards](docs/troubleshooting.md#server-send-guards), readiness and live update counters.
+Use `hr doctor --json` for scripts.
+See [diagnosing picker load](docs/troubleshooting.md#diagnosing-picker-load).
+
+### Agent commands
+
+Arguments after the program go to the agent. The launcher adds `--no-daemon`
+for Codex. An optional Bash or Zsh function can route plain interactive
+`codex` launches through Core and forward other calls to Codex.
+
+    codex() {
+      if [ "$#" -eq 0 ] && [ -n "$TMUX" ] && [ -t 0 ] && [ -t 1 ]; then
+        tmux-agent-panes run codex
+      else
+        command codex "$@"
+      fi
+    }
+
+With Kiro CLI installed, `hr kiro` launches `kiro-cli chat` in the foreground.
+For example, `hr kiro --agent reviewer` selects your reviewer profile.
+If Kiro has exited, run `hr kiro --resume` in the same checkout to reopen
+the most recent conversation. Use `hr kiro --resume-id SESSION_ID` to pick
+the session ID shown by Kiro on exit. [Kiro session management](https://kiro.dev/docs/cli/chat/session-management/)
+
+Interactive Kiro versions with OSC 7501 support report permission requests,
+questions, and turn state directly to Core. If you have disabled program
+status with `KIRO_NO_PROGRAM_STATUS=1`, unset it in the launching shell to
+receive these updates. [Kiro terminal UI documentation](https://kiro.dev/docs/cli/terminal-ui/#program-status-for-supporting-terminals)
+
+Windows with automatic naming show the attached program's name. After detach,
+tmux resumes its usual naming for the active pane. Agent attachments suppress
+terminal-driven tmux pane title changes so rapid updates do not repeatedly
+redraw the status bar. The Agents picker still displays Core's titles. Set
+`@agent-panes-terminal-titles on` to allow applications to set the tmux pane title.
+
+## Controls
+
+| Key after prefix | Action | Override |
+| --- | --- | --- |
+| A | Browse terminals with a screen preview. Enter focuses the attached pane or opens a new attachment. | @agent-panes-agents-key |
+| Alt-a | Jump to the only blocked terminal or pick among several. | @agent-panes-attention-key |
+| Alt-i | Open the attention inbox and history. | @agent-panes-inbox-key |
+| Alt-b | Retrace jumps to your previous splits, skipping closed panes. | @agent-panes-back-key |
+| W | Toggle the floating Agents monitor in this window. | @agent-panes-monitor-key |
+
+Use `hr setup → Keyboard shortcuts` or set binding options before loading the plugin. Use `off` to skip a binding.
 
 ## Documentation for AI agents
 
@@ -130,6 +202,9 @@ Share [versioned plans, decisions and reports](docs/teams.md) across worktrees u
 
 **Prefix + A → Ctrl-F** opens the operator’s conversation list. Enter
 shows the full request, delegation and result history across teams.
+Use **Tab** inside a thread to select a wake by recipient and message ID.
+**Ctrl-Y** approves a pending notice. **Ctrl-X** cancels the selected wake.
+A submitted notice and an explicit result are separate events.
 
 ![Conversation list rendered from an isolated mailbox](docs/screenshots/conversations.png)
 
@@ -148,7 +223,14 @@ Check [delivery receipts](docs/messaging.md#delivery-receipts) with `hr message 
 See [agent mailboxes](docs/messaging.md) for team roles, forwarding and
 MCP setup. Use `hr -- message` to launch a program literally named message.
 
+Use [`--wake-on-result`](docs/messaging.md#wake-the-requester-on-a-final-result)
+to resume a requesting agent when its teammate finishes. Upgrade all
+clients sharing an existing mailbox before running
+[`hr setup upgrade-mail`](docs/messaging.md#upgrading-an-existing-mailbox) for revision 3.
+
 [Optional wake-ups](docs/messaging.md#optional-wake-ups) can notify idle agents of new requests after approval or from a trusted sender.
+Agents that stay in `done` can receive [opt-in unguarded notices](docs/messaging.md#optional-wakes-after-done).
+Read the input risks before enabling this option.
 Use [delayed wake-ups](docs/messaging.md#delayed-wake-ups) to make a request visible now and notify the recipient later. Keep `hr wake serve` running or schedule `hr wake tick`.
 
 ![Reviewing a pending wake-up in an isolated demo](docs/screenshots/wake-review.png)
@@ -164,9 +246,11 @@ new alerts to a mailbox or a uniquely matching idle specialist. Configure
 them in **hr setup → Watchers**, preview with `hr watcher run NAME --dry-run`
 and start the opt-in runner with `hr watcher serve`. Empty and repeated
 checks stay quiet. Upgrade all clients sharing a mail ledger together
-before opening the new ledger revision.
+before running `hr setup upgrade-mail`.
 
 **Prefix + A → Ctrl-E** opens saved tasks, schedules, approvals and run history.
+**Tab** cycles through triggers, workflows and runner status. **Ctrl-W**
+opens conditional watchers. Viewing these records never starts a runner.
 The runner works independently of tmux. No schedules or services are installed.
 
 ![Automation dashboard with saved tasks](docs/screenshots/schedules.png)
@@ -182,66 +266,6 @@ The runner works independently of tmux. No schedules or services are installed.
 
 Schedules and workflows require Python 3.9+. MCP requires the optional
 Python SDK. See [first unattended run](docs/automation.md#first-unattended-run).
-
-## Quick start
-
-`prefix` means your configured tmux prefix, which defaults to Ctrl-B.
-
-1. In a tmux pane in the checkout you want to work in, run `hr codex`,
-   `hr claude`, or `hr kiro`. Use the agent interactively in that pane.
-2. Press **Ctrl-Backslash** to return to the shell while the agent keeps
-   running in Core.
-3. Press **`prefix + A`** to open Agents. Select an agent and press **Enter**
-   to focus its pane or reattach it in a new window. **Ctrl-S** attaches
-   the same agent in a new split to the right.
-4. When you need to answer an agent, use **`prefix + Alt-a`** to jump to a
-   waiting agent. Use **`prefix + Alt-b`** to return to your previous pane.
-
-Open **hr setup → Environment** to [forward exported names](docs/profiles.md#forwarding-shell-variables)
-to every new interactive agent. The default list is empty. For a single
-launch use `hr --env ANTHROPIC_BASE_URL claude`. Core persists overrides
-on disk, so only forward non-secret values.
-
-Resuming with `hr claude --resume`, `hr codex resume` or `hr kiro --resume`?
-[Reconnect your mailbox](docs/messaging.md#reopening-a-conversation) when
-hr finds a matching terminal in this directory.
-
-Run `hr --version` to see which plugin your shell uses, even outside tmux.
-Inside tmux, `hr doctor` compares that installation with the running bridge
-and reports tool versions, [Core send guards](docs/troubleshooting.md#server-send-guards), readiness and live update counters.
-Use `hr doctor --json` for scripts.
-See [diagnosing picker load](docs/troubleshooting.md#diagnosing-picker-load).
-
-### Agent commands
-
-Arguments after the program go to the agent. The launcher adds `--no-daemon`
-for Codex. An optional Bash or Zsh function can route plain interactive
-`codex` launches through Core and forward other calls to Codex.
-
-    codex() {
-      if [ "$#" -eq 0 ] && [ -n "$TMUX" ] && [ -t 0 ] && [ -t 1 ]; then
-        tmux-agent-panes run codex
-      else
-        command codex "$@"
-      fi
-    }
-
-With Kiro CLI installed, `hr kiro` launches `kiro-cli chat` in the foreground.
-For example, `hr kiro --agent reviewer` selects your reviewer profile.
-If Kiro has exited, run `hr kiro --resume` in the same checkout to reopen
-the most recent conversation. Use `hr kiro --resume-id SESSION_ID` to pick
-the session ID shown by Kiro on exit. [Kiro session management](https://kiro.dev/docs/cli/chat/session-management/)
-
-Interactive Kiro versions with OSC 7501 support report permission requests,
-questions, and turn state directly to Core. If you have disabled program
-status with `KIRO_NO_PROGRAM_STATUS=1`, unset it in the launching shell to
-receive these updates. [Kiro terminal UI documentation](https://kiro.dev/docs/cli/terminal-ui/#program-status-for-supporting-terminals)
-
-Windows with automatic naming show the attached program's name. After detach,
-tmux resumes its usual naming for the active pane. Agent attachments suppress
-terminal-driven tmux pane title changes so rapid updates do not repeatedly
-redraw the status bar. The Agents picker still displays Core's titles. Set
-`@agent-panes-terminal-titles on` to allow applications to set the tmux pane title.
 
 ## GitHub and GitLab
 
@@ -372,18 +396,6 @@ clears both. Avoid secrets. Agents share the working tree and retain their
 usual permissions. For parallel reviews, ask for findings only to avoid
 conflicting edits.
 
-## Controls
-
-| Key after prefix | Action | Override |
-| --- | --- | --- |
-| A | Browse terminals with a screen preview. Enter focuses the attached pane or opens a new attachment. | @agent-panes-agents-key |
-| Alt-a | Jump to the only blocked terminal or pick among several. | @agent-panes-attention-key |
-| Alt-i | Open the attention inbox and history. | @agent-panes-inbox-key |
-| Alt-b | Retrace jumps to your previous splits, skipping closed panes. | @agent-panes-back-key |
-| W | Toggle the floating Agents monitor in this window. | @agent-panes-monitor-key |
-
-Use `hr setup → Keyboard shortcuts` or set binding options before loading the plugin. Use `off` to skip a binding.
-
 ## Agents dashboard
 
 Open **prefix + A** to browse the current server's local agents. Type to
@@ -403,8 +415,8 @@ with the same agent as the list changes. Use **Ctrl-U** to clear the query.
 | Ctrl-W | Browse Git worktrees with tmux-git-workspaces v0.15.0 or later |
 | Ctrl-K | Agent card · workspace, branch, skills, assignments and reported activity |
 | Ctrl-P | Operations · agents, missions, tasks, schedules, triggers and mail |
-| Ctrl-F | Conversations · inspect delegated requests and results |
-| Ctrl-E | Automation · saved tasks, schedules, approvals and run history |
+| Ctrl-F | Conversations · review requests, wake approvals and results |
+| Ctrl-E | Automation · tasks, schedules, triggers, workflows, runners and watchers |
 | Ctrl-T | Compose a task, choose recipients or check delivery history |
 | Ctrl-/ | Hide or show the preview |
 | Ctrl-Y / Ctrl-V | Page up / down in the preview |

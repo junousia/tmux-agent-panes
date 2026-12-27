@@ -12,6 +12,23 @@ from agent_panes.ui.components.text import wrap
 from agent_panes.ui.theme import operation_style
 
 
+def recorded(row):
+    group = row["group"]
+    hint = {
+        "Agents": "Agents → Ctrl-K for card · Ctrl-B for settings",
+        "Threads": "Agents → Ctrl-F to inspect requests and results",
+        "Wakes": "Agents → Ctrl-F to review delivery · hr wake history",
+        "Tasks": "Agents → Ctrl-E for run history",
+        "Schedules": "Agents → Ctrl-E to approve or pause a schedule",
+        "Workflows": "Inspect with hr workflow get " + str(row["id"]),
+        "Triggers": "Inspect deliveries with hr trigger history",
+        "Runners": row["detail"],
+    }.get(group, "")
+    if row["state"] == "uncertain":
+        hint = "Delivery unknown. Check the target before retrying. No automatic replay."
+    return [hint, ""] + [f"{k:14} {clean(json.dumps(v, ensure_ascii=False))}" for k, v in row.items()]
+
+
 class OperationsPanel(Panel):
     def __init__(self, events, terms):
         self.events = events
@@ -68,7 +85,7 @@ class OperationsPanel(Panel):
         elif self.activate(key, pan=False):
             self.saved = self.index
             row = self.options[self.index][1]
-            self.lines = [f"{k:14} {clean(json.dumps(v, ensure_ascii=False))}" for k, v in row.items()]
+            self.lines = recorded(row)
             self.index = 0
 
     def draw(self, screen, width, height, color, accent, highlight, reset):

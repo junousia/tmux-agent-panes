@@ -7,7 +7,8 @@
 Run `hr agent get ADDRESS`, `hr message status REQUEST_ID` and
 `hr wake history` as appropriate. A request can be durable while
 delivery is pending. A terminal in `done` is ineligible for automatic
-input on the current plugin. See the [upstream checklist](upstream-dependencies.md).
+input by default. [Opting into unguarded notices](../messaging.md#optional-wakes-after-done)
+accepts a race with shell input or a draft. See the [upstream checklist](upstream-dependencies.md).
 
 **For an existing session**, resume it in tmux and ask the bound agent to
 run `hr message inbox --unread`. Have it acknowledge the item or file
@@ -23,7 +24,7 @@ A watcher can filter and queue work today, but queueing alone cannot
 restart an interactive turn. For the same-session path, evaluate a
 reviewed, pinned build containing the upstream change and a matching
 plugin patch in a disposable environment. A Core change alone leaves
-the plugin's idle-only checks in place.
+the plugin's default idle checks in place.
 
 Do not force a status report to `idle` at turn end. A late report can
 overwrite a newer blocked or working state. Reading the state and typing
@@ -41,7 +42,7 @@ describes both problems.
 | Mailbox points to an old process | Compare address and creation timestamp. | Use **hr setup → Mailboxes**. Review history transfer and restore required wake routes. |
 | Watcher rejects a replacement agent | Review `hr agent card NAME` and the watcher history. | Confirm the new recipient explicitly. Rebinding a mailbox does not repin a watcher. |
 | Core reports that the registry writer stopped | Check storage and server health. | Use the [Core recovery procedure](../troubleshooting.md) before retrying. Check for an existing launch first. |
-| Older client rejects the mailbox ledger | Compare versions across plugin copies and runners. | Upgrade them together. v0.51.0 opens mail revision 2. Avoid manually lowering the revision. |
+| Older client rejects the mailbox ledger | Compare versions across plugin copies and runners. | Upgrade together and [migrate explicitly](../messaging.md#upgrading-an-existing-mailbox). Result wakes require revision 3. v0.51.0 and v0.52.0 only support up to revision 2. Avoid manually lowering the revision. |
 
 ## Deferred investigations
 

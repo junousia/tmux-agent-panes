@@ -69,10 +69,27 @@ def inspect():
 
 def main(args):
     parser = argparse.ArgumentParser(prog="hr setup", description="Open settings in a terminal or run an offline check.")
-    parser.add_argument("action", choices=("check", "example", "init", "edit"), nargs="?")
+    parser.add_argument("action", choices=("check", "example", "init", "edit", "upgrade-mail"), nargs="?",
+                        help="Use upgrade-mail only after backing up mail and upgrading all shared clients.")
     parser.add_argument("--agent", action="append", choices=AGENTS)
     parser.add_argument("--json", action="store_true")
     opts = parser.parse_args(args)
+    if opts.action == "upgrade-mail":
+        import sqlite3
+        from agent_panes.shared.errors import Failure
+        from agent_panes.storage.migrations import revision
+        from agent_panes.storage.task_store import ledger, ledger_path
+        if opts.agent or opts.json or os.environ.get("HC_TERMINAL_ID"):
+            parser.error("Use hr setup upgrade-mail from an operator shell without flags.")
+        if not ledger_path(True).exists():
+            print("No mail ledger to upgrade.")
+            return 0
+        try:
+            with ledger(mailbox=True, upgrade=True) as store:
+                print(f"Mail ledger is at revision {revision(store.db, 'mail')}.")
+        except (sqlite3.Error, Failure) as exc:
+            parser.error(str(exc))
+        return 0
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
     if opts.action == "edit" or (not args and interactive):
         if not interactive or opts.json or opts.agent:

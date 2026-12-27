@@ -23,7 +23,7 @@ class MailTest(unittest.TestCase):
             addr = params["terminal"]
             return dict(address=addr, cwd="/", created_ms=self.stamps[addr], state="live")
 
-        mock = patch("agent_panes.api.headless.CoreRPC.call", side_effect=rpc)
+        mock = patch("agent_panes.integrations.herdr.rpc.CoreRPC.call", side_effect=rpc)
         mock.start()
         self.addCleanup(mock.stop)
         for i, name in enumerate(("codex", "claude", "kiro"), 1):
@@ -51,7 +51,7 @@ class MailTest(unittest.TestCase):
 
     def test_stale_session_hint(self):
         with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
-            with patch("agent_panes.api.headless.CoreRPC.call", side_effect=Failure("core_error", "missing")):
+            with patch("agent_panes.integrations.herdr.rpc.CoreRPC.call", side_effect=Failure("core_error", "missing")):
                 with self.assertRaisesRegex(Failure, "HC_TERMINAL_ID"):
                     self.mail("inbox")
 

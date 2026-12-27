@@ -42,7 +42,7 @@ def prepare(profile, argv, *, expected=None):
     token = secrets.token_hex(24)
     membership = {key: profile[key] for key in ("name", "team", "role", "daily")}
     try:
-        with ledger(mailbox=True) as store:
+        with ledger(mailbox=True, readonly=True) as store:
             bound = store.db.execute("SELECT name FROM identities WHERE name=? AND address IS NOT NULL", (name,)).fetchone()
             previous = mailbox.identity(store.db, name) if bound else None
     except sqlite3.Error as exc:

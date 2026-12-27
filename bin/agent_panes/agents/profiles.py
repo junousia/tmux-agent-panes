@@ -62,8 +62,12 @@ def document(raw):
     except ImportError:
         raise ValueError("Agent profiles require Python 3.11 or newer.") from None
     data = tomllib.loads(raw.decode())
-    check(data.keys() <= {"agents", "environment"} and isinstance(data.get("agents", {}), dict),
-          "Expected [environment] or [agents.NAME] sections.")
+    check(data.keys() <= {"agents", "environment", "wake"} and isinstance(data.get("agents", {}), dict),
+          "Expected [environment], [wake] or [agents.NAME] sections.")
+    wake = data.get("wake", {})
+    check(isinstance(wake, dict) and wake.keys() <= {"allow_unguarded_done"}
+          and type(wake.get("allow_unguarded_done", False)) is bool,
+          "Expected [wake] with boolean allow_unguarded_done.")
     env = data.get("environment", {})
     check(isinstance(env, dict) and env.keys() <= {"forward"}, "Expected [environment] with forward only.")
     environment.validate(env.get("forward", []))

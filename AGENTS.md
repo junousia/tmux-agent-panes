@@ -18,7 +18,9 @@ defines the user-facing commands and key bindings.
 - Prefer waiting for an upstream capability when a workaround would add
   fragile behavior, manual upkeep or unnecessary complexity. Document the
   gap and trade-offs before proposing implementation. For example, keep
-  automatic sends idle-only pending verified Core support for `done`.
+  automatic sends idle-only by default. The operator-approved exception
+  is limited to fixed wake notices under [wake].allow_unguarded_done.
+  Retire the exception once guarded Core delivery has been verified.
 - Keep tmux as the user's interface. Preserve the current pane, shell prompt,
   native keys, window names, colors, and resize behavior around `hr`. New views
   and notifications must fit the existing tmux and Axolotl workflow.

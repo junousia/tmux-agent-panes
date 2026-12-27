@@ -56,7 +56,7 @@ def choose(argv):
     if not name or os.environ.get("HC_TERMINAL_ID") or not (sys.stdin.isatty() and sys.stdout.isatty()):
         return None
     try:
-        with ledger(mailbox=True) as store:
+        with ledger(mailbox=True, readonly=True) as store:
             rows = store.db.execute("SELECT * FROM identities WHERE address IS NOT NULL")
             identities = {(r["address"], r["created_ms"]): mailbox.identity(store.db, r["name"])
                           for r in rows}
@@ -68,6 +68,8 @@ def choose(argv):
     if not options:
         return None
     print(f"Previous {name} mailboxes in this directory")
+    print("Attach keeps the running session and skips the provider picker.")
+    print("Reconnect transfers mail history and clears wake routes.")
     for index, (item, state) in enumerate(options, 1):
         action = "attach to running agent" if state == "live" else "reconnect on launch"
         print(f"  {index}  {item['name']}  ({item['address']})  {action}")
@@ -91,7 +93,7 @@ def verify_live(previous):
     from agent_panes.shared.errors import Failure
     try:
         term = asyncio.run(execute("get", {"address": previous["address"]}))
-        with ledger(mailbox=True) as store:
+        with ledger(mailbox=True, readonly=True) as store:
             current = mailbox.identity(store.db, previous["name"])
     except (sqlite3.Error, Failure) as error:
         raise ValueError("Cannot verify the selected mailbox. Retry the resume.") from error

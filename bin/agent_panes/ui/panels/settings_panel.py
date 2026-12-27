@@ -2,6 +2,7 @@
 import asyncio
 import os
 
+from agent_panes.automation.runner_health import runner_hint, services
 from agent_panes.settings import mail, profile_file, tmux_options as opts
 from agent_panes.shared.formatting import picker_color
 from agent_panes.ui.components.screen import Screen
@@ -39,11 +40,18 @@ class Settings(Menu):
         name = entry.get("alias")
         raw, profiles = profile_file.load()
         app = (self.term.get("status") or {}).get("app") or self.term.get("agent") or ""
-        command = {"kiro": "kiro-cli"}.get(app, app) if app in ("kiro", "kiro-cli", "codex", "claude") else ""
+        command = {"kiro": "kiro-cli", "claude-code": "claude"}.get(app, app)
+        if command not in ("kiro-cli", "codex", "claude", "opencode"):
+            command = ""
+        membership = f"{entry['team']} / {entry['role']}" if entry.get("role") else "Current mailbox role and limits"
         self.push("Selected agent", mail_editor.describe(self.term), lambda: [
             ("Edit profile" if name in profiles else "+ Create profile", name or command,
              lambda: self.edit(raw, profiles.get(name), name or "", command, offer=not name)),
-            ("Mailboxes", "Bind or update permissions", lambda: mail_editor.open_mail(self, self.selected))])
+            ("Mailboxes", "Bind or update permissions", lambda: mail_editor.open_mail(self, self.selected)),
+            ("Teams & permissions", membership,
+             lambda: mail_editor.open_mail(self, self.selected, "Teams & permissions")),
+            ("Wake-ups", "Delivery and quiet hours",
+             lambda: mail_editor.open_mail(self, self.selected, "Wake-ups"))])
 
     def edit(self, raw, original, name, command, offer=False):
         def finish(alias):
@@ -78,7 +86,7 @@ class Settings(Menu):
     def profiles(self):
         raw, profiles = profile_file.load()
         def create():
-            choices = {"Codex": "codex", "Claude": "claude", "Kiro": "kiro-cli", "Other": ""}
+            choices = {"Codex": "codex", "Claude": "claude", "Kiro": "kiro-cli", "OpenCode": "opencode", "Other": ""}
             self.choose("Program", list(choices), None, lambda k: self.edit(raw, None, "", choices[k]))
         self.push("Profiles", "New profiles bind automatically when launched with hr NAME.",
                   lambda: [("+ New profile", "Choose a program", create)] + [
@@ -112,9 +120,16 @@ class Settings(Menu):
     def diagnostics(self):
         report = self.inspect()
         rows = [("Action needed", err, lambda err=err: setattr(self, "notice", err)) for err in report["errors"]]
-        rows.extend([("Profile file", report["config"], self.profiles), ("tmux preferences", str(opts.path()), self.pop)])
+        def explain(text):
+            return lambda: setattr(self, "notice", text)
+        rows.extend([("tmux & Core", "hr doctor", explain("Run hr doctor from the operator shell.")),
+                     ("Stored work", "hr health", explain("Run hr health to check queues and ledgers."))])
+        for name, state in services().items():
+            hint = runner_hint(name, state)
+            rows.append((name + " runner", state + " · " + hint, explain(hint)))
+        rows.extend([("Profile file", report["config"], self.profiles), ("tmux preferences", str(opts.path()), explain(str(opts.path())))])
         for group in ("paths", "agents", "profiles"):
-            rows.extend((name, path or "missing", self.pop) for name, path in report[group].items())
+            rows.extend((name, path or "missing", explain(path or name + " missing")) for name, path in report[group].items())
         self.push("Diagnostics", f"hr {report['version']} · Python {report['python']} · hr setup check for full paths",
                   lambda: rows)
 

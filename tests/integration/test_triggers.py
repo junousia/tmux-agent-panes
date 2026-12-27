@@ -92,7 +92,7 @@ class TriggerTest(unittest.IsolatedAsyncioTestCase):
     async def test_dedup_remove_and_limits(self):
         task = await execute("task.create", dict(argv=["echo"]))
         params = dict(event="agent.done", address="t1", daily=1, task_id=task["task_id"])
-        with patch("agent_panes.api.headless.CoreRPC.call", return_value=self.term):
+        with patch("agent_panes.integrations.herdr.rpc.CoreRPC.call", return_value=self.term):
             rule = await execute("trigger.add", params)
             with self.assertRaises(Failure):
                 await execute("trigger.add", params)
@@ -109,7 +109,7 @@ class TriggerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r["state"] for r in await execute("trigger.history", {})], ["limited", "running"])
 
     async def test_forge_request_pins_checkout_and_recipient(self):
-        with patch("agent_panes.api.headless.CoreRPC.call", return_value=self.term):
+        with patch("agent_panes.integrations.herdr.rpc.CoreRPC.call", return_value=self.term):
             await execute("message.bind", dict(name="review", address="t1"))
         with patch("agent_panes.automation.trigger_rules.run", return_value="/repo"), patch(
                 "agent_panes.automation.trigger_rules.discover", return_value=ReviewKey(**SOURCE)):
@@ -128,7 +128,7 @@ class TriggerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_interruption_never_replays(self):
         task = await execute("task.create", dict(argv=["echo"]))
-        with patch("agent_panes.api.headless.CoreRPC.call", return_value=self.term):
+        with patch("agent_panes.integrations.herdr.rpc.CoreRPC.call", return_value=self.term):
             rule = await execute("trigger.add", dict(event="agent.exited", address="t1", task_id=task["task_id"]))
         action = AsyncMock(side_effect=asyncio.CancelledError)
         with ledger() as store:

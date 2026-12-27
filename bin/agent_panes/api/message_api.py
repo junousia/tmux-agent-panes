@@ -7,9 +7,9 @@ METHODS = {
     "message.inspect": (("message_id",), ()),
     "message.team": (("name", "team", "role"), ("daily",)),
     "message.broadcast": (("text",), ("team",)),
-    "message.delegate": (("message_id", "to", "text"), ("data",)),
+    "message.delegate": (("message_id", "to", "text"), ("data", "wake_on_result")),
     "message.forward": (("message_id",), ()),
-    "message.request": (("to", "text"), ("data", "wake_not_before")),
+    "message.request": (("to", "text"), ("data", "wake_not_before", "wake_on_result")),
     "message.reply": (("message_id", "text"), ()),
     "message.result": (("message_id", "status", "text"), ("data",)),
     "message.status": (("message_id",), ()),
@@ -36,6 +36,8 @@ def parse(parser, argv):
             flag = "--" + key.replace("_", "-")
             if key == "data":
                 sub.add_argument(flag, type=json.loads, help="JSON object")
+            elif key == "wake_on_result":
+                sub.add_argument(flag, action="store_true", help="Wake this mailbox once when the final result arrives")
             elif key == "wake_not_before":
                 sub.add_argument(flag, help="Delay an automatic wake until ISO 8601 time with UTC offset")
             elif key == "team":

@@ -41,7 +41,15 @@ def receipt(db, parent, result):
     """Report observed events only. Never infer a read from a terminal state."""
     wake = db.execute("SELECT state, updated_ms FROM wakes WHERE message_id=?",
                       (parent["message_id"],)).fetchone()
-    return dict(saved_ms=parent["sent_ms"],
+    if result:
+        followup = db.execute("SELECT state FROM wakes WHERE message_id=?", (result["message_id"],)).fetchone()
+        result_wake = followup[0] if followup else None
+    elif db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='result_wakes'").fetchone():
+        reserved = db.execute("SELECT 1 FROM result_wakes WHERE request_id=?", (parent["message_id"],)).fetchone()
+        result_wake = "awaiting_result" if reserved else None
+    else:
+        result_wake = None
+    return dict(saved_ms=parent["sent_ms"], result_wake_state=result_wake,
                 wake_state=wake["state"] if wake else None,
                 submitted_ms=wake["updated_ms"] if wake and wake["state"] == "submitted" else None,
                 acknowledged_ms=parent["read_ms"],

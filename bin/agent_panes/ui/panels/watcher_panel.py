@@ -3,6 +3,7 @@ import shlex
 import time
 
 from agent_panes.api.headless import execute
+from agent_panes.automation.runner_health import runner_hint, services
 from agent_panes.automation.watchers import config
 from agent_panes.settings import files, watcher_file, mail
 from agent_panes.ui.panels.profile_editor import field
@@ -114,7 +115,8 @@ def open_page(menu):
         options.append(("Refresh", "Reload configuration and history", refresh))
         page = menu.stack[root]
         page.items = lambda: options
-        page.hint = "Next check · recipient · last result    |    Start with hr watcher serve"
+        state = services()["watcher"]
+        page.hint = f"Next · target · last   |   {state} · {runner_hint('watcher', state)}"
     refresh()
 
 

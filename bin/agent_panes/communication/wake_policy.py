@@ -17,9 +17,11 @@ def quiet_now(span):
 
 
 def reset(db, name, reason="binding_changed"):
+    subscriptions = db.execute("DELETE FROM result_wakes WHERE requester=?", (name,)).rowcount
     db.execute("DELETE FROM wake_routes WHERE name=?", (name,))
-    return db.execute("""UPDATE wakes SET state='cancelled',updated_ms=?,detail=? WHERE recipient=?
+    notices = db.execute("""UPDATE wakes SET state='cancelled',updated_ms=?,detail=? WHERE recipient=?
                   AND state IN ('pending','queued','scheduled')""", (now(), reason, name)).rowcount
+    return notices, subscriptions
 
 
 def configure(db, p):
@@ -42,12 +44,23 @@ def configure(db, p):
             cursor = routes.get(cursor)
     else:
         require(sender is None, "Sender applies only to auto.")
-    previous = db.execute("SELECT mode,sender FROM wake_routes WHERE name=?", (name,)).fetchone()
-    cancelled = 0
-    if previous and tuple(previous) != (mode, sender):
-        cancelled = reset(db, name, "route_changed")
-    db.execute("INSERT OR REPLACE INTO wake_routes VALUES (?,?,?,?,?)", (name, mode, sender, quiet, daily))
-    return dict(name=name, mode=mode, sender=sender, quiet=quiet, daily=daily, cancelled=cancelled)
+    allow = p.get("allow_results", False)
+    require(type(allow) is bool and not (allow and mode == "manual"),
+            "Result wakes require an approval or auto route and boolean allow_results.")
+    previous = db.execute("SELECT mode,sender,allow_results FROM wake_routes WHERE name=?", (name,)).fetchone()
+    cancelled = subscriptions = 0
+    if previous and tuple(previous)[:2] != (mode, sender):
+        cancelled, subscriptions = reset(db, name, "route_changed")
+    elif previous and previous["allow_results"] and not allow:
+        subscriptions = db.execute("DELETE FROM result_wakes WHERE requester=?", (name,)).rowcount
+        cancelled = db.execute("""UPDATE wakes SET state='cancelled',updated_ms=?,detail='route_changed'
+            WHERE recipient=? AND state='queued' AND message_id IN
+            (SELECT message_id FROM messages WHERE recipient=? AND kind='result')""",
+            (now(), name, name)).rowcount
+    db.execute("""INSERT OR REPLACE INTO wake_routes(name,mode,sender,quiet,daily,allow_results)
+                  VALUES (?,?,?,?,?,?)""", (name, mode, sender, quiet, daily, allow))
+    return dict(name=name, mode=mode, sender=sender, quiet=quiet, daily=daily, allow_results=allow,
+                cancelled=cancelled, cancelled_subscriptions=subscriptions)
 
 
 def enqueue(db, mid, sender, recipient):
@@ -57,6 +70,27 @@ def enqueue(db, mid, sender, recipient):
     state = "queued" if route["mode"] == "auto" and sender == route["sender"] else "pending"
     db.execute("""INSERT INTO wakes SELECT ?,name,address,created_ms,?,?,NULL,NULL
                   FROM identities WHERE name=? AND address IS NOT NULL""", (mid, state, now(), recipient))
+
+
+def expect_result(db, request):
+    """Pin explicit consent to this request and the current requesting terminal."""
+    saved = db.execute("""INSERT INTO result_wakes
+        SELECT ?,i.name,?,i.address,i.created_ms FROM identities i
+        JOIN wake_routes r ON r.name=i.name
+        WHERE i.name=? AND i.address IS NOT NULL AND r.allow_results=1 AND r.mode!='manual'""",
+        (request["message_id"], request["recipient"], request["sender"]))
+    require(saved.rowcount, "Use a bound requester with hr wake set NAME approval --allow-results.")
+
+
+def result_arrived(db, request_id, result_id):
+    """Consume the reservation in the transaction that stored the final result."""
+    db.execute("""INSERT INTO wakes
+        SELECT ?,p.requester,p.address,p.created_ms,'queued',?,NULL,NULL
+        FROM result_wakes p JOIN identities i ON i.name=p.requester
+        JOIN wake_routes r ON r.name=i.name
+        WHERE p.request_id=? AND i.address=p.address AND i.created_ms=p.created_ms
+        AND r.allow_results=1 AND r.mode!='manual'""", (result_id, now(), request_id))
+    db.execute("DELETE FROM result_wakes WHERE request_id=?", (request_id,))
 
 
 def utc_stamp():
@@ -92,9 +126,10 @@ def manage(db, action, p):
     if action == "set":
         return configure(db, p)
     if action == "list":
-        return [dict(row) for row in db.execute("SELECT * FROM wake_routes ORDER BY name")]
+        return [dict(row, allow_results=bool(dict(row).get("allow_results")))
+                for row in db.execute("SELECT * FROM wake_routes ORDER BY name")]
     if action == "history":
-        return [dict(row) for row in db.execute("""SELECT w.*,m.sender FROM wakes w JOIN messages m
+        return [dict(row) for row in db.execute("""SELECT w.*,m.sender,m.kind,m.parent_id FROM wakes w JOIN messages m
                 USING(message_id) ORDER BY w.updated_ms DESC,w.rowid DESC LIMIT 200""")]
     mid = p["message_id"]
     require(isinstance(mid, str), "Invalid message ID.")

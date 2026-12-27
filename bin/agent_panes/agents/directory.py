@@ -7,7 +7,7 @@ from agent_panes.agents import cards, profiles
 from agent_panes.communication import mailbox
 from agent_panes.integrations.workspaces.checkouts import checkout_id
 from agent_panes.shared.errors import Failure, require
-from agent_panes.storage.task_store import ledger
+from agent_panes.storage.task_store import ledger, ledger_path
 
 
 def definitions():
@@ -89,9 +89,11 @@ def details(db, entry):
 
 
 def for_dashboard(terms, detail=False):
+    if not ledger_path(mailbox=True).exists():
+        return {}
     public = definitions()
     live = snapshot(terms, workspaces=False)
-    with ledger(mailbox=True) as store, store.db:
+    with ledger(mailbox=True, readonly=True) as store, store.db:
         store.db.execute("BEGIN")
         return {(r["address"], r["created_ms"]): details(store.db, r) if detail else r
                 for r in entries(store.db, public, live, mailbox.OPERATOR)}

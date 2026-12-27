@@ -63,3 +63,21 @@ class MigrationTest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT count(*) FROM watcher_jobs").fetchone(), (0,))
         with patch.dict(STEPS, mail=STEPS["mail"][:1]), self.assertRaises(Failure):
             migrate(self.db, mailbox=True)
+
+    def test_result_wake_upgrade_and_rollback(self):
+        self.fixture("29")
+        with patch.dict(STEPS, mail=STEPS["mail"][:2]):
+            migrate(self.db, mailbox=True)
+        with self.db:
+            self.db.execute("INSERT INTO wake_routes VALUES ('lead','approval',NULL,NULL,3)")
+        with patch.dict(STEPS, mail=STEPS["mail"] + (("INVALID SQL",),)):
+            with self.assertRaises(sqlite3.Error):
+                migrate(self.db, mailbox=True)
+        self.assertEqual(revision(self.db, "mail"), 2)
+        self.assertEqual(len(self.db.execute("SELECT * FROM wake_routes").fetchone()), 5)
+        migrate(self.db, mailbox=True)
+        self.assertEqual(self.db.execute("SELECT name,daily,allow_results FROM wake_routes").fetchone(),
+                         ("lead", 3, 0))
+        self.assertEqual(revision(self.db, "mail"), 3)
+        with patch.dict(STEPS, mail=STEPS["mail"][:2]), self.assertRaises(Failure):
+            migrate(self.db, mailbox=True)

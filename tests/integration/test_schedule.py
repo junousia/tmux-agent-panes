@@ -46,7 +46,7 @@ class AutomationTest(unittest.TestCase):
         with self.assertRaises(Failure):
             self.call("schedule.approve", schedule_id=sid, next_ms=2)
         self.call("schedule.approve", schedule_id=sid, next_ms=11000)
-        with patch("agent_panes.api.headless.CoreRPC.call", new=AsyncMock(return_value=dict(
+        with patch("agent_panes.integrations.herdr.rpc.CoreRPC.call", new=AsyncMock(return_value=dict(
                 address="t1", created_ms=1, cwd="/", state="finished", exit_code=0))):
             self.assertEqual(self.call("schedule.tick")[0]["result"], "exited")
         self.assertEqual(self.call("schedule.list")[0]["next_ms"], 51000)
@@ -63,7 +63,7 @@ class AutomationTest(unittest.TestCase):
         self.clock.return_value = 4000
         self.assertEqual([x["result"] for x in self.call("schedule.tick")], ["skipped"]*2)
         self.clock.return_value = 5000
-        with patch("agent_panes.api.headless.CoreRPC.call", new=AsyncMock(return_value=dict(
+        with patch("agent_panes.integrations.herdr.rpc.CoreRPC.call", new=AsyncMock(return_value=dict(
                 address="t1", created_ms=1, cwd="/", state="live"))):
             self.assertEqual([x["result"] for x in self.call("schedule.tick", limit=1)], ["running", "capacity"])
 
@@ -72,7 +72,7 @@ class AutomationTest(unittest.TestCase):
         with self.assertRaises(Failure):
             self.call("workflow.create", nodes={self.tid: [second], second: [self.tid]})
         wid = self.call("workflow.create", nodes={self.tid: [], second: [], third: [second]})["workflow_id"]
-        with patch("agent_panes.api.headless.CoreRPC.call", new=AsyncMock(return_value=dict(
+        with patch("agent_panes.integrations.herdr.rpc.CoreRPC.call", new=AsyncMock(return_value=dict(
                 address="t1", created_ms=1, cwd="/", state="finished", exit_code=7))) as rpc:
             self.assertEqual(len(self.call("workflow.step", workflow_id=wid)["results"]), 2)
             result = self.call("workflow.step", workflow_id=wid)
@@ -114,7 +114,7 @@ class GuardTest(unittest.TestCase):
             self.assertEqual(denied.exception.kind, "policy_denied")
             self.assertIn("denies", str(denied.exception))
             call("guard.set", cwd=d, mode="allow", daily=1)
-            with patch("agent_panes.api.headless.CoreRPC.call", new=AsyncMock(return_value=dict(
+            with patch("agent_panes.integrations.herdr.rpc.CoreRPC.call", new=AsyncMock(return_value=dict(
                     address="t1", created_ms=1, cwd=d, state="finished", exit_code=0))) as rpc:
                 call("task.run", task_id=tid, key="once")
                 call("task.run", task_id=tid, key="once")

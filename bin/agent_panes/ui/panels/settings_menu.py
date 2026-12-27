@@ -41,12 +41,12 @@ class Menu(Panel):
         self.editor = title, accept
         self.buffer = str(value)
 
-    def choose(self, title, choices, current, accept):
+    def choose(self, title, choices, current, accept, descriptions=None):
         def select(item):
             self.pop()
             accept(item)
         self.push(title, "Enter to select", lambda: [
-            (str(c), "●" if c == current else "", lambda c=c: select(c)) for c in choices
+            (str(c), ("● " if c == current else "") + (descriptions or {}).get(c, ""), lambda c=c: select(c)) for c in choices
         ], choices.index(current) if current in choices else 0)
 
     def confirm(self, title, hint, action):

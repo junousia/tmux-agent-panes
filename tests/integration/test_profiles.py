@@ -1,4 +1,5 @@
 import json
+import shlex
 import unittest
 
 from integration import test_attention
@@ -71,7 +72,9 @@ team = "app"
         tm.setUp()
         self.addCleanup(tm.doCleanups)
         probe = tm.root / "kiro-cli"
-        probe.write_text('#!/bin/sh\necho "READY $*"\nhr message whoami\nhr message inbox\nread done\n')
+        # A plain Core launch may inherit a different installed hr on PATH.
+        hr = shlex.quote(str(test_attention.ROOT / "bin/hr"))
+        probe.write_text(f'#!/bin/sh\necho "READY $*"\n{hr} message whoami\n{hr} message inbox\nread done\n')
         pane = tm.active()
         def screen():
             return tm.tmux("capture-pane", "-p", "-t", pane)
@@ -102,7 +105,6 @@ team = "app"
         tm.wait(lambda: tm.tmux("display", "-p", "-t", second, "#{@agent-panes-terminal}") == current)
 
     def test_environment_bridge_and_direct(self):
-        import shlex
         tm = test_attention.AttentionTest()
         tm.setUp()
         self.addCleanup(tm.doCleanups)

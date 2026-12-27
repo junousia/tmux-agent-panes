@@ -6,6 +6,14 @@ from agent_panes.agents import cards, profiles
 from agent_panes.settings import profile_file
 
 
+ROLE_HINTS = {
+    "worker": "Can delegate an existing request only",
+    "peer": "Can start requests within the team",
+    "coordinator": "Can start requests and broadcast to the team",
+    "observer": "Cannot send messages or receive requests",
+}
+
+
 def csv(value):
     return list(dict.fromkeys(t.strip() for t in value.split(",") if t.strip()))
 
@@ -15,7 +23,8 @@ def field(menu, data, key, label, convert=str, choices=None):
     def update(text):
         data[key] = convert(text)
     if choices:
-        return label, value, lambda: menu.choose(label, choices, value, update)
+        return label, value, lambda: menu.choose(
+            label, choices, value, update, ROLE_HINTS if key == "role" else None)
     return label, value, lambda: menu.ask(label, value, update)
 
 

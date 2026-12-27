@@ -39,7 +39,9 @@ esac
 
         down = b"\x1b[B"
         press(b"\x0f", b"Git & CI")
-        press(down * 2 + b"\r", b"Watch branch")
+        from agent_panes.ui.dashboard.agents import ACTIONS
+        git_index = next(i for i, (_, _, key) in enumerate(ACTIONS) if key == "\x07")
+        press(down * git_index + b"\r", b"Watch branch")
         press(b"\r", b"Ctrl-Y confirm")
         self.assertIn("No watched", tm.hr("forge", "--watches"))
         press(b"\x19", b"Start dry run")

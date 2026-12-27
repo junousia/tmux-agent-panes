@@ -51,7 +51,7 @@ async def define(store, p, execute):
         rule.update(cwd=root, remote=remote, gitlab_host=host, source=asdict(key))
         if "to" in p:
             mailbox.validate(dict(to=p["to"]))
-            with ledger(mailbox=True) as mail:
+            with ledger(mailbox=True, readonly=True) as mail:
                 target = mailbox.identity(mail.db, p["to"])
             require(target["address"] and target["role"] != "observer", "Choose a bound recipient.")
             rule.update(to=target["name"], target=[target["address"], target["created_ms"]])

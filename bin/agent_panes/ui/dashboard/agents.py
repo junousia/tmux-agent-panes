@@ -23,13 +23,14 @@ from agent_panes.shared.process import output
 from agent_panes.bridge.subscriptions import picker_snapshots
 
 
-ACTIONS = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-G", "Git & CI", "\x07"),
-           ("Ctrl-T", "Tasks", "\x14"), ("Ctrl-N", "Rename", "\x0e"),
-           ("Tab", "Group", "\t"), ("Ctrl-/", "Preview", "\x1f"), ("Ctrl-L", "Follow", "\x0c"),
-           ("Ctrl-Y", "Preview up", "\x19"), ("Ctrl-V", "Preview down", "\x16"),
-           ("Ctrl-R", "Refresh", "\x12"), ("Ctrl-E", "Automation", "\x05"),
-           ("Ctrl-F", "Conversations", "\x06"), ("Ctrl-P", "Operations", "\x10"),
-           ("Ctrl-K", "Agent card", "\x0b"), ("Ctrl-B", "Settings", "\x02"))
+VIEW = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-/", "Preview", "\x1f"),
+        ("Ctrl-L", "Follow", "\x0c"), ("Ctrl-Y", "Preview up", "\x19"), ("Ctrl-V", "Preview down", "\x16"))
+AGENT = (("Ctrl-K", "Agent card", "\x0b"), ("Ctrl-N", "Rename", "\x0e"),
+         ("Ctrl-T", "Tasks", "\x14"), ("Ctrl-G", "Git & CI", "\x07"))
+SERVER = (("Ctrl-F", "Conversations", "\x06"), ("Ctrl-E", "Automation", "\x05"),
+          ("Ctrl-P", "Operations", "\x10"), ("Ctrl-B", "Settings", "\x02"),
+          ("Tab", "Group", "\t"), ("Ctrl-R", "Refresh", "\x12"))
+ACTIONS = VIEW + AGENT + SERVER
 
 
 class Dashboard:
@@ -87,20 +88,26 @@ class Dashboard:
             label = "Core reconnecting…"
         if self.follow:
             label += "  ·  Following"
-        footer = self.notice or "Enter open · Ctrl-S split · Tab group · Ctrl-N rename · Ctrl-L follow · Ctrl-/ preview · Ctrl-O actions"
-        if not self.notice and width < len(footer):
-            footer = "Enter open · Ctrl-S split · Tab group · Ctrl-O actions"
-        if term and term.get("card_entry") and not self.notice and width >= 68:
-            footer = "Enter open · Ctrl-K card · Ctrl-S split · Tab group · Ctrl-O actions"
-        if not self.notice and width >= len(footer) + 18:
+        footer = "Enter open · Ctrl-S split · Tab group · Ctrl-O actions"
+        if width >= 73:
             footer += " · Ctrl-B settings"
+        if width >= 91:
+            footer += " · Ctrl-K card"
+        if width >= 110:
+            footer += " · Ctrl-/ preview"
+        if not term:
+            footer = "Ctrl-U clear search · Ctrl-O actions" if self.query else "Launch with hr claude or hr codex · Ctrl-O actions"
+        footer = self.notice or footer
         if self.edit is not None:
             footer = self.notice or "Enter save · Empty name restores default · Esc cancel"
         if self.menu is not None:
             self.menu_start = max(0, self.menu - rows + 1)
-            lines = [sgr(fit(("▌ " if i == self.menu else "  ") + name + "   " + shortcut, left),
-                         "1;36" if i == self.menu else "", self.color)
-                     for i, (shortcut, name, _) in enumerate(self.actions)][self.menu_start:]
+            lines = []
+            for i, (shortcut, name, _) in enumerate(self.actions):
+                group = "View" if i < len(VIEW) else "Agent" if i < len(self.actions) - len(SERVER) else "Tools"
+                row = f"{'▌' if i == self.menu else ' '} {group:6}  {name:16} {shortcut}"
+                lines.append(sgr(fit(row, left), self.highlight if i == self.menu else "", self.color))
+            lines = lines[self.menu_start:]
             footer = "↑ ↓ select · Enter run · Esc cancel"
         regions = [(0, 0, width, [sgr(fit(query + "▏", width), "1;33", self.color),
                                   sgr(fit(label, width), "2", self.color)]),
@@ -340,6 +347,8 @@ class Dashboard:
                         self.update(event[1])
                     elif event[0] == "cards" and event[1] is self.card_task:
                         self.cards = event[2]
+                        if len(event) > 3:
+                            self.notice = event[3]
                         self.decorate()
                     elif event[0] is self.panel and self.panel:
                         self.panel.loaded(*event[1:])
@@ -369,5 +378,5 @@ async def choose_native(terms, client, cwd, live, attention=False):
     with Screen() as screen:
         app = Dashboard(screen, terms, client, cwd, path, group, live and follow == "on", active, accent, attention)
         if output("tmux", "show-option", "-gqv", "@workspaces-picker"):
-            app.actions = ACTIONS[:4] + (("Ctrl-W", "Worktrees", "\x17"),) + ACTIONS[4:]
+            app.actions = VIEW + AGENT + (("Ctrl-W", "Worktrees", "\x17"),) + SERVER
         return await app.run(path, live)

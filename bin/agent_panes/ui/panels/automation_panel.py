@@ -4,11 +4,13 @@ import json
 import os
 import time
 
+from agent_panes.automation.operations import automation_rows
+from agent_panes.ui.panels.operations_panel import recorded
 from agent_panes.ui.panels.action_panel import Panel
 from agent_panes.shared.formatting import clean
 from agent_panes.api.headless import execute
 from agent_panes.shared.errors import Failure
-from agent_panes.ui.components.text import wrap
+from agent_panes.ui.components.text import pad, wrap
 
 
 def stamp(ms):
@@ -29,8 +31,12 @@ def label(task, schedule):
     return f"◆  {state:10} {stamp(s['next_ms'])}   {name}   {period}   {clean(task['cwd'])}"
 
 
+SECTIONS = ("Saved tasks", "Triggers", "Workflows", "Runners")
+
+
 class AutomationPanel(Panel):
     def __init__(self, events):
+        self.section = SECTIONS[0]
         self.events = events
         self.options = []
         self.rows = 1
@@ -44,14 +50,17 @@ class AutomationPanel(Panel):
 
     async def fetch(self, method, params):
         try:
-            if method == "task.history":
+            if self.section != SECTIONS[0]:
+                rows = await asyncio.get_running_loop().run_in_executor(None, automation_rows, self.section)
+                result = dict(records=rows)
+            elif method == "task.history":
                 result = dict(history=await execute(method, params))
             else:
                 if method:
                     await execute(method, params)
                 result = dict(tasks=await execute("task.list", {}),
                               schedules=await execute("schedule.list", {}))
-        except (Failure, OSError) as exc:
+        except (Failure, OSError, ValueError) as exc:
             result = dict(error=clean(str(exc)))
         self.events.put_nowait((self, asyncio.current_task(), result))
 
@@ -72,6 +81,10 @@ class AutomationPanel(Panel):
                 self.lines.append("No runs recorded")
             return
         self.lines = []
+        if "records" in result:
+            self.options = [(row, pad(clean(row["state"]), 13) + clean(row["name"] + " · " + row["detail"]))
+                            for row in result["records"]]
+            return
         schedules = {s["task_id"]: s for s in result["schedules"]}
         self.options = []
         for t in result["tasks"]:
@@ -84,12 +97,17 @@ class AutomationPanel(Panel):
                 self.task.cancel()
             if self.lines:
                 self.lines = []
-                self.request()
+                self.index = self.saved
                 return
             return "back"
         if self.task:
             return
         if key == "\x12":
+            self.request()
+        elif key == "\t" and not self.lines:
+            self.section = SECTIONS[(SECTIONS.index(self.section) + 1) % len(SECTIONS)]
+            self.options = []
+            self.index = 0
             self.request()
         elif self.lines and self.schedule and key in ("\x19", "\x10"):
             s = self.schedule
@@ -99,6 +117,13 @@ class AutomationPanel(Panel):
                 action = "pause" if s["enabled"] else "resume"
                 self.request("schedule." + action, schedule_id=s["schedule_id"])
         elif self.activate(key, pan=False):
+            self.saved = self.index
+            if self.section != SECTIONS[0]:
+                self.schedule = None
+                self.lines = recorded(self.options[self.index][0])
+                self.index = 0
+                self.count = len(self.lines)
+                return
             (t, self.schedule), title = self.options[self.index]
             self.details = [title, "Task " + t["task_id"], "Directory " + json.dumps(t["cwd"]),
                             "Arguments " + json.dumps(t["argv"])]
@@ -109,7 +134,7 @@ class AutomationPanel(Panel):
 
     def draw(self, screen, width, height, color, accent, highlight, reset):
         self.rows = max(1, height - 4)
-        hint = "Enter details & history · Ctrl-W watchers · Ctrl-R refresh · Esc back"
+        hint = "Tab sections · Enter details · Ctrl-W watchers · Ctrl-R refresh · Esc back"
         if self.lines:
             lines = [part for line in self.lines for part in wrap(line, width)]
             body = self.detail_page(lines)
@@ -120,7 +145,12 @@ class AutomationPanel(Panel):
                 if s["approval"] and s["enabled"] and s["approved_ms"] != s["next_ms"]:
                     hint = "Ctrl-Y approve occurrence · " + hint
         else:
-            body = self.choices(width, color, highlight) or ["No saved tasks · hr task create -- PROGRAM"]
-        self.paint(screen, width, height, color, accent, reset, "Automation  /  Saved tasks",
-                   "State          Next local time     Program & schedule", body,
-                   "Loading…" if self.task else "Recorded states · hr task status refreshes process state", hint)
+            empty = {"Saved tasks": "No saved tasks · hr task create -- PROGRAM",
+                     "Triggers": "No triggers · hr trigger --help",
+                     "Workflows": "No workflows · hr workflow --help"}
+            body = self.choices(width, color, highlight) or ([] if self.task else [empty.get(self.section, "")])
+        sub = "State          Next local time     Program & schedule" if self.section == SECTIONS[0] else "State          Name · Details"
+        tabs = "   ".join(f"[{s}]" if s == self.section else s for s in SECTIONS)
+        self.paint(screen, width, height, color, accent, reset, "Automation  /  " + tabs,
+                   "Recorded details" if self.lines else sub, body,
+                   "Loading…" if self.task else "Recorded states · Refresh on demand", hint)

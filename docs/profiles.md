@@ -201,6 +201,16 @@ Both skill and capability match a skill ID or tag exactly, ignoring case.
 Here capability is a search synonym for skill, separate from the A2A
 protocol capabilities field. Idle requires a sendable Core terminal.
 
+Use **Ctrl-B → Selected agent** in Agents to bind a mailbox, set its role
+or configure wake-ups. **Ctrl-K** shows the effective mailbox role.
+A new profile defaults to worker. A worker can delegate a received request,
+while a peer or coordinator can start one. Editing the profile affects
+future launches. Use Teams & permissions for the current mailbox.
+
+For a reply that can wake the requester, choose the recipient explicitly
+with [`hr message request NAME TEXT --wake-on-result`](messaging.md#wake-the-requester-on-a-final-result).
+Skill delegation selects a recipient and has no result wake option.
+
 Delegation sends a mailbox request. Use `--idle` to exclude busy agents.
 Zero or multiple eligible matches stop delivery. Use `--name` to resolve
 ambiguity. Workers must provide `--parent REQUEST_ID` for an open request

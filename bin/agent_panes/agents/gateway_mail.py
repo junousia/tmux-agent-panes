@@ -23,7 +23,7 @@ async def deliver(entry, text, execute):
 
 
 def status(entry, mid):
-    with ledger(mailbox=True) as store, store.db as db:
+    with ledger(mailbox=True, readonly=True) as store, store.db as db:
         db.execute("BEGIN")
         check(db, entry)
         return mailbox.operate(db, mailbox.OPERATOR, "status", {"message_id": mid})

@@ -18,13 +18,13 @@ def csv(value):
     return list(dict.fromkeys(t.strip() for t in value.split(",") if t.strip()))
 
 
-def field(menu, data, key, label, convert=str, choices=None):
+def field(menu, data, key, label, convert=str, choices=None, descriptions=None):
     value = data.get(key, "")
     def update(text):
         data[key] = convert(text)
     if choices:
         return label, value, lambda: menu.choose(
-            label, choices, value, update, ROLE_HINTS if key == "role" else None)
+            label, choices, value, update, ROLE_HINTS if key == "role" else descriptions)
     return label, value, lambda: menu.ask(label, value, update)
 
 

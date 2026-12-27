@@ -13,6 +13,7 @@
 | [v0.51.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.51.0) | Conditional watchers, deduplication, event ingestion and mail ledger revision 2 |
 | [v0.52.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.52.0) | Opt-in environment forwarding, mailbox reconnection on resume, delivery receipts and Core send diagnostics |
 | [v0.53.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.53.0) | Connected settings and automation, per-request approvals, opt-in result and completed-turn wakes, explicit mailbox upgrades |
+| [v0.54.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.54.0) | Searchable actions, agent-specific conversations, direct navigation from Operations and clearer wake status |
 
 ## Next focus · Cohesion
 
@@ -21,7 +22,7 @@ v0.53.0 fixes passive mailbox upgrades and loss of result consent in Settings.
 The [local integration pass](cohesion.md#local-integration-pass) connects
 agent settings, request approvals and runner diagnostics. First-time use
 and low-power measurements remain open.
-Existing mailboxes require an [explicit upgrade](../messaging.md#upgrading-an-existing-mailbox) before writes.
+Mailboxes on revision 1 or 2 require an [explicit upgrade](../messaging.md#upgrading-an-existing-mailbox) before writes.
 
 ## Open work
 

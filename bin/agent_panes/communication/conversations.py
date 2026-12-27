@@ -96,6 +96,19 @@ def handle(db, me, action, p, deliver):
     return deliver(db, me, parent["sender"], p["text"], "result", parent, payload, parent["depth"])
 
 
+def participating(db, alias, limit):
+    """Show the last exchange involving this mailbox, even deep in a thread."""
+    rows = db.execute("""SELECT m.message_id,m.thread_id,m.sender,m.recipient,m.text,
+                               m.sent_ms AS updated,s.unread
+        FROM (SELECT thread_id,max(rowid) AS last,
+                     sum(recipient=? AND read_ms IS NULL) AS unread
+              FROM messages WHERE sender=? OR recipient=?
+              GROUP BY thread_id ORDER BY last DESC LIMIT ?) s
+        JOIN messages m ON m.rowid=s.last ORDER BY s.last DESC""",
+        (alias, alias, alias, limit))
+    return [dict(row) for row in rows]
+
+
 def overview(db, limit):
     rows = db.execute("""SELECT root.*, summary.entries, summary.updated, result.payload AS final
         FROM (SELECT thread_id,count(*) AS entries,max(sent_ms) AS updated,max(rowid) AS last

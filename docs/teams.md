@@ -86,8 +86,22 @@ groups. Enter opens identifiers and recorded details. Ctrl-R samples
 again and Esc returns. The dashboard combines live agent information
 from the current picker with recorded state across teams and checkouts.
 Bound means a mailbox has a registered terminal without matching live
-information in this sample. Use Ctrl-E and Ctrl-F from Agents for schedule
-and conversation actions.
+information in this sample.
+
+Use the shortcut in the footer from either a row or its recorded details.
+
+| Selected row | Shortcut | Destination |
+| --- | --- | --- |
+| Agent | Ctrl-K | Card for the matching live terminal. Ctrl-B opens its mailbox. |
+| Thread or wake | Ctrl-F | The conversation with the selected message highlighted |
+| Task or schedule | Ctrl-E | Exact command, run history and current schedule controls |
+
+Esc returns to Operations and refreshes the selected record. The filter
+and detail view stay in place while the record is available. If a wake
+has already been handled, Tab explicitly selects another actionable wake.
+Opening a row never approves work, acknowledges mail or starts a runner.
+
+![Operations showing a wake waiting for user input](screenshots/blocked-wake-operations.png)
 
 `hr ops` (API method ops) reads recorded rows without starting Core. The
 overview shows up to 100 records per source. It omits task arguments,

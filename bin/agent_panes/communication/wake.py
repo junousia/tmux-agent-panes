@@ -44,15 +44,16 @@ async def attempt(db, row, execute, live):
     if used >= row["daily"]:
         return defer("daily_limit")
     try:
-        if live is None:
+        term = await live(address) if live else None
+        if term is None:
+            # Core omits finished terminals from its live snapshot. An omission
+            # alone cannot establish exit or a change of identity.
             term = await execute("get", dict(address=address))
-        else:
-            term = await live(address)
-            if term is None:
-                return defer("unavailable")
-        if (term["address"] != address or term["created_ms"] != row["created_ms"]
-                or term["state"] != "live"):
+        if term["address"] != address or term["created_ms"] != row["created_ms"]:
             return record(db, mid, "cancelled", "stale_target")
+        if term["state"] != "live":
+            detail = "target_exited" if term["state"] == "finished" else "stale_target"
+            return record(db, mid, "cancelled", detail)
         done = term.get("status") == "done"
         if done:
             if not wake_notice.enabled():
@@ -60,7 +61,7 @@ async def attempt(db, row, execute, live):
             if not wake_notice.matches(term):
                 return defer("waiting", "unverified_foreground")
         elif not term["can_send"]:
-            return defer("waiting")
+            return defer("waiting", "waiting_blocked" if term.get("status") == "blocked" else None)
         root = guard.root_for(term["cwd"])
     except Failure as err:
         return defer(err.kind)

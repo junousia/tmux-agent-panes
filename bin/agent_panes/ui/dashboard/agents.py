@@ -5,6 +5,7 @@ import time
 
 from agent_panes.integrations.workspaces.checkouts import in_checkout
 from agent_panes.integrations.herdr.core import agent_name, blocked
+from agent_panes.ui.dashboard.actions import ACTIONS, AGENT, HELP, SERVER, VIEW, group, matches
 from agent_panes.ui.dashboard.dashboard_layout import GROUP_MODES, layout
 from agent_panes.ui.components.text import fit, sgr
 from agent_panes.ui.dashboard.dashboard_preview import Preview
@@ -15,6 +16,7 @@ from agent_panes.forge.panel import ForgePanel
 from agent_panes.ui.panels.task_panel import TaskPanel
 from agent_panes.ui.panels.automation_panel import AutomationPanel
 from agent_panes.ui.panels.message_panel import MessagePanel
+from agent_panes.ui.dashboard import navigation
 from agent_panes.ui.panels.card_panel import CardPanel, load_cards
 from agent_panes.ui.panels.operations_panel import OperationsPanel
 from agent_panes.shared.ipc import bridge_request, socket_path
@@ -23,21 +25,12 @@ from agent_panes.shared.process import output
 from agent_panes.bridge.subscriptions import picker_snapshots
 
 
-VIEW = (("Enter", "Open", "\r"), ("Ctrl-S", "Split", "\x13"), ("Ctrl-/", "Preview", "\x1f"),
-        ("Ctrl-L", "Follow", "\x0c"), ("Ctrl-Y", "Preview up", "\x19"), ("Ctrl-V", "Preview down", "\x16"))
-AGENT = (("Ctrl-K", "Agent card", "\x0b"), ("Ctrl-N", "Rename", "\x0e"),
-         ("Ctrl-T", "Tasks", "\x14"), ("Ctrl-G", "Git & CI", "\x07"))
-SERVER = (("Ctrl-F", "Conversations", "\x06"), ("Ctrl-E", "Automation", "\x05"),
-          ("Ctrl-P", "Operations", "\x10"), ("Ctrl-B", "Settings", "\x02"),
-          ("Tab", "Group", "\t"), ("Ctrl-R", "Refresh", "\x12"))
-ACTIONS = VIEW + AGENT + SERVER
-
-
 class Dashboard:
     def __init__(self, screen, terms, client, cwd, path, group, follow, active, accent, attention=False):
         self.screen = screen
         self.actions = ACTIONS
         self.panel = None
+        self.parents = []
         self.color = picker_color()
         self.highlight, self.accent = palette(active, accent)
         self.preview = Preview(path, client, self.color, screen.events)
@@ -101,14 +94,17 @@ class Dashboard:
         if self.edit is not None:
             footer = self.notice or "Enter save · Empty name restores default · Esc cancel"
         if self.menu is not None:
+            query = "Find action › " + self.action_query
+            current = self.filtered[self.menu] if self.filtered else None
+            label = HELP[current[2]] if current else "No matching actions · Ctrl-U clears the filter"
             self.menu_start = max(0, self.menu - rows + 1)
             lines = []
-            for i, (shortcut, name, _) in enumerate(self.actions):
-                group = "View" if i < len(VIEW) else "Agent" if i < len(self.actions) - len(SERVER) else "Tools"
-                row = f"{'▌' if i == self.menu else ' '} {group:6}  {name:16} {shortcut}"
+            for i, action in enumerate(self.filtered):
+                shortcut, name, _ = action
+                row = f"{'▌' if i == self.menu else ' '} {group(action):6}  {name:16} {shortcut}"
                 lines.append(sgr(fit(row, left), self.highlight if i == self.menu else "", self.color))
             lines = lines[self.menu_start:]
-            footer = "↑ ↓ select · Enter run · Esc cancel"
+            footer = "Type to filter · ↑ ↓ select · Enter run · Esc cancel"
         regions = [(0, 0, width, [sgr(fit(query + "▏", width), "1;33", self.color),
                                   sgr(fit(label, width), "2", self.color)]),
                    (0, 2, left, (lines + [""] * rows)[:rows]),
@@ -154,7 +150,7 @@ class Dashboard:
         if x > self.left or row < 0:
             return
         if self.menu is not None:
-            if row < self.rows and row + self.menu_start < len(self.actions):
+            if row < self.rows and row + self.menu_start < len(self.filtered):
                 self.menu = row + self.menu_start
                 return "\r"
             return
@@ -168,28 +164,31 @@ class Dashboard:
         if address == self.selected and time.monotonic() - when < .4:
             return "\r"
 
+    def selection_pin(self):
+        return next(((t["address"], t.get("created_ms")) for t in self.terms
+                     if t["address"] == self.selected), None)
+
+    def filter_actions(self):
+        self.menu = 0
+        self.filtered = list(matches(self.actions, self.action_query, self.menu_agent))
+
     def handle(self, key):
         self.notice = ""
         if key in ("\x03", "\x04"):
             return False
         if self.panel:
-            if isinstance(self.panel, AutomationPanel) and key == "\x17" and not self.panel.task:
-                if os.environ.get("HC_TERMINAL_ID"):
-                    self.panel.notice = "Use an operator shell for watchers."
-                    return
-                from agent_panes.ui.panels.watcher_panel import Watchers
-                self.panel = Watchers(self.screen.events)
+            child = navigation.related(self.panel, key)
+            if child:
+                self.parents.append(self.panel)
+                self.panel = child
                 self.screen.cells.clear()
-                return
-            if self.panel.handle(key) == "back":
-                from agent_panes.ui.panels.watcher_panel import Watchers
-                if isinstance(self.panel, Watchers):
-                    self.panel = AutomationPanel(self.screen.events)
-                    self.screen.cells.clear()
-                    return
-                self.panel = None
+            elif self.panel.handle(key) == "back":
                 self.screen.cells.clear()
-                self.refresh()
+                if self.parents:
+                    self.panel = navigation.resume(self.parents.pop())
+                else:
+                    self.panel = None
+                    self.refresh()
             return
         mouse = MOUSE.fullmatch(key)
         if mouse:
@@ -198,18 +197,29 @@ class Dashboard:
                 return
         if self.menu is not None:
             if key in ("\033[A", "\033[B"):
-                self.menu = (self.menu + (1 if key.endswith("B") else -1)) % len(self.actions)
+                if self.filtered:
+                    self.menu = (self.menu + (1 if key.endswith("B") else -1)) % len(self.filtered)
                 return
-            if key == "\r":
-                if self.selected != self.menu_agent:
-                    self.menu = None
-                    self.notice = "Selection changed. Reopen actions."
-                    return
-                key = self.actions[self.menu][2]
-            elif key in ("\033", "\x0f"):
+            if key in ("\033", "\x0f"):
                 self.menu = None
                 return
+            if key in ("\x7f", "\b", "\x15") or (len(key) == 1 and key.isprintable()):
+                if key == "\x15":
+                    self.action_query = ""
+                elif key in ("\x7f", "\b"):
+                    self.action_query = self.action_query[:-1]
+                else:
+                    self.action_query += key
+                self.filter_actions()
+                return
+            if key == "\r":
+                if not self.filtered:
+                    return
+                key = self.filtered[self.menu][2]
             self.menu = None
+            if self.selection_pin() != self.menu_agent:
+                self.notice = "Selection changed. Reopen actions."
+                return
         if self.edit is not None:
             if key == "\033":
                 self.edit = None
@@ -241,8 +251,9 @@ class Dashboard:
         elif key == "\t":
             self.group = GROUP_MODES[(GROUP_MODES.index(self.group) + 1) % len(GROUP_MODES)]
         elif key == "\x0f":
-            self.menu = 0
-            self.menu_agent = self.selected
+            self.menu_agent = self.selection_pin()
+            self.action_query = ""
+            self.filter_actions()
         elif key == "\x02":
             if os.environ.get("HC_TERMINAL_ID"):
                 self.notice = "Open settings from an operator shell."

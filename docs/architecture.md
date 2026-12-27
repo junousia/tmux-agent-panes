@@ -638,7 +638,9 @@ runs database work outside the event loop and never polls on redraw.
 runners.py handles interrupt and termination signals for all foreground
 runners. Use per-service advisory locks, independent of the short tick
 locks. runner_health.py checks those locks without sending RPC. A multi-
-recipient wake tick takes one lazy list snapshot. Preserve the final
+recipient wake tick takes one lazy live-terminal snapshot. For a missing
+address, it uses the same individual lookup as a single-recipient tick.
+A failed lookup leaves the notice queued. Preserve the final
 per-recipient state and creation-time verification inside send.
 
 ## Team operations and setup

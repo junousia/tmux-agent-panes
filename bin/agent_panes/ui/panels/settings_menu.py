@@ -131,6 +131,8 @@ class Menu(Panel):
         subtitle = page.hint
         footer = "↑↓ Move   Enter Select   " + ("Ctrl-S Save   " if self.save_action() else "") + "Esc Back"
         hint = "Working…" if self.task else f"{self.index+1} / {len(self.options)}"
+        if not self.options and not self.task:
+            hint, footer = "", "Esc Back"
         if self.editor:
             label = self.editor[0] + " › "
             hint = label + clean(self.buffer)[-max(1, width-len(label)-2):] + "▏"

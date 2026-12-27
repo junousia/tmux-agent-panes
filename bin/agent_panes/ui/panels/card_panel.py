@@ -35,6 +35,9 @@ class CardPanel(Panel):
         self.options = []
         self.notice = ""
         self.data = {}
+        self.request()
+
+    def request(self):
         self.task = asyncio.create_task(self.fetch())
 
     async def fetch(self):
@@ -56,7 +59,7 @@ class CardPanel(Panel):
                 self.task.cancel()
             return "back"
         if key == "\x12" and not self.task:
-            self.task = asyncio.create_task(self.fetch())
+            self.request()
         self.activate(key, pan=False)
 
     def draw(self, screen, width, height, color, accent, highlight, reset):
@@ -70,7 +73,7 @@ class CardPanel(Panel):
         status = term.get("status") or {}
         entry = self.data.get("entry")
         title = term["address"]
-        subtitle = "Loading…" if self.task else "No mailbox bound · Esc then Ctrl-B → Selected agent → Mailboxes"
+        subtitle = "Loading…" if self.task else "No mailbox bound · Ctrl-B to connect this terminal"
         if entry:
             card = entry["card"]
             title = f'{card["name"]}   ·   {entry["alias"]}   v{card["version"]}'
@@ -98,6 +101,9 @@ class CardPanel(Panel):
         add("")
         add("REPORTED ACTIVITY", "1;" + accent)
         add(status.get("msg") or status.get("title") or term.get("title") or "No activity reported")
+        footer = "Ctrl-B Mailbox   ↑↓ Scroll   Ctrl-R Reload   Esc Back"
+        if entry and not self.task:
+            footer = "Ctrl-F Mail   " + footer if width >= 68 else "Ctrl-F Mail · Ctrl-B Mailbox · Ctrl-R Reload · Esc Back"
         self.paint(screen, width, height, color, accent, reset, "Agent card  /  " + clean(title),
                    subtitle, self.detail_page(self.lines), "Declared skills describe expertise only.",
-                   "↑↓ Scroll   Ctrl-R Reload metadata   Esc Back")
+                   footer)

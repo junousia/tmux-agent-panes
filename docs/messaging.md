@@ -191,6 +191,16 @@ between other participants. Ctrl-R reloads and Esc goes back. Reading
 the dashboard does not acknowledge messages. The state summarizes the
 root request. A completed child does not close its parent automatically.
 
+For a single agent, open its card with **Ctrl-K**, then press **Ctrl-F**.
+The list shows the latest 100 threads the mailbox participated in, including
+delegated requests. Each row counts unread messages addressed to that mailbox.
+The arrow shows whether the latest exchange came from (←) or went to (→)
+the named teammate. Opening the thread shows all participants. Only wakes
+addressed to the card’s mailbox are selectable here. **Esc** returns to the
+list, then the card. A changed binding stops the next read and clears the view.
+
+![Conversations for a single reviewer](screenshots/card-conversations.png)
+
 ![Thread rendered from an isolated demo mailbox](screenshots/message-thread.png)
 
 The operator can also use `hr message overview --limit 100` and
@@ -343,7 +353,12 @@ require approval. Automatic routes cannot form cycles. Notes, replies,
 and broadcasts never wake a model. Results require [explicit consent](#wake-the-requester-on-a-final-result). Changing mode or trusted sender cancels
 outstanding decisions for that recipient and reports the count. Reapplying
 the same route or editing quiet hours and limits preserves decisions.
-Wake history shows the latest hold or cancellation reason in detail.
+Wake history shows the latest hold or cancellation reason in `detail`.
+A blocked terminal records `waiting_blocked`. Open the agent and respond
+to its prompt. The notice stays queued until the next eligible tick.
+A confirmed exit cancels the notice with `target_exited` and leaves mail
+intact. A different terminal at the same address records `stale_target`.
+If Core cannot verify the terminal, the runner keeps the notice queued.
 Unbinding removes routes for
 the identity and its automatic recipients. Past mail is never replayed.
 

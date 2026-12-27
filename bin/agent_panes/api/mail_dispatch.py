@@ -4,9 +4,30 @@ import os
 import sqlite3
 
 from agent_panes.api import team_api
+from agent_panes.communication import conversations
 from agent_panes.communication.mailbox import EXPECTED, OPERATOR, actor, bind, identity, operate, permit, validate
 from agent_panes.shared.errors import Failure
 from agent_panes.storage.task_store import ledger
+
+
+def card_mail(binding, message_id=None):
+    """Private operator view. Verify the card and read mail in one snapshot."""
+    permit(not os.environ.get("HC_TERMINAL_ID") and EXPECTED.get() is None,
+           "Open conversations from an operator shell.")
+    alias, address, created_ms = binding
+    try:
+        with ledger(mailbox=True, readonly=True) as store, store.db as db:
+            db.execute("BEGIN")
+            row = identity(db, alias)
+            permit(address and created_ms is not None and
+                   (row["address"], row["created_ms"]) == (address, created_ms),
+                   "Mailbox changed. Return to the card and reload.")
+            if message_id is None:
+                return conversations.participating(db, alias, 100)
+            conversations.lookup(db, alias, message_id)
+            return operate(db, OPERATOR, "inspect", dict(message_id=message_id))
+    except sqlite3.Error as error:
+        raise Failure("unavailable", "Mailbox storage unavailable.") from error
 
 
 async def dispatch(action, p, execute):

@@ -327,6 +327,39 @@ for line in sys.stdin:
         self.assertEqual([w["kind"] for w in reversed(wakes)], ["request"] + ["request", "result"] * 3)
         self.assertTrue(all(w["state"] == "submitted" for w in wakes))
 
+    def test_batch_with_exited_requester_and_blocked_recipient(self):
+        from unittest.mock import patch
+
+        def start(name, script):
+            term = self.invoke("agent", "start", "--cwd", str(self.root), "--", sys.executable, "-c", script)
+            self.invoke("message", "bind", name, term["address"])
+            return term["address"]
+
+        requester = start("lead", "import os, time\nwhile not os.path.exists('exit'): time.sleep(.05)")
+        worker = start("worker", r'''
+import time
+print("\033]7501;state=blocked:kind=permission:app=probe\007", flush=True)
+time.sleep(60)
+''')
+        self.invoke("wake", "set", "lead", "approval", "--allow-results")
+        self.invoke("wake", "set", "worker", "auto", "--sender", "operator")
+        with patch.dict(self.env, HC_TERMINAL_ID=requester):
+            mid = self.invoke("message", "request", "worker", "Review", "--wake-on-result")["message_id"]
+        with patch.dict(self.env, HC_TERMINAL_ID=worker):
+            rid = self.invoke("message", "result", mid, "done", "Reviewed")["message_id"]
+        other = self.invoke("message", "request", "worker", "Next")["message_id"]
+        (self.root / "exit").touch()
+        self.assertTrue(self.invoke("agent", "wait", requester, "--timeout", "4")["ended"])
+        self.assertEqual(self.invoke("agent", "get", worker)["status"], "blocked")
+        states = {r["message_id"]: r["state"] for r in self.invoke("wake", "tick")}
+        self.assertEqual(states, {rid: "cancelled", other: "waiting"})
+        history = {r["message_id"]: r for r in self.invoke("wake", "history")}
+        self.assertEqual(history[rid]["detail"], "target_exited")
+        self.assertEqual(history[other]["detail"], "waiting_blocked")
+        self.assertIsNone(history[other]["attempted_ms"])
+        self.assertEqual(self.invoke("message", "inspect", mid)[-1]["text"], "Reviewed")
+        self.assertEqual(self.invoke("wake", "tick"), [{"message_id": other, "state": "waiting"}])
+
     def test_idle_wake_notice(self):
         script = self.root / "wake.py"
         script.write_text(r'''

@@ -63,6 +63,64 @@ class WakeTest(unittest.TestCase):
         self.done_sample = lambda: term
         return path, term
 
+    def test_card_mail_scopes_delegation_and_rechecks_binding(self):
+        from agent_panes.api.mail_dispatch import card_mail
+        from agent_panes.communication.mailbox import EXPECTED
+        from agent_panes.ui.panels.message_panel import MessagePanel
+
+        binding = ("worker", "t2", 1)
+        self.call("wake.set", name="lead", mode="approval")
+        self.call("wake.set", name="worker", mode="approval")
+        root = self.call("message.request", to="lead", text="Review")["message_id"]
+        with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
+            child = self.call("message.delegate", message_id=root, to="worker", text="Check")["message_id"]
+            with self.assertRaises(Failure):
+                card_mail(binding)
+        for i in range(101):
+            self.call("message.send", to="lead", text=f"Unrelated {i}")
+        self.assertNotIn(root, [r["message_id"] for r in self.call("message.overview", limit=100)])
+        with self.assertRaises(Failure):
+            card_mail(("worker", "t2", 2))
+
+        async def exercise():
+            events = asyncio.Queue()
+            panel = MessagePanel(events, binding=binding)
+
+            async def loaded():
+                _, task, data = await asyncio.wait_for(events.get(), 2)
+                panel.loaded(task, data)
+
+            await loaded()
+            self.assertEqual(len(panel.options), 1)
+            thread, row = panel.options[0]
+            self.assertEqual((thread, row["message_id"], row["unread"]), (root, child, 1))
+            panel.handle("\r")
+            await loaded()
+            self.assertEqual([r["message_id"] for r in panel.thread], [root, child])
+            panel.handle("\t")
+            self.assertEqual(panel.active, child)
+            panel.handle("\x19")
+            await loaded()
+            self.assertEqual(panel.target()["wake_state"], "queued")
+            await execute("message.unbind", dict(name="worker"))
+            panel.handle("\x12")
+            await loaded()
+            self.assertIn("Mailbox changed", panel.notice)
+            self.assertFalse(panel.options or panel.lines or panel.active)
+            panel.handle("\x19")
+            self.assertIsNone(panel.task)
+
+        token = EXPECTED.set("worker")
+        try:
+            with self.assertRaises(Failure):
+                card_mail(binding)
+        finally:
+            EXPECTED.reset(token)
+        asyncio.run(exercise())
+        states = {r["message_id"]: r["state"] for r in self.call("wake.history")}
+        self.assertEqual(states, {root: "pending", child: "cancelled"})
+        self.assertEqual(self.calls, 0)
+
     def test_select_delegated_wake(self):
         from agent_panes.ui.panels.message_panel import MessagePanel
         self.call("wake.set", name="lead", mode="approval")
@@ -193,6 +251,58 @@ class WakeTest(unittest.TestCase):
             self.assertEqual(status["state"], "open")
             self.assertIsNotNone(status["receipt"]["acknowledged_ms"])
         self.assertIn("Acknowledged", str(list(details(self.call("message.inspect", message_id=mid)))))
+
+    def test_batch_missing_terminal_needs_confirmation(self):
+        from agent_panes.communication import wake
+
+        self.call("wake.set", name="lead", mode="approval", allow_results=True)
+        request = self.follow()
+        self.call("wake.cancel", message_id=request)
+        rid = self.complete(request)
+        mid = self.request()
+        calls = []
+        replacement = None
+
+        async def sample(method, params):
+            calls.append((method, params))
+            if method == "list":
+                return [dict(address="t2", state="live", status="working", created_ms=1, can_send=False)]
+            self.assertEqual((method, params), ("get", {"address": "t1"}))
+            if replacement is None:
+                raise Failure("unavailable", "Cannot reach Core")
+            return replacement
+
+        def tick():
+            calls.clear()
+            result = asyncio.run(wake.dispatch("tick", {}, sample))
+            self.assertEqual([method for method, _ in calls], ["list", "get"])
+            return {r["message_id"]: r["state"] for r in result}
+
+        self.assertEqual(tick(), {rid: "unavailable", mid: "waiting"})
+        self.assertEqual(self.call("health")["mail"]["counts"]["wakes"]["queued"], 2)
+        replacement = dict(address="t1", state="live", status="idle", can_send=True, created_ms=2)
+        self.assertEqual(tick(), {rid: "cancelled", mid: "waiting"})
+        rows = {r["message_id"]: r for r in self.call("wake.history")}
+        self.assertEqual(rows[rid]["detail"], "stale_target")
+        self.assertIsNone(rows[rid]["attempted_ms"])
+
+    def test_blocked_wake_explains_hold_and_recovers(self):
+        from agent_panes.automation.operations import snapshot
+        from agent_panes.ui.panels.message_panel import details
+        from agent_panes.ui.panels.operations_panel import recorded
+
+        self.busy_status = "blocked"
+        mid = self.request()
+        self.assertEqual(self.call("wake.tick")[0]["state"], "waiting")
+        row = next(r for r in snapshot([])["rows"] if r["group"] == "Wakes")
+        self.assertIn("needs input", recorded(row)[0])
+        thread = self.call("message.inspect", message_id=mid)
+        self.assertIn("needs input", str(list(details(thread))))
+        self.assertEqual(self.calls, 0)
+        self.idle = True
+        self.assertEqual(self.call("wake.tick")[0]["state"], "submitted")
+        self.assertEqual(self.call("wake.tick"), [])
+        self.assertEqual(self.calls, 1)
 
     def test_limits_and_recovery(self):
         self.request()

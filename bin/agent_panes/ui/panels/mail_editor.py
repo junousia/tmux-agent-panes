@@ -2,6 +2,14 @@
 from agent_panes.agents import profiles
 from agent_panes.settings import mail
 from agent_panes.ui.panels.profile_editor import field
+from agent_panes.ui.panels.settings_menu import Menu
+
+
+DELIVERY = {
+    "manual": "Save mail without waking the agent",
+    "approval": "Ask before waking for a request",
+    "auto": "Wake for a trusted sender, ask for others",
+}
 
 
 def describe(t):
@@ -11,11 +19,22 @@ def describe(t):
     return " · ".join(filter(None, (t["address"], t.get("name"), status, t.get("cwd"))))
 
 
-def open_mail(menu, selected=None, section="Mailboxes", offer=None):
+class CardMailbox(Menu):
+    """Edit only the terminal shown on the card, including after a save."""
+
+    def __init__(self, events, term):
+        super().__init__(events)
+        self.term = term
+        open_mail(self, mail.pin(term), focused=True)
+
+
+def open_mail(menu, selected=None, section="Mailboxes", offer=None, *, focused=False):
     depth = len(menu.stack)
 
     def refresh(notice=""):
         del menu.stack[depth:]
+        if focused:
+            menu.push("Mailbox", "Checking the selected terminal…", lambda: [])
         menu.index = menu.stack[-1].index
         menu.notice = notice
         menu.request(mail.inventory(), show)
@@ -94,7 +113,7 @@ def open_mail(menu, selected=None, section="Mailboxes", offer=None):
                 menu.confirm(title, hint, lambda: change(name, "wake", values))
 
             def items():
-                rows = [field(menu, draft, "mode", "Delivery", choices=["manual", "approval", "auto"])]
+                rows = [field(menu, draft, "mode", "Delivery", choices=list(DELIVERY), descriptions=DELIVERY)]
                 if draft["mode"] == "auto":
                     rows.append(field(menu, draft, "sender", "Trusted sender",
                                       choices=["operator", *(n for n in identities if n != name)]))
@@ -109,11 +128,26 @@ def open_mail(menu, selected=None, section="Mailboxes", offer=None):
             row = identities[name]
             choices = [("Teams & permissions", row["team"] + " / " + row["role"], lambda: permissions(name))]
             if row["address"]:
-                choices += [("Wake-ups", routes.get(name, {}).get("mode", "manual"), lambda: wakes(name)),
+                mode = routes.get(name, {}).get("mode", "manual")
+                choices += [("Wake-ups", mode + " · " + DELIVERY[mode], lambda: wakes(name)),
                             ("Unbind", row["address"], lambda: menu.confirm(f"Unbind {name}?",
                              "Retains mail history. Clears related wake routes. The terminal stays open.",
                              lambda: change(name, "unbind", {})))]
-            menu.push(name, "Mailbox settings", lambda: choices)
+            menu.push(name, "Mailbox settings · " + (row["address"] or "unbound"), lambda: choices)
+
+        if focused:
+            term = next((t for t in live if mail.pin(t) == selected), None)
+            if not term or term.get("state") != "live":
+                menu.stack[-1].hint = "Terminal changed or closed. Esc returns to the card."
+                return
+            alias = next((n for n, row in identities.items() if mail.pin(row) == selected), None)
+            if alias:
+                manage(alias)
+            else:
+                choose(term)
+            # Replace the loading page only after building the editor successfully.
+            del menu.stack[depth]
+            return
 
         connected = occupied & available
         unbound = [t for t in live if mail.pin(t) not in occupied]

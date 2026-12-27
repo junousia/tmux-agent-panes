@@ -92,6 +92,29 @@ the runner inventory at 120 columns. A nested request test checks that
 approving and cancelling the child leaves the parent pending. These checks
 do not establish first-time discoverability or performance on the slower host.
 
+## Follow-up in v0.54.0
+
+Ctrl-O filters action names, shortcuts and explanations separately from
+agent search. Ctrl-B on a card opens mailbox controls for the displayed
+terminal. The editor checks the address and creation time again and offers
+no alternative target if the terminal has gone away. Binding leaves manual
+delivery in place. Observe whether a new user can find the delivery options
+and explain what each choice does before enabling a runner.
+
+Operations links directly to cards, conversations and scheduled work.
+Esc refreshes the parent record by identity. Test with reordered rows,
+a replaced schedule and a cancelled wake alongside a pending request.
+
+Ctrl-F from a bound card filters conversations by participation before
+the 100-thread limit. The card view reads the binding and messages in
+one snapshot. It shows full delegation context and limits decisions to
+wakes for the card’s mailbox. Keep the global operator view independent.
+
+The recovery checks now include an exited requester and a blocked agent
+in the same batch. The live list omits finished terminals. Confirm missing
+addresses individually before cancelling a notice. A failed lookup keeps
+mail queued. Conversations and Operations share the recorded explanation.
+
 ## Follow the work from the pane
 
 | User goal | What works today | Friction and smallest change to test |

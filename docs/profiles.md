@@ -180,7 +180,9 @@ permissions even if a card describes a different role.
 Open **Prefix + A**, type an alias, team, role or skill, select a row
 and press **Ctrl-K**. The card shows the checkout, Git branch when
 available, last reported activity, unread count and assignments recorded
-as sent in running missions. Use **Ctrl-R** to reload metadata and
+as sent in running missions. **Ctrl-B** opens mailbox settings. For a bound
+agent, **Ctrl-F** opens its [conversations](messaging.md#operator-dashboard).
+Use **Ctrl-R** to reload metadata and
 **Esc** to return. Reopen the card for a fresh terminal snapshot.
 
 ![Agent card rendered with example data](screenshots/agent-card.png)

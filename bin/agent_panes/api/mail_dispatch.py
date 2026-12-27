@@ -34,11 +34,13 @@ async def dispatch(action, p, execute):
         if terminal and (terminal["address"], terminal["created_ms"]) not in source[1]:
             raise Failure("stale_target", "Mission caller changed during discovery.")
     location = team_api.scope(terminal) if action in team_api.METHODS else None
+    readonly = action in {"list", "whoami", "sent", "inbox", "thread", "status", "overview", "inspect",
+                          "mission.list", "mission.get", "artifact.get", "artifact.history", "artifact.list"}
     try:
-        with ledger(mailbox=True) as store:
+        with ledger(mailbox=True, readonly=readonly) as store:
             db = store.db
             with (store.lock("wake") if action in ("bind", "unbind", "team") else nullcontext()), db:
-                db.execute("BEGIN IMMEDIATE")
+                db.execute("BEGIN" if readonly else "BEGIN IMMEDIATE")
                 me = OPERATOR if action in ("bind", "unbind") else actor(db, terminal)
                 if EXPECTED.get() is not None:
                     expected = EXPECTED.get()

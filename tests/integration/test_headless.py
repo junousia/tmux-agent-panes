@@ -243,6 +243,90 @@ else:
         self.invoke("agent", "wait", lead, "--timeout", "11")
         self.assertEqual(self.invoke("message", "inbox")[0]["text"], "checked")
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux foreground process fixture")
+    def test_done_wake_notice(self):
+        # A local executable with the expected process name, no provider or network.
+        agent = self.root / "claude"
+        shutil.copy(sys.executable, agent)
+        script = r"""
+import sys
+print("\033]7501;state=done:app=claude-code\007", flush=True)
+for line in sys.stdin:
+    print("NOTICE-" + line, flush=True)
+"""
+        addr = self.invoke("agent", "start", "--cwd", str(self.root), "--", str(agent), "-c", script)["address"]
+        self.invoke("message", "bind", "probe", addr)
+        self.invoke("wake", "set", "probe", "approval")
+        mid = self.invoke("message", "request", "probe", "Untrusted-body")["message_id"]
+        self.invoke("wake", "approve", mid)
+        self.assertEqual(self.invoke("wake", "tick")[0]["state"], "waiting")
+        (self.root / "tmux-agent-panes/agents.toml").write_text("[wake]\nallow_unguarded_done = true\n")
+        self.assertEqual(self.invoke("wake", "tick")[0]["state"], "submitted")
+        self.assertEqual(self.invoke("wake", "tick"), [])
+        screen = self.invoke("agent", "read", addr)["text"]
+        self.assertIn("NOTICE-Mailbox request " + mid, screen)
+        self.assertNotIn("Untrusted-body", screen)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux foreground process fixture")
+    def test_three_round_result_wakes(self):
+        # Repeat the Claude/OpenCode protocol with local clients and no model calls.
+        import time
+        client = self.root / "claude"
+        shutil.copy(sys.executable, client)
+        script = self.root / "rounds.py"
+        script.write_text(r"""
+import json, subprocess, sys
+hr, role = sys.argv[1:]
+def mail(*args):
+    return json.loads(subprocess.check_output([hr, "message", *args]))["result"]
+def ready():
+    state = "done:app=claude-code" if role == "alpha" else "idle:app=opencode"
+    print("\033]7501;state=" + state + "\007", flush=True)
+ready()
+for line in sys.stdin:
+    app = "claude-code" if role == "alpha" else "opencode"
+    print("\033]7501;state=working:app=" + app + "\007", flush=True)
+    if "Mailbox request" in line:
+        mid = line.split()[2]
+        value = int(mail("thread", mid)[0]["text"])
+        if role == "beta":
+            mail("result", mid, "done", str(value + 1))
+            ready()
+            continue
+        root = mid
+    else:
+        mid = line.split()[4]
+        assert mid == pending
+        value = int(mail("status", mid)["result"]["text"])
+    if value < 3:
+        pending = mail("request", "beta", str(value), "--wake-on-result")["message_id"]
+    else:
+        mail("result", root, "done", str(value))
+    ready()
+""")
+        for role, exe in (("alpha", client), ("beta", sys.executable)):
+            addr = self.invoke("agent", "start", "--cwd", str(self.root), "--", str(exe),
+                               str(script), self.hr, role)["address"]
+            self.invoke("message", "bind", role, addr)
+        (self.root / "tmux-agent-panes/agents.toml").write_text("[wake]\nallow_unguarded_done = true\n")
+        self.invoke("wake", "set", "alpha", "approval", "--allow-results")
+        self.invoke("wake", "set", "beta", "auto", "--sender", "alpha")
+        root = self.invoke("message", "request", "alpha", "0")["message_id"]
+        self.invoke("wake", "approve", root)
+        deadline = time.monotonic() + 55
+        while time.monotonic() < deadline:
+            self.invoke("wake", "tick")
+            status = self.invoke("message", "status", root)
+            if status["state"] == "done":
+                break
+            time.sleep(.15)
+        self.assertEqual(status["state"], "done", self.invoke("wake", "history"))
+        self.assertEqual(status["result"]["text"], "3")
+        self.assertEqual(self.invoke("wake", "tick"), [])
+        wakes = self.invoke("wake", "history")
+        self.assertEqual([w["kind"] for w in reversed(wakes)], ["request"] + ["request", "result"] * 3)
+        self.assertTrue(all(w["state"] == "submitted" for w in wakes))
+
     def test_idle_wake_notice(self):
         script = self.root / "wake.py"
         script.write_text(r'''

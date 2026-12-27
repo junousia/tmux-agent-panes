@@ -32,13 +32,34 @@ def do_not_disturb(value):
 
 def parser():
     command = argparse.ArgumentParser(
-        prog="hr",
-        description="Manage local agents and attention. Other commands include setup, ops, health, artifact, mission, agent, watcher, trigger, profile, wake, message, task, schedule, workflow, guard, mcp and capabilities.",
-        epilog="Launch with hr [--env NAME] PROGRAM [ARG ...]. Repeat --env for exported non-secret names. "
-               "Core saves overrides on disk. Use hr -- PROGRAM [ARG ...] if the "
-               "program name matches a command. Run hr --llms for agent documentation. Run hr --version or hr doctor [--json] for diagnostics.",
+        prog="hr", usage="hr [--env NAME] PROGRAM [ARG ...]  |  hr COMMAND [--help]",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="""Start in your current tmux pane
+  hr claude          Launch a program or named profile
+  Ctrl-Backslash     Return to your shell and leave the agent running
+  Prefix + A         Enter to return, Ctrl-S for a split, Ctrl-O for actions
+  Prefix + Alt-a     Jump to an agent that needs input. Alt-b after prefix returns.
+
+Set up and check
+  hr setup           Profiles, mailboxes, keys, notifications and appearance
+  hr doctor          Check tmux, Core and the bridge
+  hr health          Check runners and stored work
+
+Work together
+  hr inbox           Attention for you in tmux
+  hr message inbox   Mail for the calling agent or operator
+  hr agent find      Discover teammates by skill or workspace
+  hr wake list       Check delivery permissions""",
+        epilog="""Advanced commands
+  Profiles and mail    profile, agent, message, wake, mission, artifact
+  Automation           task, schedule, workflow, watcher, trigger, guard, ops
+  Integration          api, capabilities, mcp, --llms, --version
+
+Run hr COMMAND --help for details. Use hr -- PROGRAM to bypass aliases.
+Repeat --env NAME for non-secret exports. Core stores values on disk.""",
     )
-    commands = command.add_subparsers(dest="action", required=True)
+    commands = command.add_subparsers(dest="action", required=True, title="Attention and navigation",
+                                      metavar="COMMAND")
     forge.register(commands)
     jobs = commands.add_parser("jobs", help="Inspect CI jobs captured for an Inbox item")
     jobs.add_argument("id", metavar="ITEM_ID")

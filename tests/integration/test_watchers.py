@@ -31,7 +31,7 @@ class Watchers(unittest.IsolatedAsyncioTestCase):
                          status=dict(app="codex", state="idle"))
         async def rpc(method, params):
             return dict(terminals=[self.term]) if method == "terminal.list" else self.term
-        mock = patch("agent_panes.api.headless.CoreRPC.call", side_effect=rpc)
+        mock = patch("agent_panes.integrations.herdr.rpc.CoreRPC.call", side_effect=rpc)
         self.rpc = mock.start()
         self.addCleanup(mock.stop)
         await execute("message.bind", dict(name="sre", address="t1"))

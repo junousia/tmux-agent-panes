@@ -9,7 +9,7 @@ import sqlite3
 import time
 import uuid
 
-from agent_panes.storage.migrations import migrate
+from agent_panes.storage.migrations import UPGRADE_MAIL, migrate, revision
 from agent_panes.shared.ipc import core_route
 from agent_panes.shared.errors import Failure
 
@@ -18,8 +18,7 @@ def now():
     return time.time_ns() // 1_000_000
 
 
-@contextmanager
-def ledger(*, mailbox=False):
+def ledger_path(mailbox):
     base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     # Keep the ledger across hc binary upgrades.
     identity = core_route()[1:]
@@ -28,14 +27,34 @@ def ledger(*, mailbox=False):
         identity = ["mail", identity[0] or "default", identity[1]]
     route = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
     directory = base / "tmux-agent-panes" / route
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = directory / "tasks.sqlite3"
+    return directory / "tasks.sqlite3"
+
+
+@contextmanager
+def ledger(*, mailbox=False, readonly=False, upgrade=False):
+    """Only explicit upgrades may change an existing mail schema."""
+    path = ledger_path(mailbox)
+    kind = "mail" if mailbox else "automation"
+    if readonly:
+        # Absent ledgers have empty, current tables without touching user storage.
+        empty = not path.exists()
+        target = ":memory:" if empty else path.absolute().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(target, uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            if empty:
+                migrate(db, mailbox=mailbox)
+            elif not revision(db, kind):
+                raise Failure("unavailable", UPGRADE_MAIL if mailbox else "Legacy automation ledger. Run hr task list.")
+            db.execute("PRAGMA query_only=ON")
+            yield Store(db, path.parent)
+        return
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not path.exists():
         path.touch(mode=0o600, exist_ok=True)
     with closing(sqlite3.connect(path)) as db:
         db.row_factory = sqlite3.Row
-        migrate(db, mailbox=mailbox)
-        yield Store(db, directory)
+        migrate(db, mailbox=mailbox, allow_upgrade=upgrade)
+        yield Store(db, path.parent)
 
 
 class Store:

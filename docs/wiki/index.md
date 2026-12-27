@@ -10,6 +10,7 @@ For the installed CLI's exact interface, run `hr --llms` and `hr capabilities`.
 | Question | Page |
 | --- | --- |
 | Can we wake an agent after it reports `done`? | [Current upstream status](upstream-status.md) and [integration checklist](upstream-dependencies.md) |
+| What should we simplify before adding features? | [Cohesion audit and acceptance plan](cohesion.md) |
 | What shipped and what remains proposed? | [Roadmap](roadmap.md) |
 | How could a team share an observability pipeline? | [Bundle proposal](ideas.md) |
 | Why do Core, tmux and the bridge have separate jobs? | [Design decisions](decisions.md) |

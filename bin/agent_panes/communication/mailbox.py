@@ -50,6 +50,7 @@ def bind(db, action, p, terminal):
     if action == "unbind":
         identity(db, name)
         wake_policy.reset(db, name)
+        db.execute("DELETE FROM result_wakes WHERE responder=?", (name,))
         for row in db.execute("SELECT name FROM wake_routes WHERE sender=?", (name,)).fetchall():
             wake_policy.reset(db, row[0])
         db.execute("UPDATE identities SET address=NULL,created_ms=NULL WHERE name=?", (name,))
@@ -77,6 +78,8 @@ def deliver(db, sender, recipient, text, kind="note", parent=None, payload=None,
                 sender, recipient, kind, text, payload, depth, now()))
     if kind == "request" and wake:
         wake_policy.enqueue(db, mid, sender, recipient)
+    elif kind == "result":
+        wake_policy.result_arrived(db, parent["message_id"], mid)
     return conversations.decode(db.execute("SELECT * FROM messages WHERE message_id=?", (mid,)).fetchone())
 
 
@@ -93,9 +96,14 @@ def operate(db, me, action, p):
         permit(me == OPERATOR and p["name"] != OPERATOR)
         identity(db, p["name"])
         return teams.assign(db, p)
-    if action == "request" and "wake_not_before" in p:
+    if action in ("request", "delegate"):
+        require(type(p.get("wake_on_result", False)) is bool, "Expected boolean wake_on_result.")
         result = conversations.handle(db, me, action, p, deliver)
-        result["wake"] = wake_policy.schedule(db, result["message_id"], p["wake_not_before"])
+        if p.get("wake_on_result"):
+            wake_policy.expect_result(db, result)
+            result["wake_on_result"] = True
+        if "wake_not_before" in p:
+            result["wake"] = wake_policy.schedule(db, result["message_id"], p["wake_not_before"])
         return result
     if action == "broadcast":
         return teams.broadcast(db, me, p, deliver)

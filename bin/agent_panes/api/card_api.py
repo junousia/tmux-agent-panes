@@ -43,7 +43,7 @@ async def dispatch(action, p, execute):
     terminal = next((t for t in live.values() if t["address"] == caller), None)
     mailbox.permit(not caller or terminal is not None, "Caller terminal is no longer live.")
     try:
-        with ledger(mailbox=True) as store, store.db as db:
+        with ledger(mailbox=True, readonly=action != "delegate") as store, store.db as db:
             db.execute("BEGIN IMMEDIATE" if action == "delegate" else "BEGIN")
             me = mailbox.actor(db, terminal)
             mailbox.permit(mailbox.EXPECTED.get() in (None, me))

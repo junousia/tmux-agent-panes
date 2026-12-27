@@ -81,20 +81,21 @@ def render(report):
         bridge = report["bridge"]
         if not bridge or not bridge["available"]:
             lines.append("bridge: unavailable or too old for diagnostics")
+            lines.append("Run tmux-agent-panes restart inside tmux, then check hr doctor again.")
         else:
             state = "ready" if bridge["ready"] else "starting"
             lines.append(f"bridge: {state}    uptime: {bridge['uptime_seconds']}s")
             core = bridge.get("core") or {}
             guards = ", ".join(core.get("send_guards") or []) or "unknown"
             lines.append(f"Core server: {core.get('version') or 'unknown'}    send guards: {guards}")
-            lines.append("Automatic sends require idle.")
+            lines.append("Automatic sends require idle by default. Check [wake] for completed-turn exceptions.")
             version = bridge.get("plugin_version")
             match = bridge.get("build_matches")
             status = "matches installation" if match else "different build" if match is False else "unknown build"
             release = f"v{version}" if version else "version unknown"
             lines.append(f"running bridge: {release}    {status}")
             if match is False:
-                lines.append("Reload the plugin in tmux. If this persists, check for multiple installations.")
+                lines.append("Reload the plugin or run tmux-agent-panes restart. Check for duplicate installations if this persists.")
             lines.append(f"terminals: {bridge['terminals']}    attached: {bridge['attached']}")
             lines.append(f"subscribers: {bridge['subscribers']}    picker snapshots: {bridge['frames']}")
             if bridge.get("inbox_subscribers") is not None:

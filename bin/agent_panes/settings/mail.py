@@ -21,7 +21,7 @@ def pin(term):
     return term["address"], term["created_ms"]
 
 
-async def change(name, previous, action, values):
+async def change(name, previous, action, values, *, previous_route=None):
     operator()
     mailbox.permit(action in ("bind", "unbind", "team", "wake"))
     mailbox.validate({"name": name})
@@ -41,6 +41,9 @@ async def change(name, previous, action, values):
             mailbox.validate(values)
             return mailbox.operate(db, mailbox.OPERATOR, "team", dict(values, name=name))
         if action == "wake":
+            route = db.execute("SELECT * FROM wake_routes WHERE name=?", (name,)).fetchone()
+            mailbox.permit((dict(route) if route else None) == previous_route,
+                           "Wake route changed. Reload settings before editing.")
             return wake_policy.configure(db, dict(values, name=name))
         if previous and previous["address"]:
             mailbox.bind(db, "unbind", {"name": name}, None)

@@ -180,6 +180,7 @@ def parse(argv):
                 sub.add_argument("name")
                 sub.add_argument("mode", choices=("manual", "approval", "auto"))
                 sub.add_argument("--sender")
+                sub.add_argument("--allow-results", action="store_true", help="Allow one requested wake per final result")
                 sub.add_argument("--daily", type=int)
                 sub.add_argument("--quiet")
             elif name in ("approve", "cancel"):

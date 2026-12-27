@@ -4,10 +4,10 @@
 
 ## Guarded follow-ups after a turn
 
-**Decision as of v0.51.0** — Keep automatic input restricted to a verified
-live agent reporting `idle`. Leave `done` support deferred until Core
-provides a suitable guard and we have tested it. Never work around this
-by sending unconditionally or forcing input.
+**Default policy** — Require verified idle for automatic input. The sole
+exception is the operator's explicit [unguarded wake setting](../messaging.md#optional-wakes-after-done)
+for generated notices. Keep tracking guarded support so we can retire
+the two-call race. Never use force.
 
 Claude Code can remain in `done` after finishing a turn. In that case the
 user may see a prompt while `hr agent get` reports `can_send: false`.
@@ -75,7 +75,7 @@ untracked replacement PRs require manual review.
 
 ## Local integration decision
 
-Wait for official guarded delivery. The experimental Claude and Kiro
+Keep official guarded delivery as the target. The experimental Claude and Kiro
 adapters were shelved before release. Background job lifecycle and
 provider-specific hooks add failure modes and may trigger billable turns.
 No provider-specific listeners are required. The [resume chooser](../messaging.md#reopening-a-conversation)

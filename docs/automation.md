@@ -94,6 +94,15 @@ Review the exact arguments before **Ctrl-Y** approves the displayed
 occurrence. **Ctrl-P** pauses or resumes. **Esc** returns. **Ctrl-R**
 reloads the list. Approval does not start a runner.
 
+From the list, press **Tab** for Triggers, Workflows and Runners. Enter
+opens a recorded item and its inspection command. **Ctrl-W** opens
+[Watchers](watchers.md) for conditional checks and alert routing.
+The runner section reports the same four service locks as `hr health`
+and `hr ops`. A saved configuration can have a stopped runner. External
+timers can still run individual checks.
+
+![Runner status in an isolated tmux session](screenshots/automation-runners.png)
+
 ![Automation panel rendered from an isolated ledger](screenshots/schedules.png)
 
 ## Repository controls

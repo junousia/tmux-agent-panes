@@ -1,40 +1,13 @@
 """Versioned, local Core operations independent of tmux and bridge lifetime."""
-import asyncio
-import fcntl
 import os
-from contextlib import contextmanager
 from pathlib import Path
 
 from agent_panes import VERSION
 from agent_panes.api.registry import METHODS, dispatch
 from agent_panes.api.validation import validate
 from agent_panes.shared.errors import Failure
-from agent_panes.integrations.herdr.core import agent_name, eligible
-from agent_panes.shared.formatting import clean
-from agent_panes.integrations.herdr.rpc import CoreRPC, CoreRejected
-
-
-def summary(term):
-    status = term.get("status") or {}
-    return dict(address=term["address"], created_ms=term["created_ms"], name=clean(agent_name(term)),
-                cwd=term["cwd"], state=term["state"], status=status.get("state"),
-                activity=clean(status.get("msg") or status.get("title") or term.get("title") or ""),
-                app=status.get("app"), turn=term.get("turn"), exit_code=term.get("exit_code"),
-                can_send=bool(eligible(term)))
-
-
-@contextmanager
-def send_lock(address):
-    # Advisory exclusion across headless clients using the same runtime directory.
-    base = Path(os.environ.get("XDG_RUNTIME_DIR") or Path.home() / ".cache")
-    path = base / "tmux-agent-panes"
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with (path / (address + ".lock")).open("a") as stream:
-        try:
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise Failure("busy", "Another headless send is pending for this address.") from None
-        yield
+from agent_panes.integrations.herdr.core import eligible
+from agent_panes.api.terminal import send_lock, session, summary
 
 
 async def execute(method, params):
@@ -45,17 +18,10 @@ async def execute(method, params):
             local_only=True, tmux_required=False, persistent_tasks=True, schedules=True)
     if "." in method or method in ("health", "ops"):
         return await dispatch(method, params, execute)
-    rpc = CoreRPC()
-    submitted = False
-
-    def writing():
-        nonlocal submitted
-        submitted = True
-
     address = params.get("address")
     terminal = dict(terminal=address)
     timeout = params.get("timeout", 60)
-    try:
+    async with session() as (rpc, writing):
         if method == "list":
             result = await rpc.call("terminal.list", {})
             return [summary(t) for t in result["terminals"] if "/" not in t["address"] and t["state"] == "live"]
@@ -84,11 +50,3 @@ async def execute(method, params):
             if not isinstance(result, dict) or "turn" not in result:
                 raise ValueError("Invalid Core send response")
             return result
-    except CoreRejected as error:
-        raise Failure("core_error", clean(str(error))) from error
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, asyncio.TimeoutError) as error:
-        if submitted:
-            raise Failure("unconfirmed", "Check Core before retrying. The operation may have succeeded.") from error
-        raise Failure("unavailable", "Cannot reach Core or decode its response. Check hc and its session.") from error
-    finally:
-        await rpc.close()

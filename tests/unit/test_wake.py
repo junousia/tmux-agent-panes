@@ -1,5 +1,6 @@
 import asyncio
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,7 +14,7 @@ class WakeTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.cwd = directory.name
-        env = patch.dict(os.environ, XDG_STATE_HOME=self.cwd)
+        env = patch.dict(os.environ, XDG_STATE_HOME=self.cwd, XDG_CONFIG_HOME=self.cwd, XDG_RUNTIME_DIR=self.cwd)
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop("HC_TERMINAL_ID", None)
@@ -21,18 +22,25 @@ class WakeTest(unittest.TestCase):
         self.busy_status = "working"
         self.lost = False
         self.calls = 0
+        self.done_sample = None
+        self.sent = []
 
         async def rpc(method, params, **kwargs):
+            if method == "terminal.list":
+                return {"terminals": [await rpc("terminal.get", dict(terminal=a)) for a in ("t1", "t2")]}
             if method == "terminal.send":
                 self.calls += 1
+                self.sent.append(params)
                 kwargs["before_write"]()
                 if self.lost:
                     raise ValueError("lost reply")
                 return dict(turn=1)
+            if self.done_sample:
+                return self.done_sample()
             return dict(address=params["terminal"], created_ms=1, state="live", cwd=self.cwd,
                         status=dict(app="probe", state="idle" if self.idle else self.busy_status))
 
-        mock = patch("agent_panes.api.headless.CoreRPC.call", side_effect=rpc)
+        mock = patch("agent_panes.integrations.herdr.rpc.CoreRPC.call", side_effect=rpc)
         mock.start()
         self.addCleanup(mock.stop)
         self.call("message.bind", name="lead", address="t1")
@@ -45,6 +53,122 @@ class WakeTest(unittest.TestCase):
     def request(self):
         with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
             return self.call("message.request", to="worker", text="test")["message_id"]
+
+    def done_agent(self):
+        path = Path(self.cwd) / "tmux-agent-panes/agents.toml"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("[wake]\nallow_unguarded_done = true\n")
+        term = dict(address="t2", created_ms=1, state="live", cwd=self.cwd, pid=42, turn=1,
+                    foreground=dict(pid=42, name="kiro-cli"), status=dict(app="kiro-cli", state="done"))
+        self.done_sample = lambda: term
+        return path, term
+
+    def test_select_delegated_wake(self):
+        from agent_panes.ui.panels.message_panel import MessagePanel
+        self.call("wake.set", name="lead", mode="approval")
+        self.call("wake.set", name="worker", mode="approval")
+        root = self.call("message.request", to="lead", text="Review")["message_id"]
+        with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
+            child = self.call("message.delegate", message_id=root, to="worker", text="Check")["message_id"]
+
+        async def exercise():
+            events = asyncio.Queue()
+            panel = MessagePanel(events)
+
+            async def loaded():
+                _, task, data = await asyncio.wait_for(events.get(), 2)
+                panel.loaded(task, data)
+                self.assertFalse(panel.notice)
+
+            await loaded()
+            panel.handle("\r")
+            await loaded()
+            self.assertEqual(panel.active, root)
+            panel.handle("\t")
+            self.assertEqual(panel.active, child)
+            panel.handle("\x19")
+            await loaded()
+            self.assertEqual(panel.selected, root)
+            self.assertEqual(panel.target()["wake_state"], "queued")
+            panel.handle("\x18")
+            await loaded()
+            self.assertIsNone(panel.active)
+            panel.handle("\x19")
+            self.assertIsNone(panel.task)
+
+        asyncio.run(exercise())
+        states = {r["message_id"]: r["state"] for r in self.call("wake.history")}
+        self.assertEqual(states, {root: "pending", child: "cancelled"})
+        self.assertEqual(self.calls, 0)
+
+    def test_done_opt_in(self):
+        mid = self.request()
+        path, term = self.done_agent()
+        with self.assertRaises(Failure) as err:
+            self.call("send", address="t2", created_ms=1, text="manual")
+        self.assertEqual(err.exception.kind, "not_idle")
+        self.assertEqual(self.call("wake.tick")[0]["state"], "submitted")
+        self.assertEqual(self.call("wake.history")[0]["detail"], "unguarded_done")
+        self.assertEqual(self.call("wake.tick"), [])
+        self.assertEqual(self.calls, 1)
+        self.assertEqual(set(self.sent[0]), {"terminal", "text"})
+        self.assertIn(mid, self.sent[0]["text"])
+        self.assertNotIn("test", self.sent[0]["text"])
+
+    def test_done_requires_matching_process_and_boolean(self):
+        self.request()
+        path, term = self.done_agent()
+        for change in (dict(foreground=None), dict(foreground=dict(pid=42, name="bash")),
+                       dict(pid=77), dict(status=dict(app="other", state="done")),
+                       dict(status=dict(app="kiro-cli", state="blocked"))):
+            self.done_sample = lambda: dict(term, **change)
+            self.assertEqual(self.call("wake.tick")[0]["state"], "waiting")
+        self.done_sample = lambda: term
+        path.write_text('[wake]\nallow_unguarded_done = "false"\n')
+        self.assertEqual(self.call("wake.tick")[0]["state"], "wake_config_error")
+        path.write_text("[wake]\nallow_unguarded_done = false\n")
+        self.assertEqual(self.call("wake.tick")[0]["state"], "waiting")
+        self.assertEqual(self.calls, 0)
+
+    def test_done_recheck(self):
+        self.request()
+        _, term = self.done_agent()
+        self.call("wake.set", name="worker", mode="auto", sender="lead", daily=10)
+        for change in (dict(pid=44, foreground=dict(pid=44, name="kiro-cli")),
+                       dict(status=dict(app="kiro-cli", state="working")), dict(turn=2),
+                       dict(state="finished"), dict(status=dict(app="kiro", state="done")),
+                       dict(foreground=dict(pid=42, name="zsh"))):
+            self.done_sample = iter([term, dict(term, **change)]).__next__
+            self.assertEqual(self.call("wake.tick")[0]["state"], "queued")
+            self.assertEqual(self.call("wake.history")[0]["detail"], "changed_agent")
+        self.done_sample = iter([term, dict(term, created_ms=2)]).__next__
+        self.assertEqual(self.call("wake.tick")[0]["state"], "failed")
+        self.assertEqual(self.calls, 0)
+
+    def test_done_uncertain_never_replayed(self):
+        from agent_panes.automation.operations import snapshot
+        from agent_panes.ui.panels.message_panel import decisions, details
+        from agent_panes.ui.panels.operations_panel import recorded
+        mid = self.request()
+        self.done_agent()
+        self.lost = True
+        self.assertEqual(self.call("wake.tick")[0]["state"], "uncertain")
+        thread = self.call("message.inspect", message_id=mid)
+        self.assertFalse(decisions(thread))
+        self.assertIn("no automatic replay", str(list(details(thread))))
+        wake = next(r for r in snapshot([])["rows"] if r["group"] == "Wakes")
+        self.assertIn("no automatic replay", recorded(wake)[0].lower())
+        self.assertEqual(self.call("health")["mail"]["counts"]["wakes"]["uncertain"], 1)
+        self.assertEqual(self.call("wake.tick"), [])
+        self.assertEqual(self.calls, 1)
+
+    def test_wake_section_survives_settings_edits(self):
+        from agent_panes.settings import profile_file
+        path, _ = self.done_agent()
+        path.write_text('[environment]\nforward = []\n' + path.read_text() + '[agents.one]\ncommand = "a"\n')
+        profile_file.save_forward(path.read_bytes(), ["REGION"])
+        profile_file.save(path.read_bytes(), "one", {"command": "b"}, False)
+        self.assertTrue(profile_file.decode(path.read_bytes())["wake"]["allow_unguarded_done"])
 
     def test_done_hold_and_delivery_receipt(self):
         self.busy_status = "done"
@@ -176,3 +300,88 @@ class WakeTest(unittest.TestCase):
             with self.assertRaisesRegex(Failure, "trigger runner"):
                 with store.lock("trigger-runner"):
                     self.fail("duplicate runner")
+
+    def mail(self, address, action, **params):
+        with patch.dict(os.environ, HC_TERMINAL_ID=address):
+            return self.call("message." + action, **params)
+
+    def follow(self):
+        return self.mail("t1", "request", to="worker", text="test", wake_on_result=True)["message_id"]
+
+    def complete(self, mid, status="done"):
+        return self.mail("t2", "result", message_id=mid, status=status, text="PRIVATE")["message_id"]
+
+    def test_result_requires_both_opt_ins(self):
+        with self.assertRaises(Failure):
+            self.follow()
+        self.assertEqual(self.call("message.overview"), [])
+        with self.assertRaises(Failure):
+            self.call("wake.set", name="lead", mode="manual", allow_results=True)
+        self.call("wake.set", name="lead", mode="approval", allow_results=True)
+        with self.assertRaises(Failure):
+            self.mail("t1", "request", to="worker", text="test", wake_on_result="true")
+        self.complete(self.request())
+        self.assertEqual(len(self.call("wake.history")), 1)
+
+    def test_result_wakes_once(self):
+        self.call("wake.set", name="lead", mode="approval", allow_results=True)
+        mid = self.follow()
+        def receipt():
+            return self.mail("t1", "status", message_id=mid)["receipt"]["result_wake_state"]
+        self.mail("t2", "reply", message_id=mid, text="progress")
+        self.assertEqual(receipt(), "awaiting_result")
+        self.assertEqual(len(self.call("wake.history")), 1)
+        rid = self.complete(mid)
+        with self.assertRaises(Failure):
+            self.complete(mid)
+        self.assertEqual(receipt(), "queued")
+        self.idle = True
+        self.call("wake.tick")
+        self.assertEqual(self.call("wake.tick"), [])
+        self.assertEqual(receipt(), "submitted")
+        self.assertEqual(self.calls, 1)
+        self.assertEqual(self.sent[0]["terminal"], "t1")
+        self.assertEqual(self.sent[0]["if"], "idle")
+        self.assertIn("hr message status " + mid, self.sent[0]["text"])
+        self.assertNotIn("PRIVATE", self.sent[0]["text"])
+        self.assertNotIn(rid, self.sent[0]["text"])
+
+    def test_ack_and_revoke_result(self):
+        self.call("wake.set", name="lead", mode="approval", allow_results=True)
+        pending = self.call("message.request", to="lead", text="other")["message_id"]
+        rid = self.complete(self.follow(), "declined")
+        self.mail("t1", "ack", message_id=rid)
+        self.idle = True
+        self.call("wake.tick")
+        other = self.complete(self.follow(), "failed")
+        late = self.follow()
+        self.call("wake.set", name="lead", mode="approval")
+        self.call("wake.set", name="lead", mode="approval", allow_results=True)
+        missing = self.complete(late)
+        rows = {r["message_id"]:r for r in self.call("wake.history")}
+        self.assertEqual(rows[pending]["state"], "pending")
+        self.assertEqual(rows[rid]["detail"], "read_or_completed")
+        self.assertEqual(rows[other]["state"], "cancelled")
+        self.assertNotIn(missing, rows)
+        self.assertEqual(self.calls, 0)
+
+    def test_result_never_follows_rebind(self):
+        self.call("wake.set", name="lead", mode="approval", allow_results=True)
+        mid = self.follow()
+        self.call("message.unbind", name="lead")
+        self.call("message.bind", name="lead", address="t3")
+        self.call("wake.set", name="lead", mode="approval", allow_results=True)
+        rid = self.complete(mid)
+        self.assertNotIn(rid, [x["message_id"] for x in self.call("wake.history")])
+
+    def test_delegated_result_and_budget(self):
+        self.call("wake.set", name="lead", mode="approval", allow_results=True, daily=1)
+        root = self.call("message.request", to="lead", text="root")["message_id"]
+        child = self.mail("t1", "delegate", message_id=root, to="worker", text="child", wake_on_result=True)
+        self.complete(child["message_id"])
+        self.idle = True
+        self.call("wake.tick")
+        self.assertIn(child["message_id"], self.sent[0]["text"])
+        self.complete(self.follow())
+        self.assertIn("daily_limit", [r["state"] for r in self.call("wake.tick")])
+        self.assertEqual(self.calls, 1)

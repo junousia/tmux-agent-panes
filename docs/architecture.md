@@ -565,12 +565,31 @@ promotes it to queued. Only automatic or explicitly approved decisions can
 be scheduled. Keep authority changes and cancellation under the wake lock.
 Budget and quiet-hour changes preserve outstanding decisions.
 
-wake_policy.py queues only new requests in the mail transaction. wake.py
+Passive reads use SQLite read-only mode for existing ledgers and an empty
+in-memory schema for missing storage. Keep identity checks in the read
+transaction. Only the operator's `hr setup upgrade-mail` migrates existing
+mail storage. Writers and runners must decline outdated schemas.
+Settings compare the original route and mailbox under the wake lock
+before changing policy. Count revoked subscriptions separately from notices.
+
+Mail revision 3 adds wake_routes.allow_results (off by default) and
+result_wakes. A request or delegation can reserve a single return notice
+for the original address and creation time with operator consent. The
+final result transaction consumes this reservation and queues a wake
+keyed by result ID. The notice refers to the parent request for status
+lookup. This avoids a reverse automatic route. Route changes and binding
+transfers invalidate consent. Both paths share the same budgets and locks.
+wake.py
 serializes dispatch and binding changes using a ledger lock. Commit the
 sending state before reserving repository budget or writing to Core.
 Interrupted writes are uncertain. Keep RPC outside SQLite transactions
 and use the shared identity and idle guard. Never interpolate request
-content into notices. The optional runner is independent of tmux.
+content into notices. The private wake_notice module handles the optional
+unguarded done path. It shares api.terminal snapshots, send exclusion
+and uncertain-write handling with public sends. Under the lock it rechecks
+the terminal pin, app, direct foreground PID and executable, turn, cwd
+and done state. It accepts only a generated ID and a snapshot. Core can
+still change between read and write. The optional runner is independent of tmux.
 
 ## Foreground profiles
 
@@ -620,7 +639,7 @@ runners.py handles interrupt and termination signals for all foreground
 runners. Use per-service advisory locks, independent of the short tick
 locks. runner_health.py checks those locks without sending RPC. A multi-
 recipient wake tick takes one lazy list snapshot. Preserve the final
-per-recipient idle and creation-time verification inside send.
+per-recipient state and creation-time verification inside send.
 
 ## Team operations and setup
 

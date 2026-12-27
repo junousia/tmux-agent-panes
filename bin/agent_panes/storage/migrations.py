@@ -3,10 +3,23 @@ from agent_panes.shared.errors import Failure
 from agent_panes.storage import schema_v1, watcher_schema
 
 # Append a tuple of SQL statements for each new revision. Never modify old steps.
+RESULT_WAKES = (
+    "ALTER TABLE wake_routes ADD COLUMN allow_results INTEGER NOT NULL DEFAULT 0",
+    """CREATE TABLE result_wakes (
+        request_id TEXT PRIMARY KEY, requester TEXT NOT NULL, responder TEXT NOT NULL,
+        address TEXT NOT NULL, created_ms INTEGER NOT NULL)""",
+    "CREATE INDEX result_requester ON result_wakes(requester)",
+    "CREATE INDEX result_responder ON result_wakes(responder)",
+)
+
 STEPS = {
     "automation": (schema_v1.COMMON + schema_v1.AUTOMATION,),
-    "mail": (schema_v1.COMMON + schema_v1.MAIL, watcher_schema.STEP),
+    "mail": (schema_v1.COMMON + schema_v1.MAIL, watcher_schema.STEP, RESULT_WAKES),
 }
+
+
+UPGRADE_MAIL = ("Back up the mail ledger and upgrade all clients and runners sharing it. "
+                "Then run hr setup upgrade-mail from an operator shell.")
 
 
 def revision(db, kind):
@@ -20,7 +33,7 @@ def revision(db, kind):
     return row[1]
 
 
-def migrate(db, *, mailbox):
+def migrate(db, *, mailbox, allow_upgrade=True):
     kind = "mail" if mailbox else "automation"
     steps = STEPS[kind]
     if revision(db, kind) == len(steps):
@@ -29,6 +42,9 @@ def migrate(db, *, mailbox):
         db.execute("BEGIN IMMEDIATE")
         # A concurrent opener may have finished while we waited for the writer.
         start = revision(db, kind)
+        if mailbox and not allow_upgrade and start < len(steps):
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+                raise Failure("unavailable", UPGRADE_MAIL)
         if not start:
             db.execute("CREATE TABLE schema_revision (kind TEXT PRIMARY KEY, revision INTEGER NOT NULL)")
         for index, statements in enumerate(steps[start:], start + 1):

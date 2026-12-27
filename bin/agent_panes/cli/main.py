@@ -20,6 +20,7 @@ from agent_panes.ui.navigation import navigate
 from agent_panes.attention.notifications import render_toast
 from agent_panes.cli.doctor import main as doctor
 from agent_panes.shared.formatting import clean
+from agent_panes.shared.errors import Failure
 from agent_panes.ui.picker import follow_picker
 from agent_panes.ui.preview import preview_agent
 
@@ -38,7 +39,7 @@ def error_message(error):
 def run_in_new_view(action, *args, opening=None):
     try:
         action(*args, hold=True)
-    except (OSError, ValueError, sp.CalledProcessError) as error:
+    except (OSError, ValueError, Failure, sp.CalledProcessError) as error:
         print("Agent panes: " + error_message(error), file=sys.stderr, flush=True)
         if opening:
             fail_view(os.environ["TMUX_PANE"], opening)
@@ -164,7 +165,7 @@ def main(args):
                 action = open_inbox if args[0] == "open-inbox" else pick_inbox
                 return action(*args[1:])
             return navigate(*args)
-        except (OSError, ValueError, sp.CalledProcessError) as error:
+        except (OSError, ValueError, Failure, sp.CalledProcessError) as error:
             message = "Agent panes: " + error_message(error)
             if args[0].startswith("pick-"):
                 print(message, file=sys.stderr, flush=True)
@@ -183,5 +184,5 @@ def main(args):
 def entrypoint():
     try:
         sys.exit(main(sys.argv[1:]))
-    except (OSError, ValueError, sp.CalledProcessError) as error:
+    except (OSError, ValueError, Failure, sp.CalledProcessError) as error:
         sys.exit(error_message(error))

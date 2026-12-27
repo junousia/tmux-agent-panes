@@ -7,13 +7,15 @@ from agent_panes.shared.errors import Failure
 from agent_panes.shared.formatting import clean
 from agent_panes.ui.components.text import sgr, wrap
 from agent_panes.ui.panels.action_panel import Panel
+from agent_panes.ui.panels.profile_editor import ROLE_HINTS
 
 
 async def load_cards(events, terms):
     try:
         cards = await asyncio.get_running_loop().run_in_executor(None, directory.for_dashboard, terms)
-    except (ValueError, OSError, Failure, sqlite3.Error):
-        cards = {}
+    except (ValueError, OSError, Failure, sqlite3.Error) as exc:
+        events.put_nowait(("cards", asyncio.current_task(), {}, "Cards unavailable · " + clean(str(exc))))
+        return
     events.put_nowait(("cards", asyncio.current_task(), cards))
 
 
@@ -68,11 +70,12 @@ class CardPanel(Panel):
         status = term.get("status") or {}
         entry = self.data.get("entry")
         title = term["address"]
-        subtitle = "Loading…" if self.task else "No mailbox bound"
+        subtitle = "Loading…" if self.task else "No mailbox bound · Esc then Ctrl-B → Selected agent → Mailboxes"
         if entry:
             card = entry["card"]
             title = f'{card["name"]}   ·   {entry["alias"]}   v{card["version"]}'
             subtitle = f'{entry["team"]} / {entry["role"]}   ·   {term["address"]}   ·   {entry["unread"]} unread'
+            add(ROLE_HINTS.get(entry["role"], ""), "1;33")
             add(card["description"])
             add("")
         add("WORKSPACE", "1;" + accent)

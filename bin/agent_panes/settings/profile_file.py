@@ -58,9 +58,9 @@ def replace_section(original, expected, name, section, new):
     if new:
         text += ("\n\n" if text else "") + section
     else:
-        header = re.compile(r'''(?m)^[ \t]*\[(?:environment|agents\.(?:"([^"]+)"|'([^']+)'|([\w-]+)))\][ \t]*(?:#.*)?$''')
+        header = re.compile(r'''(?m)^[ \t]*\[(?:(wake)|environment|agents\.(?:"([^"]+)"|'([^']+)'|([\w-]+)))\][ \t]*(?:#.*)?$''')
         headers = list(header.finditer(text))
-        start = next((i for i, h in enumerate(headers) if next(filter(None, h.groups()), None) == name), None)
+        start = next((i for i, h in enumerate(headers) if not h[1] and next(filter(None, h.groups()[1:]), None) == name), None)
         profiles.check(start is not None, "Use a standard [environment] or [agents.NAME] table.")
         end = headers[start+1].start() if start+1 < len(headers) else len(text)
         text = text[:headers[start].start()] + section + "\n" + text[end:]

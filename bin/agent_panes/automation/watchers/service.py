@@ -6,6 +6,7 @@ import sqlite3
 from agent_panes.automation.watchers import config, check, delivery
 from agent_panes.communication import mailbox
 from agent_panes.shared.errors import Failure, require
+from agent_panes.storage.migrations import UPGRADE_MAIL, revision
 from agent_panes.storage.task_store import ledger, now
 
 
@@ -77,7 +78,9 @@ async def dispatch(action, p, execute):
     if "name" in p:
         mailbox.validate(p)
     try:
-        with ledger(mailbox=True) as store:
+        with ledger(mailbox=True, readonly=action in ("list", "history")) as store:
+            if action in ("list", "history") and revision(store.db, "mail") < 2:
+                raise Failure("unavailable", UPGRADE_MAIL)
             if action == "history":
                 return [dict(json.loads(row[1]), time_ms=row[0]) for row in store.db.execute(
                     "SELECT stamp,summary FROM watcher_history WHERE name=? ORDER BY rowid DESC LIMIT 100", (p["name"],))]

@@ -24,7 +24,7 @@ METHODS = {
     "trigger.list": ((), ()),
     "trigger.history": ((), ()),
     "trigger.remove": (("trigger_id",), ()),
-    "wake.set": (("name", "mode"), ("sender", "quiet", "daily")),
+    "wake.set": (("name", "mode"), ("sender", "quiet", "daily", "allow_results")),
     "wake.list": ((), ()),
     "wake.history": ((), ()),
     "wake.approve": (("message_id",), ("not_before",)),

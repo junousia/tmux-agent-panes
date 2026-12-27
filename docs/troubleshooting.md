@@ -53,8 +53,8 @@ Inside tmux, `hr doctor` shows the installed hc client version and the
 bridge's Core server version separately. `hr doctor --json` includes
 `bridge.core` with methods, features, send parameters and guards from
 the connected endpoint. A missing bridge, old server or failed discovery
-can leave capabilities unknown. The plugin still requires idle for
-automatic input, even when a server advertises additional guards.
+can leave capabilities unknown. Extra guards do not change the default idle policy.
+[Unguarded wake notices](messaging.md#optional-wakes-after-done) require explicit opt-in.
 
 ## Core says the registry writer stopped
 

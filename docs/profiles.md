@@ -179,8 +179,7 @@ permissions even if a card describes a different role.
 
 Open **Prefix + A**, type an alias, team, role or skill, select a row
 and press **Ctrl-K**. The card shows the checkout, Git branch when
-available, last reported activity, unread count and assignments recorded
-as sent in running missions. **Ctrl-B** opens mailbox settings. For a bound
+available, last reported activity and unread count. **Ctrl-B** opens mailbox settings. For a bound
 agent, **Ctrl-F** opens its [conversations](messaging.md#operator-dashboard).
 Use **Ctrl-R** to reload metadata and
 **Esc** to return. Reopen the card for a fresh terminal snapshot.
@@ -197,11 +196,10 @@ hr agent delegate api-review "Check compatibility" --team app --name architect
 Discovery joins a live local Core address and creation timestamp to a
 bound mailbox. An operator can also inspect a configured offline card.
 Agent callers see their own team. Only the operator and the mailbox
-owner get assignment details and unread counts through the card API.
+owner get unread counts through the card API.
 The workspace filter selects a single checkout, including its subdirectories.
 Both skill and capability match a skill ID or tag exactly, ignoring case.
-Here capability is a search synonym for skill, separate from the A2A
-protocol capabilities field. Idle requires a sendable Core terminal.
+Idle requires a sendable Core terminal.
 
 Use **Ctrl-B → Selected agent** in Agents to bind a mailbox, set its role
 or configure wake-ups. **Ctrl-K** shows the effective mailbox role.
@@ -222,17 +220,15 @@ Use `hr message status REQUEST_ID` to collect the explicit result.
 The JSON API methods are `agent.card`, `agent.find` and `agent.delegate`.
 Enable each separately in an MCP profile's tools list or with
 `hr mcp --mail-only --mailbox lead --allow agent.find --allow agent.card`.
-The delegate tool can send real mail. The gateway and file operations
-are available only in the operator CLI.
+The delegate tool can send real mail.
 
-## Local A2A gateway
+## Card exchange
 
-Exchange the public subset of an [A2A 1.0 Agent Card](https://a2a-protocol.org/latest/specification/)
-from an operator shell. Export builds a proposed loopback endpoint for
-the chosen port. It requires a skill and starts no server.
+Use an operator shell to exchange the public fields of an agent card.
+Export describes a local agent without advertising any network endpoint.
 
 ```sh
-hr agent export architect --port 8765 > architect.json
+hr agent export architect > architect.json
 hr agent import guest < architect.json
 ```
 
@@ -242,40 +238,6 @@ Import saves only name, description, version and skills to
 credentials and permissions. It never replaces existing cards or profiles.
 Review imported text and tags before associating the alias with a mailbox.
 A matching live binding makes that mailbox eligible for skill routing.
-
-To serve one live mailbox, install the optional SDK in an isolated
-environment. Run the server in the foreground outside Core. Supply
-HR_A2A_TOKEN through your secret manager or generate a fresh secret in
-a shell variable and share it only with the intended local client.
-
-```sh
-python3.12 -m venv ~/.venvs/hr-a2a
-. ~/.venvs/hr-a2a/bin/activate
-python -m pip install 'a2a-sdk[http-server]==1.4.1' uvicorn
-token=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
-HR_A2A_TOKEN="$token" hr agent serve architect --port 8765
-```
-
-Local processes can read the public card at
-`http://127.0.0.1:8765/.well-known/agent-card.json`. Keep private details
-out of descriptions. The JSON-RPC endpoint at `/a2a` requires bearer
-authentication. Treat every holder of the token as a trusted operator for
-this mailbox. All holders share access to the gateway's tasks.
-
-Use SendMessage with a new user text message and a unique message ID.
-Use returnImmediately and GetTask for long jobs. A request appears in
-the inbox from operator with `data.source` set to `a2a`. Automatic wakes
-are suppressed. Have the worker check its inbox and submit an explicit
-`hr message result`. Done returns a text artifact. Failure or refusal
-ends the task as failed. Binding or team changes can stop delivery or
-result collection.
-
-The adapter supports one text turn per task. Streaming, remote discovery,
-push, cancellation and attachments are outside this subset. The server
-keeps tasks and duplicate IDs in memory for up to 1,000 submissions per
-process. Ctrl-C stops the server. A restart loses the A2A task IDs.
-Local mail persists after disconnect, restart or a roughly 30-minute
-result timeout. Check the mailbox before resubmitting work.
 
 ## Interactive settings
 
@@ -339,5 +301,5 @@ The editor saves only changed preferences to `tmux.json` beside
 `agents.toml`, applies them to this tmux server and reloads them on
 plugin startup. Saved preferences override corresponding tmux options.
 To return control to your dotfiles, remove those entries and start
-a fresh tmux server. Use **Diagnostics** or `hr setup check` to check
+a fresh tmux server. Use **Installation** or `hr setup check` to check
 paths, available agents and profile errors.

@@ -13,13 +13,31 @@ class Parser(argparse.ArgumentParser):
         raise Failure("invalid_request", message)
 
 
+SYSTEM_COMMANDS = {
+    "health": "Inspect runner locks, ledger sizes and queue counts",
+    "ops": "Inspect recorded operations across teams",
+    "capabilities": "Describe the local API without starting Core",
+}
+
+
+def terminal_command(argv):
+    """Keep earlier hr agent aliases working with one help page per command."""
+    args = argv[1:] if argv[0] == "agent" else argv
+    if args and args[0] in SYSTEM_COMMANDS:
+        name = args[0]
+        command = Parser(prog="hr " + name, description=SYSTEM_COMMANDS[name])
+        command.set_defaults(method=name)
+        command.add_argument("--json", action="store_true", help="JSON is already the default")
+        if name == "health":
+            command.add_argument("--verify", action="store_true", help="Run SQLite quick_check")
+        return command.parse_args(args[1:])
+    return parser().parse_args(args)
+
+
 def parser():
     command = Parser(prog="hr agent", description="Direct local Core API. Prints JSON without requiring tmux.")
     methods = command.add_subparsers(dest="method", required=True)
     for name, help_text in (
-        ("health", "Inspect runner locks, ledger sizes and queue counts"),
-        ("ops", "Inspect recorded operations across teams"),
-        ("capabilities", "Describe the local API without starting Core"),
         ("list", "List live local terminals"),
         ("start", "Start in Core, detached. Use -- before PROGRAM to pass program flags"),
         ("get", "Inspect a terminal and obtain its creation timestamp"),
@@ -29,8 +47,6 @@ def parser():
     ):
         sub = methods.add_parser(name, help=help_text)
         sub.add_argument("--json", action="store_true", help="JSON is already the default")
-        if name == "health":
-            sub.add_argument("--verify", action="store_true", help="Run SQLite quick_check")
         if name == "start":
             sub.add_argument("--background", action="store_true", help="Already the default")
             sub.add_argument("--cwd", help="Working directory, default current directory")
@@ -128,11 +144,13 @@ def parse(argv):
         require(isinstance(data, dict) and type(data.get("version")) is int and data["version"] == 1
                 and "method" in data and data.keys() <= {"version", "method", "params"},
                 "Expected version 1, method and optional params.")
+        from agent_panes.api.registry import METHODS
+        require(isinstance(data["method"], str) and data["method"] in METHODS,
+                "Unknown method. Run hr capabilities.")
         return data["method"], data.get("params", {})
     if argv[0] in ("artifact", "mission"):
-        from agent_panes.api import team_api
-        args = team_api.parse(Parser, argv, stdin)
-    elif argv[0] == "watcher":
+        raise Failure("invalid_request", "Retired command. See docs/teams.md for the read-only export.")
+    if argv[0] == "watcher":
         cmd = Parser(prog="hr watcher", description="Conditional checks configured in watchers.toml")
         methods = cmd.add_subparsers(dest="action", required=True)
         for action in ("list", "history", "run", "ingest", "tick", "serve", "pause", "resume", "retarget"):
@@ -227,7 +245,7 @@ def parse(argv):
         args = vars(task_parser().parse_args(argv[1:]))
         args["method"] = "task." + args["method"]
     else:
-        args = vars(parser().parse_args(argv[1:] if argv[0] == "agent" else argv))
+        args = vars(terminal_command(argv))
     method = args.pop("method")
     args.pop("json", None)
     args.pop("background", None)
@@ -247,32 +265,31 @@ def main(argv):
         return 0
     try:
         method, params = parse(argv)
-        if method in ("export", "import", "serve") and argv[0] == "agent":
+        if method in ("export", "import") and argv[0] == "agent":
             from agent_panes.cli import card_cli
-            result = card_cli.run(method, params, stdin, execute)
+            result = card_cli.run(method, params, stdin)
             if result is None:
                 return 0
             print(json.dumps(dict(version=1, ok=True, result=result)))
             return 0
-        if method in ("schedule.serve", "wake.serve", "trigger.serve", "watcher.serve"):
-            require(method != "watcher.serve" or argv[0] == "watcher", "Use hr watcher serve in an operator shell.")
+        if method.endswith(".serve"):
             from agent_panes.automation.runners import serve
             try:
                 asyncio.run(serve(method.split(".")[0], params))
             except KeyboardInterrupt:
                 pass
             return 0
-        if method in ("workflow.run", "mission.run"):
+        if method == "workflow.run":
             import time
             while True:
                 try:
-                    result = asyncio.run(execute(method.split(".")[0] + ".step", params))
+                    result = asyncio.run(execute("workflow.step", params))
                 except KeyboardInterrupt:
                     return 130
                 if result["state"] not in ("pending", "running"):
                     break
                 try:
-                    time.sleep(3 if method == "mission.run" else 1)
+                    time.sleep(1)
                 except KeyboardInterrupt:
                     return 130
         else:

@@ -2,7 +2,6 @@
 import asyncio
 import os
 
-from agent_panes.automation.runner_health import runner_hint, services
 from agent_panes.settings import mail, profile_file, tmux_options as opts
 from agent_panes.shared.formatting import picker_color
 from agent_panes.ui.components.screen import Screen
@@ -29,7 +28,7 @@ class Settings(Menu):
                 ("Wake-ups", "Delivery and quiet hours", lambda: mail_editor.open_mail(self, self.selected, "Wake-ups")),
                 ("Appearance", "Grouping, preview and colors", lambda: self.options_page("Appearance")),
                 ("Watchers", "Conditional checks and alert routing", lambda: watcher_panel.open_page(self)),
-                ("Diagnostics", "Paths and configuration", self.diagnostics),
+                ("Installation", "Paths and configuration", self.diagnostics),
                 ("Environment", "Forward exports to all new agents", self.environment)]
         if self.term:
             rows.insert(0, ("Selected agent", mail_editor.describe(self.term), self.configure))
@@ -122,15 +121,12 @@ class Settings(Menu):
         rows = [("Action needed", err, lambda err=err: setattr(self, "notice", err)) for err in report["errors"]]
         def explain(text):
             return lambda: setattr(self, "notice", text)
-        rows.extend([("tmux & Core", "hr doctor", explain("Run hr doctor from the operator shell.")),
-                     ("Stored work", "hr health", explain("Run hr health to check queues and ledgers."))])
-        for name, state in services().items():
-            hint = runner_hint(name, state)
-            rows.append((name + " runner", state + " · " + hint, explain(hint)))
+        rows.append(("System check", "hr doctor", explain("Run hr doctor to check the bridge and runners.")))
         rows.extend([("Profile file", report["config"], self.profiles), ("tmux preferences", str(opts.path()), explain(str(opts.path())))])
         for group in ("paths", "agents", "profiles"):
-            rows.extend((name, path or "missing", explain(path or name + " missing")) for name, path in report[group].items())
-        self.push("Diagnostics", f"hr {report['version']} · Python {report['python']} · hr setup check for full paths",
+            rows.extend((name, path or "missing", explain(path or name + " missing"))
+                        for name, path in report[group].items())
+        self.push("Installation", f"hr {report['version']} · Python {report['python']} · hr setup check for full paths",
                   lambda: rows)
 
 

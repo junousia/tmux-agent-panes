@@ -56,7 +56,7 @@ qualified targets. The bridge records a pending attachment on the new pane
 until the launcher registers or reports failure. A closed pane disappears
 from the mapping. A replacement bridge can recover pending views from tmux.
 
-When the bridge is absent or older, the launcher uses the direct `hc` commands
+When the bridge is absent, the launcher uses the direct `hc` commands
 and registers the pane through tmux. A pane with different Core endpoint
 settings also keeps its own direct CLI launch path. The bridge monitors the
 Core endpoint it was started with. Once a launch request has been sent to a
@@ -69,8 +69,8 @@ before profile reservation. The shared agents.toml parser separates
 optional global exports from required profile and CLI names. It reads
 variable names only. The client resolves values at launch time without
 provider-specific defaults. The bridge advertises `launch_env` and passes
-the override map to `terminal.run.env`. An older or incompatible bridge
-is bypassed before launch. Direct launches with overrides use the same
+the override map to `terminal.run.env`. Connected bridges must support the v0.52 capability set including native
+views and launch overrides. An incompatible bridge fails before dispatch. Direct launches with overrides use the same
 RPC request builder over a short-lived `hc connect`. The client never
 replays an ambiguous launch. The new values stay out of program arguments
 and tmux options. Core can persist them as restart environment.
@@ -87,8 +87,7 @@ and tmux options. Core can persist them as restart environment.
   enqueues delivery separately so a stale tmux toast target can lose the
   toast while consumers still receive the transition.
 - `subscriptions.py` combines bursts of Core revisions into at most two frames
-  per second per open picker. `live_picker.py` compares rendered rows before asking fzf to
-  reload. Ctrl-R explicitly refreshes the selected preview, including when
+  per second per open picker. The dashboard paints changed rows only. Ctrl-R explicitly refreshes the selected preview, including when
   automatic live updates are disabled. The title quiet period is tracked per
   terminal. Status changes keep the normal picker pacing.
 - `rpc.py` uses a separate, lazily opened `hc connect` for serialized request
@@ -125,6 +124,9 @@ or `error`. The socket is an internal, same-user interface.
 `lifecycle.py` compares the installed bridge fingerprint with the one reported
 by the running bridge on plugin reload. It serializes startup and holds the
 existing lifetime lock until the control client and Core connections are closed.
+A build-aware predecessor can still hand off through shutdown. A watcher
+without that protocol requires manual intervention. Never guess which
+control client to detach from a process listing.
 During replacement the retiring bridge closes its listener, wakes long polls,
 and gives in-flight commands time to finish. The replacement inherits the tmux
 job environment and reconstructs its state from Core and tmux.
@@ -132,7 +134,7 @@ job environment and reconstructs its state from Core and tmux.
 | Commands | Responsibility |
 | --- | --- |
 | `capabilities`, `shutdown` | Read the running build and request a graceful handoff. |
-| `snapshot`, `wait` | Read live Core state and revisions for Agents, Attention, and Workspaces. Snapshots also advertise the attachment API version. |
+| `snapshot` | Read live Core state and revisions. Use `capabilities` for the view API and Core route. |
 | `subscribe-picker` | Stream versioned live snapshots for Agents and Attention. |
 | `subscribe-inbox` | Signal initial connection and changes to shared attention state. |
 | `attention` | Read inbox and history, manage individual items and set notification rules. |
@@ -182,16 +184,18 @@ The `version` in diagnostics identifies the JSON schema. The separate
 `plugin_version` field identifies the release from the local package or
 running bridge. The bridge reports the build ID captured at startup.
 Doctor compares it with the local launcher path and Python sources using
-the same hash as bridge handoff. For older bridges, doctor tries the build
-from capabilities. A missing build yields `null` for `bridge.build_matches`.
+the same hash as bridge handoff. A missing build yields `null` for `bridge.build_matches`.
 The Inbox stream has separate subscriber and wakeup counts so existing
-picker metrics retain their meaning.
+picker metrics retain their meaning. Human-readable `hr doctor` also summarizes
+runners and uncertain operations through the read-only health collector, only
+from operator shells. Version 1 JSON keeps the original fields, including fzf,
+and never opens a ledger.
 
 ## Agents dashboard
 
 When the bridge advertises `dashboard_api` version 1, navigation opens the
-native dashboard for Agents, including checkout-scoped requests. Older
-bridges and `@agent-panes-ui fzf` select the classic picker. Attention uses
+native dashboard for Agents, including checkout-scoped requests. An incompatible
+bridge prompts a restart. Attention uses
 the same dashboard when several agents need input. It applies the blocked
 predicate to every snapshot, including manual refreshes. The bridge checks
 the waiting state again on focus. Search filters only affect local rendering
@@ -265,7 +269,7 @@ continue to reflect actual Core state.
 - `policies.py` evaluates do not disturb, then agent overrides, then canonical
   checkout rules. The delivery path uses the bridge's checkout index.
   The existing tmux category and visibility settings still apply.
-- `inbox_ui.py` and `attention_cli.py` use the same `ipc.attention` client.
+- `inbox_dashboard.py` and `attention_cli.py` use the same `ipc.attention` client.
   Both clients use the existing client-qualified focus and Back path.
 - With `inbox_stream` version 1, `inbox_dashboard.py` subscribes to
   `subscribe-inbox`. The bridge sends a wakeup on connection and when shared
@@ -273,8 +277,7 @@ continue to reflect actual Core state.
   writes during the half-second pacing interval. The popup fetches the
   current view on wakeup, so queued notifications cannot replace History
   with old Inbox data. Idle age updates only redraw local rows.
-- `inbox_layout.py` maps rows to item IDs. The native and classic pickers
-  share action dispatch. Keep item IDs distinct from terminal addresses
+- `inbox_layout.py` maps rows to item IDs. Keep item IDs distinct from terminal addresses
   when focusing or changing an item.
 
 The bridge advertises `attention_api: 1`. Send `method=attention`, `version=1`
@@ -309,24 +312,11 @@ revision numbers across bridge generations.
   per second per subscriber. It reads the newest state after pacing and
   bounds writes with a timeout. Client EOF cancels idle waits. Existing
   one-shot requests and the Workspaces cursor keep their own contracts.
-- `live_picker.py` runs in the popup's existing Python process. It passes
-  snapshots to the row renderer, updates waiting ages locally every 15 seconds
-  when needed, and atomically replaces the rows file only on a visible change.
-  A private FIFO wakes the fzf load binding. The shell reads a newline and
-  returns a fixed reload action. Agent output stays in the data file.
-- `picker.py` owns row layout, filtering and compatibility. An older bridge
-  uses the previous long-poll helper. An older fzf or disabled live mode
-  uses a snapshot. The preview command remains independent of the feed.
-- `preview_cache.py` gives each live row a hidden key based on the terminal
-  identity, title, status, attachment and Core snapshot generation. The key
-  excludes formatted age and the global revision. On asynchronous list
-  reloads the fzf shell reads the key and content from one file descriptor.
-  A match skips Python startup, view resolution and pane capture. A fresh
-  capture uses the shared view policy and atomically replaces the file.
-  Selection changes bypass reuse and Ctrl-R explicitly clears the file.
-  Detached Core reads stream directly, without writing a preview file.
-  Keep the cache inside the private popup directory. Terminal contents may
-  be sensitive and must stay out of shared state, logs and diagnostics.
+- Agents and Attention consume the stream in the native dashboard. The
+  selected preview stays in memory. Its key excludes formatted age and
+  unrelated global revisions. Ctrl-R forces a fresh capture.
+- The separate `preview-agent` command streams a selected terminal to
+  tmux-git-workspaces. Its picker owns that preview's lifetime.
 
 Keep new consumers independent of fzf. Reuse the snapshot stream for the
 same state, or define a separate versioned projection when a consumer needs
@@ -334,7 +324,7 @@ different fields or wakeup rules. Keep terminal content out of diagnostics.
 
 ## Checking picker refresh costs
 
-Run the isolated regression with fzf 0.73 or newer.
+Run the isolated regression with tmux and Core.
 
 ```sh
 python3 -B tests/integration/test_attention.py AttentionTest.test_live_picker_debounces_four_seconds_of_title_churn_and_keeps_blocked_updates
@@ -618,25 +608,21 @@ water mark for comment IDs. The only optional tmux side effect is a
 reminder on an existing, still-pending blocked Inbox item. Renderer updates
 do not initiate polling. See [trigger operations](triggers.md).
 
-## Shared team data
+## Team health and automation
 
-team_api.py routes repository-scoped operations through the same verified
-mailbox transaction. Resolve Git identity before starting the transaction.
-artifacts.py checks the last revision and inserts immutable text in that
-transaction. Only explicitly enabled tools can access team data over MCP.
-
-missions.py stores a topologically sorted assignment graph. Each step
-collects explicit result IDs and commits outgoing mail, wake intents
-and node state together. Keep the supervisor binding pinned and the
-human acceptance step separate. Missions use existing mailboxes and
-never create or kill terminals.
+The mailbox owns team membership, delivery policy and identity checks.
+Historical team tables remain in the released schema. Only the offline
+[export tool](../tools/export_team_history.py) reads the retired records.
 
 operations.py samples local and mailbox data separately with short read
 transactions. The native Ctrl-P panel adds the picker's terminal snapshot,
 runs database work outside the event loop and never polls on redraw.
 
 runners.py handles interrupt and termination signals for all foreground
-runners. Use per-service advisory locks, independent of the short tick
+runners. Each process acquires the service lock on the ledger identified
+by the same inventory as Health. Trigger subscriptions are event-driven.
+Schedule, watcher and wake runners tick independently. CLI loops stay
+outside the JSON method registry. Keep lifetime locks separate from tick
 locks. runner_health.py checks those locks without sending RPC. A multi-
 recipient wake tick takes one lazy live-terminal snapshot. For a missing
 address, it uses the same individual lookup as a single-recipient tick.
@@ -645,12 +631,7 @@ per-recipient state and creation-time verification inside send.
 
 ## Team operations and setup
 
-The mailbox transaction supplies identity and team membership for
-team_api. Artifacts keep versioned text in that transaction. Missions
-advance through explicit supervisor steps using mailbox requests and
-results. Review stays with the operator. See [Teams](teams.md).
-Operations reads snapshots on demand. Runner ownership is checked with
-local locks. The bridge does not start runners or advance missions.
+The bridge never starts automation. See [Team health](teams.md).
 
 Setup uses the same user config path and profile parser as launch.
 It publishes completed templates with a no-clobber hard link in the
@@ -710,9 +691,9 @@ Unicode width, wrapping and padding. Native dashboards get selection
 and accent colors from `ui/theme.py`. Use `Panel.visible_options` for
 list navigation and `Panel.detail_page` for scrollable content. The
 shared panel owns header, hint and keyboard footer placement. Inbox
-actions are shared by native and fallback pickers.
+actions are scoped to the selected item ID.
 
-## Agent directory and gateway
+## Agent directory
 
 The [agent card decision](decisions/002-agent-cards.md) describes the
 trust boundary. `agents/directory.py` joins profile metadata with a Core
@@ -720,10 +701,8 @@ snapshot and mailbox bindings. `api/card_api.py` resolves skill requests
 inside the caller's mailbox transaction. The picker reads its existing
 bridge snapshot and loads card metadata outside the redraw loop.
 
-Only `hr agent serve` loads the optional SDK. `agents/gateway.py` owns the
-loopback transport and in-memory task state. `agents/gateway_mail.py`
-checks the pinned recipient and delivers pull-only requests through the
-local ledger. No gateway process starts with the bridge.
+Card exchange carries metadata only. Operator commands import and export
+local files. No listener or gateway SDK is required.
 
 ## Interactive settings
 

@@ -7,7 +7,6 @@ import sys
 
 from agent_panes import LAUNCHER
 from agent_panes.agents import cards, environment
-from agent_panes.api import team_api
 
 from agent_panes.cli.routes import RESERVED
 
@@ -48,7 +47,10 @@ def parse(name, fields):
     check(type(p["daily"]) is int and 1 <= p["daily"] <= 10000, "Invalid delivery budget.")
     check(type(p["mcp"]) is bool and isinstance(p["mcp_python"], str) and os.path.isabs(p["mcp_python"])
           and "\0" not in p["mcp_python"], "Expected boolean mcp and absolute mcp_python.")
-    check(isinstance(p["tools"], list) and p["tools"] and all(isinstance(t, str) and (t in TOOLS or t in team_api.METHODS and t != "mission.accept") for t in p["tools"]), "Expected mail tool names.")
+    tools = p["tools"]
+    check(isinstance(tools, list) and tools, "Expected mail tool names.")
+    check(all(isinstance(t, str) and (t in TOOLS or t.startswith(("mission.", "artifact."))) for t in tools),
+          "Expected mail tool names.")
     if p["mcp"]:
         check(Path(command).name in ("codex", "claude"), "Use hr profile mcp NAME for other MCP clients.")
     return p
@@ -89,7 +91,10 @@ def load():
 
 def server(p):
     args = [LAUNCHER, "headless", "mcp", "--mail-only", "--mailbox", p["name"]]
-    for tool in p["tools"]:
+    # Old entries remain editable, but must never grant a default or unrelated tool.
+    tools = [tool for tool in p["tools"] if tool in TOOLS]
+    check(tools, "Replace retired mission and artifact tools in agents.toml before starting MCP.")
+    for tool in tools:
         args.extend(["--allow", tool if "." in tool else "message." + tool])
     return {"command": p["mcp_python"], "args": args}
 

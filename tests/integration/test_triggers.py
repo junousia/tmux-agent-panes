@@ -139,6 +139,12 @@ class TriggerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(action.await_count, 1)
         self.assertEqual((await execute("trigger.history", {}))[0]["state"], "uncertain")
 
+    async def test_runner_is_operator_only(self):
+        from agent_panes.automation.runners import worker
+        with patch.dict(os.environ, HC_TERMINAL_ID="t1"), self.assertRaises(Failure) as failure:
+            await worker("trigger", {"dry_run": False})
+        self.assertEqual(failure.exception.kind, "forbidden")
+
     async def test_controls_are_operator_only(self):
         with self.assertRaisesRegex(Failure, "cannot use --to"):
             await execute("trigger.add", dict(event="agent.done", address="t1", to="worker"))

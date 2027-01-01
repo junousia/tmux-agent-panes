@@ -7,6 +7,14 @@ from agent_panes.agents import profiles
 
 
 class ProfilesTest(unittest.TestCase):
+    def test_retired_tools_do_not_expand_mcp_permissions(self):
+        profile = profiles.parse("dev", dict(command="codex", mcp=True, tools=["artifact.put", "inbox"]))
+        args = profiles.server(profile)["args"]
+        self.assertEqual(args[args.index("--allow"):], ["--allow", "message.inbox"])
+        profile["tools"] = ["mission.create"]
+        with self.assertRaisesRegex(ValueError, "retired"):
+            profiles.server(profile)
+
     def test_scoped_mcp(self):
         for command in ("codex", "claude"):
             p = profiles.parse("review", dict(command=command, mcp=True, tools=["inbox", "reply"]))

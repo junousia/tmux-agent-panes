@@ -92,12 +92,6 @@ class CardPanel(Panel):
                 add(skill["description"])
             if not card["skills"]:
                 add("None declared", "2")
-            add("")
-            add("ACTIVE ASSIGNMENTS", "1;" + accent)
-            for task in entry["assignments"]:
-                add(f'{task["mission"]} / {task["node"]}  ·  {task["text"]}')
-            if not entry["assignments"]:
-                add("None recorded", "2")
         add("")
         add("REPORTED ACTIVITY", "1;" + accent)
         add(status.get("msg") or status.get("title") or term.get("title") or "No activity reported")

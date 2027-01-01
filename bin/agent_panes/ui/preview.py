@@ -1,4 +1,4 @@
-"""Render an agent screen without taking over its terminal."""
+"""Render the selected terminal for the tmux-git-workspaces picker."""
 import json
 import subprocess as sp
 
@@ -6,11 +6,10 @@ from agent_panes.integrations.herdr.core import agent_name
 from agent_panes.shared.formatting import picker_color, short_path, styled
 from agent_panes.shared.ipc import bridge_request
 from agent_panes.integrations.tmux.panes import local_origin, local_views, preferred_view
-from agent_panes.ui.preview_cache import save_preview
 from agent_panes.shared.process import output
 
 
-def preview_agent(address, client="", key=None):
+def preview_agent(address, client=""):
     try:
         view = bridge_request("resolve-view", address=address, client=client)
     except (OSError, ValueError):
@@ -31,7 +30,6 @@ def preview_agent(address, client="", key=None):
         flags = "-peJ" if color else "-pJ"
         try:
             content = header + output("tmux", "capture-pane", flags, "-t", pane) + "\n"
-            save_preview(key, content)
             print(content, end="")
             return 0
         except sp.CalledProcessError:

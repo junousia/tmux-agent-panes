@@ -1,6 +1,4 @@
-"""Profile, binding and optional A2A interoperability tests with isolated mail."""
-import asyncio
-import importlib.util
+"""Profiles, bindings, delegation and local metadata exchange with isolated mail."""
 import json
 import os
 import tempfile
@@ -8,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from integration import test_attention
-from agent_panes.agents import cards, profiles, gateway_mail
+from agent_panes.agents import cards, profiles
 from agent_panes.api.headless import execute
 from agent_panes.cli.headless_cli import parse
 from agent_panes.communication import mailbox
@@ -85,21 +83,14 @@ class CardsTest(unittest.IsolatedAsyncioTestCase):
         os.environ["HC_TERMINAL_ID"] = "t2"
         self.assertEqual((await execute("agent.card", dict(name="dev")))["unread"], 1)
 
-    async def test_mission(self):
-        p = dict(title="Review", team="app", nodes={"check": dict(skill="python", text="test")})
-        m = await execute("mission.create", p)
-        self.assertEqual(m["nodes"]["check"]["target"], ["t2", 1])
-        await execute("mission.step", dict(team="app", mission_id=m["mission_id"]))
-        self.assertEqual((await execute("agent.card", dict(name="dev")))["assignments"][0]["node"], "check")
+    async def test_ambiguous_skill(self):
         cards.store("lead", profiles.load()["dev"]["card"])
-        with self.assertRaisesRegex(Failure, "Several"):
-            await execute("mission.create", p)
         with self.assertRaisesRegex(Failure, "Several"):
             await execute("agent.delegate", dict(skill="review", text="test"))
 
     async def test_exchange(self):
         card = profiles.load()["dev"]["card"]
-        self.assertEqual(cards.store("qa", dict(cards.export(card, 8765), command="evil")), card)
+        self.assertEqual(cards.store("qa", dict(card, command="evil", supportedInterfaces=[{"url": "https://example.invalid"}])), card)
         self.assertEqual(cards.imported(), {"qa": card})
         with self.assertRaises(ValueError):
             cards.store("qa", card)
@@ -107,14 +98,6 @@ class CardsTest(unittest.IsolatedAsyncioTestCase):
             cards.store("../qa", card)
         with self.assertRaises(ValueError):
             cards.metadata(dict(skills=card["skills"] * 2), "dev")
-
-    async def test_gateway_never_wakes(self):
-        await execute("wake.set", dict(name="dev", mode="auto", sender="operator"))
-        entry = await execute("agent.card", dict(name="dev"))
-        await gateway_mail.deliver(entry, "review", execute)
-        self.assertFalse(await execute("wake.history", {}))
-        await execute("agent.delegate", dict(skill="python", text="review"))
-        self.assertEqual(len(await execute("wake.history", {})), 1)
 
     async def test_worker_delegation(self):
         cards.store("lead", profiles.load()["dev"]["card"])
@@ -126,52 +109,6 @@ class CardsTest(unittest.IsolatedAsyncioTestCase):
                                                          parent=request["message_id"]))
         self.assertEqual(delegated["recipient"], "lead")
         self.assertEqual(delegated["thread_id"], request["thread_id"])
-
-    async def test_pin(self):
-        entry = await execute("agent.card", dict(name="dev"))
-        await execute("message.unbind", dict(name="dev"))
-        with self.assertRaises(Failure):
-            await gateway_mail.deliver(entry, "test", execute)
-
-    @unittest.skipUnless(importlib.util.find_spec("a2a"), "Optional A2A SDK")
-    async def test_sdk(self):
-        import httpx
-        from a2a.client import ClientFactory, ClientConfig
-        from a2a.helpers.proto_helpers import new_text_message
-        from a2a.types import AgentCard, Role, SendMessageRequest, TaskState
-        from google.protobuf.json_format import ParseDict
-        from agent_panes.agents.gateway import application
-
-        entry = await execute("agent.card", dict(name="dev"))
-        app = application(entry, cards.export(entry["card"], 8765), "secret", execute)
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
-                                     base_url="http://127.0.0.1:8765") as http:
-            self.assertEqual((await http.post("/a2a", json={})).status_code, 401)
-            doc = (await http.get("/.well-known/agent-card.json")).json()
-            card = ParseDict(doc, AgentCard())
-            http.headers["Authorization"] = "Bearer secret"
-            client = ClientFactory(ClientConfig(streaming=False, httpx_client=http)).create(card)
-
-            async def respond():
-                for _ in range(50):
-                    await asyncio.sleep(.05)
-                    sent = await execute("message.sent", {})
-                    if sent:
-                        self.assertEqual(sent[0]["data"], {"source": "a2a"})
-                        with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
-                            await execute("message.result", dict(message_id=sent[0]["message_id"],
-                                                                status="done", text="Reviewed"))
-                        return
-                self.fail("No delivery")
-
-            async def send():
-                request = SendMessageRequest(message=new_text_message("Review", role=Role.ROLE_USER))
-                return [item async for item in client.send_message(request)]
-
-            _, events = await asyncio.wait_for(asyncio.gather(respond(), send()), 8)
-            task = events[-1].task
-            self.assertEqual(task.status.state, TaskState.TASK_STATE_COMPLETED)
-            self.assertEqual(task.artifacts[0].parts[0].text, "Reviewed")
 
 
 class PanelTest(unittest.TestCase):
@@ -186,7 +123,7 @@ class PanelTest(unittest.TestCase):
         config.write_text(PROFILE)
         tm.hr("message", "bind", "dev", address)
         doc = json.loads(tm.hr("agent", "export", "dev"))
-        self.assertNotIn("command", doc)
+        self.assertEqual(set(doc), {"name", "description", "version", "skills"})
         listing = json.loads(tm.hr("agent", "find", "--skill", "review"))
         self.assertEqual(listing["result"][0]["alias"], "dev")
         tm.key(b"A")

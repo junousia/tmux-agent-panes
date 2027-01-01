@@ -28,13 +28,13 @@ def command_version(command):
         return "unavailable"
 
 
-def collect():
+def collect(*, compatibility=True):
     """Gather a stable, JSON-serializable snapshot without changing state."""
     report = {
         "version": 1,
         "plugin_version": VERSION,
         "tools": {
-            name: command_version(name) for name in ("tmux", "hc", "fzf")
+            name: command_version(name) for name in (("tmux", "hc", "fzf") if compatibility else ("tmux", "hc"))
         },
         "inside_tmux": bool(os.environ.get("TMUX")),
         "picker_live": None,
@@ -54,12 +54,6 @@ def collect():
             report["bridge"] = {key: diagnostics.get(key) for key in DIAGNOSTIC_FIELDS}
             report["bridge"]["available"] = True
             running = diagnostics.get("build")
-            if not running:
-                # Earlier versions reported the build only through capabilities.
-                try:
-                    running = (bridge_request("capabilities") or {}).get("build")
-                except (OSError, ValueError, sp.CalledProcessError):
-                    running = None
             report["bridge"]["build_matches"] = build_id() == running if running else None
         else:
             report["bridge"] = {"available": False}
@@ -69,6 +63,8 @@ def collect():
 def render(report):
     lines = ["Agent Panes diagnostics", f"installed: tmux-agent-panes v{report['plugin_version']}"]
     for name, value in report["tools"].items():
+        if name == "fzf":  # Kept in diagnostics v1 for existing clients.
+            continue
         if value and value.startswith(name + " "):
             value = value[len(name) + 1:]
         lines.append(f"{name}: {value or 'not found in PATH'}")
@@ -105,6 +101,32 @@ def render(report):
     return "\n".join(lines)
 
 
+def runner_summary():
+    """Only operator shells may inspect local runners and queue counts."""
+    from agent_panes.automation.runner_health import collect as health
+    from agent_panes.shared.errors import Failure
+
+    try:
+        report = health()
+    except (OSError, Failure):
+        return "Stored work unavailable. Run hr health from the operator shell."
+    active = []
+    uncertain = 0
+    for ledger in (report["automation"], report["mail"]):
+        active.extend(name for name, state in ledger["runners"].items() if state == "running")
+        uncertain += sum(counts.get("uncertain", 0) for counts in ledger["counts"].values())
+    lines = ["Optional runners active: " + (", ".join(active) or "none")]
+    if uncertain:
+        lines.append(f"{uncertain} uncertain operations. Inspect hr ops before retrying.")
+    lines.append("Use hr health for queue counts and hr ops for recorded activity.")
+    return "\n".join(lines)
+
+
 def main(json_output=False):
-    report = collect()
-    print(json.dumps(report, sort_keys=True) if json_output else render(report))
+    report = collect(compatibility=json_output)
+    if json_output:
+        print(json.dumps(report, sort_keys=True))
+        return
+    print(render(report))
+    if not os.environ.get("HC_TERMINAL_ID"):
+        print(runner_summary())

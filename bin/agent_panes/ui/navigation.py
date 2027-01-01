@@ -8,9 +8,14 @@ from agent_panes.integrations.workspaces.checkouts import checkout_id, in_checko
 from agent_panes.integrations.tmux.control import tmux
 from agent_panes.shared.process import output
 from agent_panes.integrations.herdr.core import blocked, core_terminals
-from agent_panes.shared.ipc import bridge_request
+from agent_panes.shared.ipc import bridge_request, capabilities, socket_path
 from agent_panes.integrations.tmux.panes import TARGET, local_origin, local_views, preferred_view
-from agent_panes.ui.picker import choose, supports_live_picker
+
+
+def live_updates():
+    """Check the protocol even in explicit snapshot mode."""
+    capabilities(socket_path())
+    return output("tmux", "show-option", "-gqv", "@agent-panes-picker-live") != "off"
 
 
 def live():
@@ -47,15 +52,7 @@ def navigate(action, client, client_pid, source, cwd=None):
              "-b", "rounded", "-T", title,
              LAUNCHER, "pick-" + action, client, client_pid, source)
         return
-    native = False
-    if action in ("pick-agents", "pick-attention") and output("tmux", "show-option", "-gqv", "@agent-panes-ui") != "fzf":
-        try:
-            native = (bridge_request("capabilities") or {}).get("dashboard_api") == 1
-        except (OSError, ValueError):
-            pass
-    track = (action.startswith("pick-")
-             and output("tmux", "show-option", "-gqv", "@agent-panes-picker-live") != "off"
-             and (native or supports_live_picker()))
+    track = action.startswith("pick-") and live_updates()
     if not terms and not track:
         message = "No agents need input" if attention else "No live local Core terminals"
         tmux("display-message", "-c", client, message)
@@ -63,11 +60,8 @@ def navigate(action, client, client_pid, source, cwd=None):
     if action == "attention":
         term = terms[0]
     else:
-        if native:
-            from agent_panes.ui.dashboard.agents import choose_native
-            selected = asyncio.run(choose_native(terms, client, cwd, track, attention))
-        else:
-            selected = choose(terms, attention, track, client, cwd)
+        from agent_panes.ui.dashboard.agents import choose_native
+        selected = asyncio.run(choose_native(terms, client, cwd, track, attention))
         if not selected or not selected[0]:
             return
         if selected[1] == "worktrees":

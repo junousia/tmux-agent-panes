@@ -5,7 +5,6 @@ import hashlib
 import json
 from pathlib import Path
 import shlex
-import subprocess as sp
 import tempfile
 import time
 
@@ -34,24 +33,6 @@ def acquire(lock):
     return True
 
 
-def ps(pid, field):
-    return sp.run(["ps", "-ww", "-p", pid, "-o", field + "="], capture_output=True,
-                  text=True).stdout.strip()
-
-
-def detach_legacy_bridge(tmux_cmd):
-    clients = output(*tmux_cmd, "list-clients", "-f", "#{client_control_mode}",
-                     "-F", "#{client_name} #{client_pid}").splitlines()
-    matches = []
-    for client, pid in (line.rsplit(" ", 1) for line in clients):
-        parent = ps(pid, "ppid")
-        if parent.isdecimal() and ps(parent, "args").endswith("/tmux-agent-panes watch"):
-            matches.append(client)
-    if len(matches) != 1:
-        raise ValueError("Could not identify the old Agent Panes bridge client. See the troubleshooting guide.")
-    output(*tmux_cmd, "detach-client", "-t", matches[0])
-
-
 def take_ownership(owner, tmux_cmd, build, restart):
     deadline = time.monotonic() + 30
     requested_shutdown = False
@@ -61,24 +42,20 @@ def take_ownership(owner, tmux_cmd, build, restart):
         if not requested_shutdown:
             path = output(*tmux_cmd, "show-option", "-gqv", "@agent-panes-bridge")
             try:
-                try:
-                    current = request(path, "capabilities")
-                except ValueError as error:
-                    if str(error) != "Unknown Agent Panes request":
-                        raise
-                    current = request(path, "snapshot")
+                current = request(path, "capabilities")
             except ENDPOINT_GONE:
                 current = None
+            except ValueError as error:
+                raise ValueError("Bridge cannot hand off. Stop the old watcher before reloading.") from error
             if current is not None:
-                if current.get("build") == build and not restart:
+                if not current.get("build"):
+                    raise ValueError("Bridge cannot hand off. Stop the old watcher before reloading.")
+                if current["build"] == build and not restart:
                     return False
-                if current.get("build"):
-                    try:
-                        request(path, "shutdown")
-                    except ENDPOINT_GONE:
-                        pass  # The old process may already be exiting.
-                else:
-                    detach_legacy_bridge(tmux_cmd)
+                try:
+                    request(path, "shutdown")
+                except ENDPOINT_GONE:
+                    pass  # The old process may already be exiting.
                 requested_shutdown = True
         time.sleep(0.05)
     raise ValueError("Timed out waiting for the Agent Panes bridge to release its lock.")

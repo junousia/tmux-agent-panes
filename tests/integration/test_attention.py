@@ -17,7 +17,7 @@ import tempfile
 import errno
 import time
 import unittest
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,7 +28,8 @@ from agent_panes.integrations.workspaces.checkouts import CheckoutIndex, checkou
 from agent_panes.integrations.tmux.control import has_floating_panes
 from agent_panes.shared.ipc import request
 from agent_panes.ui.monitor import frame_update, supports_monitor
-from agent_panes.ui.picker import queue_row, supports_live_picker
+from agent_panes.ui.dashboard.dashboard_layout import agent_row
+from agent_panes.ui.dashboard.dashboard_preview import Preview
 
 # Use Kiro's OSC 7501 wire format. Reading stdin also exercises hc attach.
 PROBE = r'''#!/usr/bin/env python3
@@ -101,14 +102,14 @@ class SnapshotTest(unittest.TestCase):
                            ("done", "32"), ("idle", None), ("live", None)):
             term = {"address": "t3", "cwd": "/work/plugin", "name": "\x1b[2Jprobe",
                     "status": {"state": state} if state != "live" else {}}
-            plain = queue_row(term, 0)
-            colored = queue_row(term, 0, color=True)
-            self.assertTrue(plain.startswith("t3\t" + state))
+            plain = agent_row(term, False, 120, 0, False, "")
+            colored = agent_row(term, False, 120, 0, True, "")
+            self.assertIn("Waiting" if state == "blocked" else state.title(), plain)
             self.assertNotIn("\x1b", plain)
             self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", colored), plain)
-            self.assertIn("\x1b[2mplugin · /work/plugin\x1b[0m", colored)
+            self.assertIn("plugin", colored)
             if sgr:
-                self.assertIn(f"\x1b[{sgr}m{state:<8}\x1b[0m", colored)
+                self.assertIn(f"\x1b[{sgr}m", colored)
 
     def test_reconnect_recovers_waiters_without_replaying_toasts(self):
         status = {"state": "blocked", "msg": "Approve deployment?", "kind": "permission"}
@@ -120,8 +121,8 @@ class SnapshotTest(unittest.TestCase):
             {"seq": 7, "type": "removed", "terminal": "t1"},
             {"seq": 8, "type": "status", "terminal": "t1", "data": {"status": {"state": "working"}}},
         ]
-        row = queue_row(waiting, 65000)
-        for part in ("waiting 1m", "Approve deployment?", "permission", "reviewer", "example"):
+        row = agent_row(waiting, False, 120, 65000, False, "")
+        for part in ("Waiting", "1m", "Approve deployment?", "permission", "reviewer", "example"):
             self.assertIn(part, row)
         async def replay():
             control = AsyncMock()
@@ -723,8 +724,6 @@ class AttentionTest(unittest.TestCase):
         os.write(self.client, b"\r")
 
     def test_live_picker_keeps_selection_when_an_agent_moves_above_it(self):
-        if not supports_live_picker():
-            self.skipTest("live reload requires fzf 0.73+")
         first = self.start_agent()
         second = self.start_agent()
         self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
@@ -738,8 +737,6 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: self.active() == first)
 
     def test_live_picker_coalesces_title_updates_and_updates_the_preview(self):
-        if not supports_live_picker():
-            self.skipTest("live reload requires fzf 0.73+")
         pane = self.start_agent()
         self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
         self.tmux("set-option", "-s", "message-limit", "1000")
@@ -756,8 +753,6 @@ class AttentionTest(unittest.TestCase):
         self.assertLessEqual(captures() - before, 4)
 
     def test_live_picker_debounces_four_seconds_of_title_churn_and_keeps_blocked_updates(self):
-        if not supports_live_picker():
-            self.skipTest("live reload requires fzf 0.73+")
         pane = self.start_agent()
         self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
         self.tmux("set-option", "-s", "message-limit", "1000")
@@ -797,8 +792,6 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: captures() > after_quiet)
 
     def test_live_picker_reconnects_after_bridge_restart_and_unsubscribes_on_close(self):
-        if not supports_live_picker():
-            self.skipTest("live reload requires fzf 0.73+")
         pane = self.start_agent()
         self.wait(lambda: "AGENT-READY" in self.tmux("capture-pane", "-p", "-t", pane))
         self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
@@ -828,8 +821,6 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: request(current(), "diagnostics")["subscribers"] == 0)
 
     def test_live_picker_reuses_selected_preview_for_other_agent_changes(self):
-        if not supports_live_picker():
-            self.skipTest("live reload requires fzf 0.73+")
         self.tmux("set-option", "-g", "@agent-panes-ui", "fzf")
         self.tmux("setenv", "-t", "work", "TMPDIR", str(self.root))
         first = self.start_agent()
@@ -843,9 +834,7 @@ class AttentionTest(unittest.TestCase):
         self.wait_for_text(b"Search", b"FIRST-AGENT-MARK")
         self.wait(lambda: request(endpoint, "diagnostics")["subscribers"] == 1)
         self.wait(lambda: request(endpoint, "diagnostics")["preview_requests"] >= 1)
-        cache, = self.root.glob("agent-panes-*/preview")
-        self.assertEqual(cache.stat().st_mode & 0o077, 0)
-        self.assertEqual(cache.parent.stat().st_mode & 0o077, 0)
+        self.assertFalse(list(self.root.glob("agent-panes-*/preview")))
         initial = request(endpoint, "diagnostics")["preview_requests"]
 
         # A change to the other row should update the list without rerunning
@@ -875,7 +864,6 @@ class AttentionTest(unittest.TestCase):
         self.wait(lambda: request(endpoint, "diagnostics")["preview_requests"] > refreshed)
         os.write(self.client, b"\x1b")
         self.wait(lambda: request(endpoint, "diagnostics")["subscribers"] == 0)
-        self.wait(lambda: not cache.parent.exists())
 
     def test_empty_attention_picker_refills(self):
         self.tmux("set-option", "-g", "@agent-panes-toasts", "off")
@@ -949,11 +937,15 @@ class AttentionTest(unittest.TestCase):
         address = self.tmux("display", "-p", "-t", agent, "#{@agent-panes-terminal}")
         self.command(agent, "paint")
         self.wait(lambda: "COLOR-LINE" in self.tmux("capture-pane", "-p", "-t", agent))
-        env = {**self.env, "TMUX": self.tmux("display", "-p", "#{socket_path},#{pid},0")}
-        env.pop("NO_COLOR", None)
-        args = [ROOT / "bin/tmux-agent-panes", "preview-agent", address]
-        color = sp.check_output(args, env=env, text=True, timeout=5)
-        plain = sp.check_output(args, env={**env, "NO_COLOR": "1"}, text=True, timeout=5)
+        endpoint = self.tmux("show-option", "-gqv", "@agent-panes-bridge")
+        async def preview(color):
+            events = asyncio.Queue()
+            await Preview(endpoint, "", color, events).run(address, False, 1)
+            return "\n".join(events.get_nowait()[2])
+
+        with patch.dict(os.environ, TMUX=self.tmux("display", "-p", "#{socket_path},#{pid},0")):
+            color = asyncio.run(preview(True))
+            plain = asyncio.run(preview(False))
         self.assertRegex(color, r"\x1b\[31mCOLOR-LINE")
         self.assertIn("COLOR-LINE" + "." * 180 + "END-OF-LINE", plain)
         self.assertNotIn("\x1b", plain)

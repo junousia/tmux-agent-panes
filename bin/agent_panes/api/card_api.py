@@ -17,21 +17,6 @@ async def prepare(execute):
     return definitions, directory.snapshot(await execute("list", {}))
 
 
-def resolve_nodes(db, me, p, source):
-    team = p.get("team", mailbox.identity(db, me)["team"])
-    rows = list(directory.entries(db, *source, me, team))
-    nodes = p["nodes"].copy()
-    for key, node in nodes.items():
-        if isinstance(node, dict) and "skill" in node:
-            filters = {"skill": node["skill"]}
-            if "to" in node:
-                filters["name"] = node["to"]
-            match = directory.select(rows, me, filters)
-            nodes[key] = dict(node, to=match["alias"])
-            del nodes[key]["skill"]
-    return dict(p, nodes=nodes)
-
-
 async def dispatch(action, p, execute):
     mailbox.validate(p)
     if "workspace" in p:

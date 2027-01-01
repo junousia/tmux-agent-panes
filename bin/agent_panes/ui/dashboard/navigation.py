@@ -43,7 +43,7 @@ def related(panel, key):
             for term in panel.terms():
                 if (term["address"], term["created_ms"]) == (row["id"], row["created_ms"]):
                     return CardPanel(term, panel.events)
-            panel.notice = "Agent unavailable in this view. Ctrl-R refreshes Operations."
+            panel.notice = "Agent unavailable in this view. Ctrl-R refreshes Health."
         elif row["group"] in ("Threads", "Wakes"):
             return MessagePanel(panel.events, message_id=row["id"])
         elif row["group"] == "Schedules":

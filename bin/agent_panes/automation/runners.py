@@ -5,6 +5,7 @@ import signal
 import sqlite3
 
 from agent_panes.api.headless import execute
+from agent_panes.automation.runner_health import RUNNERS
 from agent_panes.shared.errors import Failure
 from agent_panes.storage.task_store import ledger
 
@@ -25,12 +26,15 @@ async def ticks(params, method):
 
 async def worker(name, params):
     if name == "trigger":
-        from agent_panes.automation.trigger_rules import dispatch
-        return await dispatch("serve", params, execute)
+        from agent_panes.automation import trigger_rules, trigger_runner
+        trigger_rules.require_operator()
     try:
-        with ledger(mailbox=name in ("wake", "watcher")) as store:
+        with ledger(mailbox=name in RUNNERS["mail"]) as store:
             with store.lock(name + "-runner"):
-                await ticks(params, name + ".tick")
+                if name == "trigger":
+                    await trigger_runner.serve(store.db, trigger_rules.rules(store.db), params["dry_run"], execute)
+                else:
+                    await ticks(params, name + ".tick")
     except sqlite3.Error as error:
         raise Failure("unavailable", "Cannot start local runner.") from error
 

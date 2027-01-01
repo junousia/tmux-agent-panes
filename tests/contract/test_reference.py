@@ -30,6 +30,7 @@ class ReferenceTest(unittest.TestCase):
             self.assertEqual(run("all").stdout, (bindir / "llms-all.txt").read_bytes())
             self.assertIn(b"hr message result", run("messaging").stdout)
             self.assertIn(b"hr forge", run("interactive").stdout)
-            self.assertIn(b"mission.accept", run("api").stdout)
+            self.assertIn(b"message.result", run("api").stdout)
+            self.assertNotIn(b"mission.accept", run("api").stdout)
             self.assertEqual(run("../hr").returncode, 2)
             self.assertEqual(list(directory.iterdir()), [bindir])

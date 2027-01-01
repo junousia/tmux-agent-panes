@@ -46,8 +46,9 @@ class EnvironmentTest(unittest.TestCase):
     @patch.object(ipc, "socket_path", return_value="test")
     @patch.object(ipc, "request")
     def test_old_bridge_declines_before_dispatch(self, request, _):
-        request.return_value = dict(view_api=ipc.VIEW_API, core_route=ipc.core_route())
-        self.assertIsNone(ipc.view_request("launch", env={"AWS_REGION": "test"}))
+        request.return_value = dict(view_api=ipc.VIEW_API, dashboard_api=1, inbox_stream=1, core_route=ipc.core_route())
+        with self.assertRaisesRegex(ValueError, "restart"):
+            ipc.view_request("launch", env={"AWS_REGION": "test"})
         request.assert_called_once_with("test", "capabilities")
         request.reset_mock()
         request.side_effect = [dict(request.return_value, launch_env=True), OSError()]

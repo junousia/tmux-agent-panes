@@ -62,3 +62,48 @@ python3 -B -m unittest discover -s tests -k test_cohesion -k test_select_delegat
 python3 -B tests/benchmark_picker.py --baseline 5cd154f
 python3 -B tests/benchmark_wake.py
 ```
+
+## Native dashboard comparison
+
+Ran `python3 -B tests/benchmark_picker.py --baseline b13782e` twice with private
+tmux 3.8 and Core 0.1.23 sessions. Both versions used the native dashboard.
+The probe emits 160 terminal titles in four seconds.
+
+| Build | Sample duration | CPU time | Peak sampled RSS |
+| --- | ---: | ---: | ---: |
+| v0.54.0 | 6.06 s | 0.06 s | 85.2 MiB |
+| Initial simplification | 6.02 s | 0.06 s | 84.1 MiB |
+| v0.54.0 repeat | 6.00 s | 0.06 s | 85.2 MiB |
+| Final simplification | 6.02 s | 0.07 s | 83.8 MiB |
+
+This short comparison only checks for an obvious regression. It cannot
+establish an improvement or measure input latency on the slower host.
+The combined Workspaces test exercises detached terminal preview and focus.
+The native preview test checks that an obsolete fzf override creates no
+on-disk preview and another agent's state change leaves the selection alone.
+
+Before the feature removals, the full 311-test suite passed on tmux 3.8 with Python 3.14.4, both
+optional SDKs and the companion Workspaces checkout. A separate set of
+29 dashboard, attention and inbox checks passed on tmux 3.6 with fzf absent
+from PATH. The Linux wake fixtures copy the interpreter under a provider name.
+Use a system interpreter that can still locate its standard library when
+copied. A relocated standalone Python 3.13 build failed to import encodings
+before either fixture could bind a mailbox.
+
+## Feature removal checks
+
+The removal pass completed 308 tests with the companion Workspaces checkout,
+tmux 3.8, Core 0.1.23 and the optional MCP SDK. Two additional handoff tests
+passed in the subsequent 145-test unit and contract run. The old A2A SDK
+checks were retired with the listener. Tests exercise stale commands,
+historical export, restricted MCP profiles and trigger runner authorization.
+
+On tmux 3.6, 31 focused dashboard, inbox and bridge checks passed without
+fzf on PATH. Separate private upgrades from v0.52.0 and v0.54.0 kept the
+pane token and terminal address, captured fresh output after handoff and
+left one control client. The upgrade probe used a stand-in Kiro terminal.
+
+A final six-second picker comparison sampled 0.04 CPU seconds and 85.3 MiB
+peak RSS on v0.54.0 versus 0.06 CPU seconds and 83.7 MiB on the working
+tree. At this scale the timing varies by a few clock ticks. No speedup
+has been established.

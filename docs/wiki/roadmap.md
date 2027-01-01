@@ -14,6 +14,15 @@
 | [v0.52.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.52.0) | Opt-in environment forwarding, mailbox reconnection on resume, delivery receipts and Core send diagnostics |
 | [v0.53.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.53.0) | Connected settings and automation, per-request approvals, opt-in result and completed-turn wakes, explicit mailbox upgrades |
 | [v0.54.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.54.0) | Searchable actions, agent-specific conversations, direct navigation from Operations and clearer wake status |
+| [v0.55.0](https://github.com/junousia/tmux-agent-panes/releases/tag/v0.55.0) | Native views, shorter action menu and retirement of the HTTP gateway, missions and standalone artifacts |
+
+## Simplification · v0.55.0
+
+The [scope review](cohesion.md#simplification-review) covers native-only
+views, the shorter action list, diagnostics, configuration retirement and
+[retirement of the gateway, missions and artifacts](../teams.md#upgrade-guide). See the [interactive guide](../interactive.md)
+for all shortcuts and the [benchmark](testing-findings.md#native-dashboard-comparison)
+for the isolated comparison with v0.54.0.
 
 ## Next focus · Cohesion
 

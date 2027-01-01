@@ -10,8 +10,10 @@ proposal versus shipped status. Regenerate upstream-status.md only through
 tools/check_upstream.py. Keep raw session findings and private data local.
 
 Read [the architecture guide](docs/architecture.md) before changing launch,
-attachments, monitoring, or workspace integration. The [README](README.md)
-defines the user-facing commands and key bindings.
+attachments, monitoring, or workspace integration. The [README](README.md) introduces
+the daily workflow. The [interactive guide](docs/interactive.md) owns the full
+command and key reference. Follow the [product criteria](docs/development.md)
+before adding commands, views or configuration.
 
 ## Design constraints
 
@@ -99,7 +101,7 @@ Read docs/profiles.md and the wake-up section of docs/messaging.md before
 changing profile startup or delivery. Preserve the literal hr -- escape,
 single-use profile authorization and explicit binding transfers. Wake-up
 notices may include only a generated request ID and fixed instructions.
-Keep wake controls outside MCP and profile tools scoped to explicit directory, mail, artifact and mission permissions.
+Keep wake controls outside MCP and profile tools scoped to explicit directory and mail permissions.
 
 Read docs/triggers.md when changing event rules. Use a private Core
 subscription and simulated provider transitions. Cover initial baselines,
@@ -107,8 +109,8 @@ source changes, interrupted dispatch, dry runs and duplicate observations.
 Keep trigger configuration outside MCP and execution outside the bridge.
 
 Read docs/teams.md before changing team state. Test repository and team
-isolation, pinned bindings, revision conflicts and dependency failures.
-Keep mission acceptance operator-only. Check setup with disposable HOME
+isolation and pinned bindings. Keep the offline historical export read-only
+and outside the runtime. Check setup with disposable HOME
 and XDG paths. Preserve existing config files and symlinks.
 
 ## Extending the package tree

@@ -3,6 +3,12 @@
 Read the [package decision](decisions/001-package-boundaries.md) and
 [ownership guide](architecture.md#package-boundaries) before adding a feature.
 
+Before adding a feature, identify the existing launch, monitoring,
+coordination or automation workflow it improves. Describe how it reduces
+steps, makes failure easier to diagnose or improves reliability. Reuse an
+existing command or panel when possible. Keep specialized protocols out of
+the default UI and preserve existing automation contracts.
+
 ## Add an operation
 
 1. Put the operation beside its domain peers. Keep Core requests out of

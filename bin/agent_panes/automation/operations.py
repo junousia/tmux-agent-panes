@@ -61,14 +61,6 @@ def collaboration(db, terms):
         if isinstance(state, dict):
             state = state.get("state")
         yield item("Agents", state or "live", t.get("name") or t["address"], t["cwd"], t["address"], created_ms=t["created_ms"])
-    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    if "missions" in tables:
-        for row in db.execute("SELECT data FROM missions ORDER BY rowid DESC LIMIT ?", (LIMIT,)):
-            m = json.loads(row[0])
-            done = sum(n["state"] == "done" for n in m["nodes"].values())
-            yield item("Missions", m["state"], m["title"], f"{m['team']} · {done}/{len(m['nodes'])} done",
-                       m["mission_id"], owner=m["owner"], root=m["root"],
-                       assignments={k: n["state"] for k, n in m["nodes"].items()})
     for r in overview(db, LIMIT):
         yield item("Threads", r["state"], r["sender"] + " → " + r["recipient"],
                    str(r['entries']) + (" message" if r['entries'] == 1 else " messages"), r["message_id"])

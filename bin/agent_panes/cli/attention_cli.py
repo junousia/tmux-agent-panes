@@ -42,8 +42,7 @@ def parser():
 
 Set up and check
   hr setup           Profiles, mailboxes, keys, notifications and appearance
-  hr doctor          Check tmux, Core and the bridge
-  hr health          Check runners and stored work
+  hr doctor          Check tmux, Core, the bridge and optional runners
 
 Work together
   hr inbox           Attention for you in tmux
@@ -51,8 +50,9 @@ Work together
   hr agent find      Discover teammates by skill or workspace
   hr wake list       Check delivery permissions""",
         epilog="""Advanced commands
-  Profiles and mail    profile, agent, message, wake, mission, artifact
-  Automation           task, schedule, workflow, watcher, trigger, guard, ops
+  Delegation           agent, message, wake, profile
+  Automation           task, schedule, workflow, watcher, trigger, guard
+  Health               health (queues and ledgers), ops (recorded activity)
   Integration          api, capabilities, mcp, --llms, --version
 
 Run hr COMMAND --help for details. Use hr -- PROGRAM to bypass aliases.
@@ -66,7 +66,7 @@ Repeat --env NAME for non-secret exports. Core stores values on disk.""",
     jobs.add_argument("--log", type=int, metavar="JOB_ID", help="Show the bounded log tail for one job")
     jobs.add_argument("--json", action="store_true")
     for name, description in (
-        ("list", "Show live agents"),
+        ("list", "Show live agents in this tmux server"),
         ("inbox", "Show pending attention items"),
         ("history", "Show recent attention history"),
     ):

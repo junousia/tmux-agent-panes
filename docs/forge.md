@@ -182,7 +182,7 @@ with `git worktree remove PATH` from the original repository.
 
 ## CI automation
 
-The [native Git & CI panel](../README.md#git--ci-in-agents) provides the
+The [Repository panel](interactive.md#git--ci-in-agents) provides the
 same rule controls. Press **Ctrl-G** in Agents. Status and history are
 snapshots. Press **Ctrl-R** to read the latest bridge state without
 contacting the provider. A changed agent, watch or server rule invalidates

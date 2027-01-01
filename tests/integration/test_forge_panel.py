@@ -38,7 +38,7 @@ esac
             tm.wait_for_text(text)
 
         down = b"\x1b[B"
-        press(b"\x0f", b"Git & CI")
+        press(b"\x0f", b"Repository")
         from agent_panes.ui.dashboard.agents import ACTIONS
         git_index = next(i for i, (_, _, key) in enumerate(ACTIONS) if key == "\x07")
         press(down * git_index + b"\r", b"Watch branch")

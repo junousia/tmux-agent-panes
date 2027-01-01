@@ -66,6 +66,17 @@ class DashboardTest(unittest.TestCase):
         self.addCleanup(self.tm.doCleanups)
         self.tm.setUp()
 
+    def test_direct_core_snapshot_keeps_focus_available_without_delegation(self):
+        tm = self.tm
+        agent = tm.start_agent()
+        tm.tmux("set-option", "-gu", "@agent-panes-bridge")
+        tm.key(b"A")
+        tm.wait_for_text(b"Search", b"kiro-cli")
+        os.write(tm.client, b"\x14")
+        tm.wait_for_text(b"Delegate needs a bridge snapshot")
+        os.write(tm.client, b"\r")
+        tm.wait(lambda: tm.active() == agent)
+
     def test_preview_opens_at_bottom_and_pages(self):
         tm = self.tm
         pane = tm.start_agent()
@@ -120,15 +131,15 @@ class DashboardTest(unittest.TestCase):
         os.write(tm.client, b"\r")
         tm.wait(lambda: tm.active() == second)
 
-    def test_actions_menu_opens_split(self):
+    def test_split_shortcut_works_from_actions_menu(self):
         tm = self.tm
         source = tm.active()
         agent = tm.start_agent()
         tm.key(b"A")
         tm.wait_for_text(b"AGENT-READY")
         os.write(tm.client, b"\x0f")
-        tm.wait_for_text(b"Enter run")
-        os.write(tm.client, b"\x1b[B\r")
+        tm.wait_for_text(b"Delegate", b"Enter run")
+        os.write(tm.client, b"\x13")
         tm.wait(lambda: tm.active() not in (source, agent))
 
 

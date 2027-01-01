@@ -15,13 +15,11 @@ async def handle(bridge, reader, writer):
         method = data["method"]
         if bridge.stopping.is_set() and method not in ("capabilities", "shutdown"):
             raise ValueError("The Agent Panes bridge is restarting. Try again shortly.")
-        if method == "wait" or (method == "workspace-feed" and data.get("cursor")):
+        if method == "workspace-feed" and data.get("cursor"):
             async with bridge.changed:
                 try:
                     await asyncio.wait_for(bridge.changed.wait_for(
-                        lambda: bridge.stopping.is_set() or
-                        (data["cursor"] != bridge.cursor if method == "workspace-feed"
-                         else data.get("revision") != bridge.revision)), 15)
+                        lambda: bridge.stopping.is_set() or data["cursor"] != bridge.cursor), 15)
                 except asyncio.TimeoutError:
                     pass
         if method == "subscribe-inbox":
@@ -67,8 +65,8 @@ async def handle(bridge, reader, writer):
             if data.get("inspect_core") is True and result["ready"]:
                 from agent_panes.integrations.herdr.capabilities import probe
                 result["core"] = await probe()
-        elif method in ("snapshot", "wait"):
-            result = dict(await bridge.snapshot(), view_api=VIEW_API, core_route=core_route())
+        elif method == "snapshot":
+            result = await bridge.snapshot()
         elif method == "capabilities":
             result = {"forge_ci": 1, "forge_api": 1, "inbox_stream": INBOX_STREAM, "dashboard_api": 1, "attention_api": 1, "picker_api": PICKER_API, "view_api": VIEW_API, "launch_env": True,
                       "core_route": core_route(), "build": bridge.build}

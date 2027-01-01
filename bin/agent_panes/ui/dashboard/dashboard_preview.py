@@ -8,6 +8,14 @@ from agent_panes.shared.ipc import request, socket_path
 from agent_panes.shared.process import stop_process
 
 
+def preview_key(terminal):
+    # Exclude formatted waiting ages and other terminals' revisions.
+    fields = ("address", "cwd", "name", "display_name", "agent", "labels", "status", "status_ms",
+              "title", "attached", "created_ms", "turn_announced", "preview_epoch")
+    # Snapshots replace complete rows, so nested values can be compared directly.
+    return tuple(terminal.get(key) for key in fields)
+
+
 async def capture(*cmd):
     process = await asyncio.create_subprocess_exec(*cmd, stdout=sp.PIPE, stderr=sp.DEVNULL)
     try:

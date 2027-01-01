@@ -16,6 +16,39 @@ from agent_panes.cli import doctor
 
 
 class DoctorTest(unittest.TestCase):
+    @patch.dict(os.environ, {}, clear=True)
+    @patch("agent_panes.automation.runner_health.collect")
+    @patch.object(doctor, "command_version", return_value=None)
+    def test_summary_is_human_and_operator_only(self, version, health):
+        health.return_value = {
+            "automation": {"runners": {"schedule": "stopped"}, "counts": {"runs": {"uncertain": 1}}},
+            "mail": {"runners": {"wake": "running"}, "counts": {"wakes": {"uncertain": 2}}},
+        }
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            doctor.main()
+        self.assertIn("Optional runners active: wake", stream.getvalue())
+        self.assertIn("3 uncertain operations", stream.getvalue())
+        self.assertNotIn("fzf", stream.getvalue())
+        with redirect_stdout(io.StringIO()), patch.dict(os.environ, HC_TERMINAL_ID="t1"):
+            doctor.main()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            doctor.main(json_output=True)
+        self.assertIn("fzf", json.loads(output.getvalue())["tools"])
+        health.assert_called_once_with()
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_setup_without_fzf(self):
+        from agent_panes.cli import setup
+        import tempfile
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home), patch.object(
+                setup.shutil, "which", side_effect=lambda name: None if name in ("hr", "fzf") else name):
+            report = setup.inspect()
+            self.assertNotIn("fzf", report["paths"])
+            self.assertEqual(report["errors"], [])
+            self.assertIsNone(setup.inspect(compatibility=True)["paths"]["fzf"])
+
     def test_version_without_tmux_or_git(self):
         for command in ("hr", "tmux-agent-panes"):
             result = subprocess.check_output([ROOT / "bin" / command, "--version"],
@@ -28,7 +61,7 @@ class DoctorTest(unittest.TestCase):
     @patch.object(doctor, "bridge_request")
     def test_old_bridge_build_comparison(self, bridge, *_):
         for build, expected in (("old", False), (None, None)):
-            bridge.side_effect = [{"version": 1}, {"build": build}]
+            bridge.return_value = {"version": 1, "build": build}
             report = doctor.collect()
             self.assertIs(report["bridge"]["build_matches"], expected)
             self.assertEqual("Reload the plugin" in doctor.render(report), expected is False)

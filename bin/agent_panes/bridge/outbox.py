@@ -36,7 +36,7 @@ class Outbox:
     def current(self, address):
         core = self.bridge.core
         if not core.ready or self.bridge.stopping.is_set() or address not in core.terminals:
-            raise ValueError("Agent unavailable. Reopen Tasks.")
+            raise ValueError("Agent unavailable. Reopen Delegate.")
         return core.terminals[address]
 
     def snapshot(self, root):
@@ -50,7 +50,7 @@ class Outbox:
         origin = self.current(data["address"])
         if (origin.get("created_ms") != data["created_ms"] or not root or
                 self.bridge.checkouts.resolve(origin["cwd"]) != root):
-            raise ValueError("Agent or checkout changed. Reopen Tasks.")
+            raise ValueError("Agent or checkout changed. Reopen Delegate.")
         if action == "list":
             return self.snapshot(root)
         if action == "save":
@@ -70,7 +70,7 @@ class Outbox:
 
         draft = self.drafts.get(data["id"])
         if not draft or draft["root"] != root:
-            raise ValueError("Draft no longer available. Refresh Tasks.")
+            raise ValueError("Draft no longer available. Refresh Delegate.")
         if action == "discard":
             del self.drafts[draft["id"]]
             return self.snapshot(root)

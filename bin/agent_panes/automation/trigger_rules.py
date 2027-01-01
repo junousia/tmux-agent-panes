@@ -70,8 +70,12 @@ async def define(store, p, execute):
     return rule
 
 
-async def dispatch(action, p, execute):
+def require_operator():
     mailbox.permit(not os.environ.get("HC_TERMINAL_ID"), "Use trigger controls outside Core.")
+
+
+async def dispatch(action, p, execute):
+    require_operator()
     try:
         with ledger() as store:
             db = store.db
@@ -87,8 +91,6 @@ async def dispatch(action, p, execute):
                     if not db.execute("DELETE FROM triggers WHERE id=?", (p["trigger_id"],)).rowcount:
                         raise Failure("not_found", "Unknown trigger.")
                 return p
-            from agent_panes.automation.trigger_runner import serve
-            with store.lock("trigger-runner"):
-                await serve(db, rules(db), p["dry_run"], execute)
+            raise Failure("invalid_request", "Unknown trigger action.")
     except sqlite3.Error as err:
         raise Failure("unavailable", "Trigger storage failed. Check trigger history.") from err

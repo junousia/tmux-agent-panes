@@ -1,4 +1,7 @@
 import asyncio
+import json
+from pathlib import Path
+import runpy
 import os
 import tempfile
 import unittest
@@ -29,59 +32,32 @@ class TeamTest(unittest.TestCase):
     def call(self, method, **kw):
         return asyncio.run(execute(method, kw))
 
-    def test_artifacts(self):
-        with self.assertRaisesRegex(Failure, "Check --team"):
-            self.call("artifact.get", team="misspelled", name="plan")
-        with self.assertRaisesRegex(Failure, "empty"):
-            self.call("artifact.put", team="app", name="blank", text=" ")
-        p = dict(team="app", name="plan")
-        self.call("artifact.put", **p, text="first")
-        with self.assertRaisesRegex(Failure, "No revision 2"):
-            self.call("artifact.get", **p, revision=2)
-        with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
-            with self.assertRaises(Failure):
-                self.call("artifact.put", **p, text="lost")
-            self.call("artifact.put", **p, text="second", expected=1)
-            self.assertEqual(self.call("artifact.get", name="plan", revision=1)["text"], "first")
-            self.assertEqual(self.call("artifact.list")[0]["author"], "dev")
-            with self.assertRaises(Failure):
-                self.call("artifact.list", team="other")
-        self.call("message.team", name="qa", team="app", role="observer")
-        with patch.dict(os.environ, HC_TERMINAL_ID="t3"):
-            with self.assertRaises(Failure):
-                self.call("artifact.put", name="new", text="no")
-
-    def test_supervisor(self):
-        nodes = {"build": {"to":"dev", "text":"Build"},
-                 "test": {"to":"qa", "text":"Test", "after":["build"]}}
-        with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
-            mid = self.call("mission.create", title="Ship", nodes=nodes)["mission_id"]
-            first = self.call("mission.step", mission_id=mid)
-            self.assertEqual(first["nodes"]["test"]["state"], "waiting")
-            self.call("mission.step", mission_id=mid)
-            self.assertEqual(len(self.call("message.sent")), 1)
-        for i in ("t2", "t3"):
-            with patch.dict(os.environ, HC_TERMINAL_ID=i):
-                request = self.call("message.inbox")[0]
-                if i == "t3":
-                    self.assertEqual(request["data"]["inputs"]["build"]["summary"], "Green")
-                self.call("message.result", message_id=request["message_id"], status="done", text="Green")
-            with patch.dict(os.environ, HC_TERMINAL_ID="t1"):
-                result = self.call("mission.step", mission_id=mid)
-        self.assertEqual(result["state"], "review")
-        self.assertEqual(self.call("mission.accept", team="app", mission_id=mid)["state"], "accepted")
-
-        with self.assertRaisesRegex(Failure, "already accepted"):
-            self.call("mission.accept", team="app", mission_id=mid)
-
-    def test_atomic_stale(self):
-        nodes = {"a": {"to":"dev", "text":"A"}, "b": {"to":"qa", "text":"B"}}
-        mid = self.call("mission.create", title="Check", team="app", nodes=nodes)["mission_id"]
-        self.call("message.unbind", name="qa")
-        with self.assertRaises(Failure):
-            self.call("mission.step", team="app", mission_id=mid)
-        self.assertEqual(self.call("message.sent"), [])
-        self.call("mission.cancel", team="app", mission_id=mid)
+    def test_retired_records_are_private_and_exportable(self):
+        from agent_panes.storage.task_store import ledger, ledger_path
+        export = runpy.run_path(str(test_attention.ROOT / "tools/export_team_history.py"))["export"]
+        path = ledger_path(True)
+        with ledger(mailbox=True) as store, store.db as db:
+            db.execute("INSERT INTO missions VALUES (?,?,?,?,?)",
+                       ("id", "app", "/work", "lead", '{"state":"running","title":"private-title"}'))
+            for revision in (2, 1):
+                db.execute("INSERT INTO artifacts VALUES (?,?,?,?,?,?,?,?,?,?)",
+                           ("app", "/work", "note", revision, "plan", "dev", 1, "/work", "hash", "private-text"))
+        self.call("message.send", to="dev", text="unrelated")
+        before = path.read_bytes()
+        destination = path.parent / "archive.jsonl"
+        with patch.dict(os.environ, HC_TERMINAL_ID="t2"), self.assertRaises(ValueError):
+            export(destination)
+        self.assertFalse(destination.exists())
+        self.assertEqual(export(destination), {"missions": 1, "artifacts": 2})
+        self.assertEqual(destination.stat().st_mode & 0o077, 0)
+        rows = [json.loads(line)["record"] for line in destination.read_text().splitlines()]
+        self.assertEqual(rows[0]["data"]["title"], "private-title")
+        self.assertEqual([r["revision"] for r in rows[1:]], [1, 2])
+        self.assertNotIn("unrelated", destination.read_text())
+        self.assertNotIn("private-", str(self.call("ops")))
+        with self.assertRaises(FileExistsError):
+            export(destination)
+        self.assertEqual(before, path.read_bytes())
 
     def test_snapshot_redacts(self):
         self.call("message.send", to="dev", text="private-body")
@@ -105,6 +81,6 @@ class OperationsTest(unittest.TestCase):
         tm.key(b"A")
         tm.wait_for_text(b"AGENT-READY")
         os.write(tm.client, b"\x10")
-        tm.wait_for_text(b"Operations", b"Tasks")
+        tm.wait_for_text(b"Health", b"Tasks")
         os.write(tm.client, b"\r")
         tm.wait_for_text(b"Recorded", b"created_ms")

@@ -48,10 +48,8 @@ describes both problems.
 
 - Explain why a wake remains queued without requiring a live tick.
   A tick can actually deliver work. Use read-only history first.
-- Design retention and explicit cleanup for tasks, missions, artifacts
-  and old mailbox names. Preserve audit history and referenced records.
-- Decide how to replace a declined prerequisite while preserving mission
-  history. Review the current graph before launching replacement work.
+- Design retention and explicit cleanup for tasks and old mailbox names.
+  Preserve audit history and [retired records](../teams.md#export-existing-records).
 
 ## Resume opens a different Core terminal
 

@@ -42,7 +42,7 @@ class ForgePanel(Panel):
         self.request("status")
 
     def reset(self):
-        self.page = "Git & CI"
+        self.page = "Repository"
         self.pending = None
         self.lines = []
         self.offset = self.index = 0

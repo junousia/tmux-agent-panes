@@ -6,6 +6,10 @@ Python 3 and the programs you need on PATH. Specify the same user, HOME,
 Core session and XDG environment as the interactive installation to see
 the same agents. A different Core session can have its own `t1`.
 
+Only methods listed by `hr capabilities` are callable through `hr api`.
+Run persistent services and `hr workflow run` directly from the CLI.
+For removed team methods see [the migration guide](teams.md#upgrade-guide).
+
 ## Try it
 
 This example uses jq and an isolated Core session. It launches a small

@@ -21,14 +21,11 @@ from agent_panes.attention.notifications import render_toast
 from agent_panes.cli.doctor import main as doctor
 from agent_panes.shared.formatting import clean
 from agent_panes.shared.errors import Failure
-from agent_panes.ui.picker import follow_picker
-from agent_panes.ui.preview import preview_agent
 
 
 def error_message(error):
-    if isinstance(error, FileNotFoundError) and error.filename in ("fzf", "hc"):
-        name = "Herdr Core (hc)" if error.filename == "hc" else "fzf"
-        return f"Install {name} or add its bin directory to tmux's PATH."
+    if isinstance(error, FileNotFoundError) and error.filename == "hc":
+        return "Install Herdr Core (hc) or add its bin directory to tmux's PATH."
     if isinstance(error, sp.CalledProcessError):
         command = " ".join(error.cmd[:2])
         detail = clean(error.stderr or "")
@@ -100,10 +97,9 @@ def main(args):
     local_bin = Path.home() / ".local" / "bin"
     if not shutil.which("hc") and os.access(local_bin / "hc", os.X_OK):
         os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", os.defpath), str(local_bin)])
-    if len(args) in (2, 3, 4) and args[0] == "preview-agent":
+    if len(args) in (2, 3) and args[0] == "preview-agent":
+        from agent_panes.ui.preview import preview_agent
         return preview_agent(*args[1:])
-    if args in (["follow-picker", "agents"], ["follow-picker", "attention"]):
-        return follow_picker(args[1] == "attention")
     if args in (["watch"], ["watch", "--restart"], ["restart"]):
         tmux_socket = output("tmux", "display-message", "-p", "#{socket_path}")
         if args == ["restart"]:

@@ -31,10 +31,12 @@ def create(path, content):
         os.link(stream.name, path)
 
 
-def inspect():
+def inspect(*, compatibility=False):
     errors = []
-    paths = {key: shutil.which(key) for key in ("hc", "tmux", "fzf", "bash", "git", "hr")}
-    for key in ("hc", "tmux", "fzf", "bash"):
+    paths = {key: shutil.which(key) for key in ("hc", "tmux", "bash", "git", "hr")}
+    if compatibility:
+        paths["fzf"] = shutil.which("fzf")
+    for key in ("hc", "tmux", "bash"):
         if not paths[key]:
             errors.append(f"Add {key} to PATH and rerun hr setup check.")
     if paths["hr"] and Path(paths["hr"]).resolve() != Path(__file__).resolve().parents[2] / "hr":
@@ -58,6 +60,8 @@ def inspect():
     commands = {}
     for name, profile in configured.items():
         commands[name] = shutil.which(profile["command"])
+        if any(t not in profiles.TOOLS for t in profile["tools"]):
+            errors.append(f"Remove retired mission and artifact tools from profile {name} in agents.toml.")
         if not commands[name]:
             errors.append(f"Check the command for {name} or add it to PATH.")
         if profile["mcp"] and not shutil.which(profile["mcp_python"]):
@@ -121,7 +125,7 @@ def main(args):
         return 0
     if opts.agent:
         parser.error("--agent requires example or init")
-    report = inspect()
+    report = inspect(compatibility=opts.json)
     if opts.json:
         print(json.dumps(report))
     else:

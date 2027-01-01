@@ -35,7 +35,7 @@ flowchart LR
   a compiled component when profiling identifies a bottleneck.
 - **Presentation.** Preserve terminal colors and clip previews to available
   cells. Keep the picker responsive during output bursts. The 3.8
-  [monitor](../monitor.md) and [corner notifications](../../README.md#notifications-and-status)
+  [monitor](../monitor.md) and [corner notifications](../interactive.md#notifications-and-status)
   preserve focus. Older tmux versions use status messages for toasts.
   Keep theme ownership with the user's tmux configuration.
 
@@ -48,10 +48,9 @@ flowchart LR
 - A [request](../messaging.md) can be acknowledged, delegated or answered.
   A wake sends a fixed instruction with its ID. Mail content remains
   untrusted. Human approval may still be required by the provider.
-- [Missions](../teams.md) pin workers and artifact revisions. The
-  supervisor advances the graph and an operator accepts the outcome.
+- [Team coordination](../teams.md) uses mailbox requests and explicit results.
   [MCP](../automation.md#mcp) tools require explicit access for mailbox
-  operations. The optional loopback A2A gateway covers text tasks only.
+  operations. Keep the offline historical export outside the tool registry.
 - [Schedules](../automation.md) run saved commands. [Triggers](../triggers.md)
   respond to Core and forge events. [Watchers](../watchers.md) evaluate
   script results before contacting an agent. Keep these runners opt-in

@@ -7,6 +7,19 @@ from agent_panes.ui.panels.mail_editor import CardMailbox
 
 
 class ActionsTest(unittest.TestCase):
+    def test_destinations_and_old_search_terms(self):
+        self.assertEqual([a[1] for a in ACTIONS], [
+            "Delegate", "Repository", "Agent card", "Conversations", "Automation", "Health", "Settings"])
+        for query, label in (("tasks", "Delegate"), ("git & ci", "Repository"), ("operations", "Health")):
+            self.assertEqual(next(matches(ACTIONS, query, True))[1], label)
+
+    def test_old_bridge_has_recovery_instead_of_a_second_picker(self):
+        from agent_panes.shared import ipc
+        with patch.object(ipc, "request", return_value={"dashboard_api": 0}) as request:
+            with self.assertRaisesRegex(ValueError, "tmux-agent-panes restart"):
+                ipc.capabilities("test")
+            request.assert_called_once_with("test", "capabilities")
+
     def test_filter(self):
         self.assertEqual(list(matches(ACTIONS, "", None)), list(SERVER))
         self.assertEqual([a[1] for a in matches(ACTIONS, "approve WAKE", True)], ["Conversations"])

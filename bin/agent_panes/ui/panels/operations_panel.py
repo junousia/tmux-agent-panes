@@ -134,7 +134,7 @@ class OperationsPanel(Panel):
 
     def draw(self, screen, width, height, color, accent, highlight, reset):
         self.rows = max(1, height - 4)
-        head = f"Operations  /  {self.group}    {len(self.options)} items"
+        head = f"Health  /  {self.group}    {len(self.options)} items"
         sub = "  Group         State          Name                          Details"
         footer = "Tab filter · Enter inspect · Ctrl-R refresh · Esc back"
         body = []

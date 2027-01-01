@@ -221,7 +221,7 @@ class MessagePanel(Panel):
                     "running": "Wake runner running · Approval queues one notice",
                     "unknown": "Wake runner unknown · check hr health"}[self.runner]
         if self.origin:
-            head = "Operations  /  Conversations"
+            head = "Health  /  Conversations"
             if not self.lines:
                 sub, footer = "Thread  " + self.origin, "Ctrl-R refresh · Esc operations"
                 body = []

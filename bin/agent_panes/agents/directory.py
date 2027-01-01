@@ -1,6 +1,5 @@
 """Join trusted profiles, mailbox membership and a single Core snapshot."""
 from functools import lru_cache
-import json
 import subprocess
 
 from agent_panes.agents import cards, profiles
@@ -77,15 +76,8 @@ def branch(workspace):
 def details(db, entry):
     name = entry["alias"]
     unread = db.execute("SELECT count(*) FROM messages WHERE recipient=? AND read_ms IS NULL", (name,)).fetchone()[0]
-    assignments = []
-    for row in db.execute("SELECT data FROM missions WHERE team=?", (entry["team"],)):
-        mission = json.loads(row[0])
-        if mission["state"] == "running":
-            for key, node in mission["nodes"].items():
-                if (node["state"] == "sent" and node["to"] == name and
-                        node["target"] == [entry["address"], entry["created_ms"]]):
-                    assignments.append(dict(mission=mission["title"], node=key, text=node["text"]))
-    return dict(entry, unread=unread, assignments=assignments)
+    # Keep the v1 response shape for existing card readers.
+    return dict(entry, unread=unread, assignments=[])
 
 
 def for_dashboard(terms, detail=False):

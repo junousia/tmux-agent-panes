@@ -73,15 +73,3 @@ def store(alias, data):
 def matches(card, skill):
     return any(skill.casefold() in {s["id"].casefold(), *(tag.casefold() for tag in s["tags"])}
                for s in card["skills"])
-
-
-def export(card, port):
-    if not card["skills"]:
-        raise ValueError("Declare at least one skill before exporting.")
-    if not 1 <= port <= 65535:
-        raise ValueError("Choose a port from 1 to 65535.")
-    return dict(card, supportedInterfaces=[dict(url=f"http://127.0.0.1:{port}/a2a",
-                                                protocolBinding="JSONRPC", protocolVersion="1.0")],
-                capabilities={}, defaultInputModes=["text/plain"], defaultOutputModes=["text/plain"],
-                securitySchemes={"bearer": {"httpAuthSecurityScheme": {"scheme": "Bearer"}}},
-                securityRequirements=[{"schemes": {"bearer": {"list": []}}}])

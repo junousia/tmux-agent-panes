@@ -30,7 +30,7 @@ def request(path, method, **params):
     with socket.socket(socket.AF_UNIX) as connection:
         connection.settimeout(24 if (method == "attention" and params.get("action") in
                                      ("jobs", "threads", "destinations", "prepare", "confirm")) or method in
-                              ("forge", "wait", "launch", "register-view", "workspace-feed", "workspace-launch") else 3)
+                              ("forge", "launch", "register-view", "workspace-feed", "workspace-launch") else 3)
         connection.connect(path)
         with connection.makefile("rwb") as stream:
             stream.write(json.dumps({"method": method, **params}).encode() + b"\n")
@@ -48,22 +48,26 @@ def bridge_request(method, **params):
         return None
 
 
-def view_request(method, **params):
-    path = socket_path()
+def capabilities(path):
+    """The v0.52 bridge advertises all native views and launch overrides."""
     try:
-        try:
-            capabilities = request(path, "capabilities")
-        except ValueError as error:
-            if str(error) != "Unknown Agent Panes request":
-                raise
-            capabilities = request(path, "snapshot")
+        info = request(path, "capabilities")
     except (FileNotFoundError, ConnectionRefusedError):
         return None
-    if not capabilities or capabilities.get("view_api") != VIEW_API:
+    except ValueError as exc:
+        raise ValueError("Cannot query the bridge. Check hr doctor and reload the plugin.") from exc
+    if info is not None and (info.get("view_api") != VIEW_API or not info.get("launch_env")
+                             or info.get("dashboard_api") != 1 or info.get("inbox_stream") != 1):
+        raise ValueError("Bridge v0.52+ required. Run tmux-agent-panes restart inside tmux.")
+    return info
+
+
+def view_request(method, **params):
+    path = socket_path()
+    info = capabilities(path)
+    if info is None:
         return None
-    if method == "launch" and params.get("env") and not capabilities.get("launch_env"):
-        return None
-    if method in ("launch", "register-view") and capabilities.get("core_route") != core_route():
+    if method in ("launch", "register-view") and info.get("core_route") != core_route():
         return None
     try:
         return request(path, method, **params)
@@ -74,12 +78,7 @@ def view_request(method, **params):
 
 
 def attention(action, **params):
-    try:
-        result = bridge_request("attention", version=1, action=action, **params)
-    except ValueError as error:
-        if str(error) == "Unknown Agent Panes request":
-            raise ValueError("This bridge does not support attention. Reload the plugin after upgrading.") from error
-        raise
+    result = bridge_request("attention", version=1, action=action, **params)
     if not result:
         raise ValueError("The Agent Panes bridge is unavailable.")
     if result.get("version") != 1:

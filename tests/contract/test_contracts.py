@@ -9,7 +9,11 @@ from agent_panes.cli.routes import RESERVED, route
 class ContractTest(unittest.TestCase):
     def test_existing_methods(self):
         methods = json.loads((Path(__file__).parents[1] / "fixtures/api-v1.json").read_text())
-        for method, fields in methods.items():
+        retired = {m for m in methods if m.startswith(("mission.", "artifact."))}
+        self.assertEqual(set(methods) - METHODS.keys(), retired)
+        self.assertFalse(any(m.startswith(("mission.", "artifact.")) for m in METHODS.keys() | OPT_IN))
+        for method in methods.keys() - retired:
+            fields = methods[method]
             required, optional = METHODS[method]
             self.assertEqual(list(required), fields["required"], method)
             self.assertLessEqual(set(fields["optional"]), set(optional), method)
@@ -20,6 +24,13 @@ class ContractTest(unittest.TestCase):
         self.assertLessEqual(READ | OPT_IN, METHODS.keys())
         for name in READ | OPT_IN:
             self.assertFalse(name.startswith(("trigger.", "wake.", "mission.accept", "ops", "health")))
+
+    def test_system_aliases_share_canonical_commands(self):
+        from agent_panes.cli.headless_cli import parse, parser
+        for args in (["health", "--verify"], ["ops"], ["capabilities", "--json"]):
+            self.assertEqual(parse(["agent", *args]), parse(args))
+            self.assertNotIn(args[0], parser().format_help())
+        self.assertEqual(parse(["health", "--verify"]), ("health", {"verify": True}))
 
     def test_literal_launch(self):
         for command in RESERVED - {"operator"}:

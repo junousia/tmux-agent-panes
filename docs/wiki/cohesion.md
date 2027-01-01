@@ -2,6 +2,57 @@
 
 [Wiki](index.md) · [Roadmap](roadmap.md) · [Engineering checks](../engineering-backlog.md)
 
+## Simplification review
+
+**v0.55.0.** Prioritize launching, observing, coordinating
+and automating terminal agents. Apply the [extension checklist](../development.md)
+before adding a new workflow. The original audit below records earlier versions.
+
+- Agents, Attention and the inbox share the native terminal UI. Remove
+  `@agent-panes-ui` from dotfiles. Existing values are ignored. Close old
+  pickers before upgrading and reload the plugin. An incompatible bridge
+  needs a restart. Workspaces still calls `preview-agent` and uses its own fzf.
+- Keep `picker-live` (list subscription) distinct from `preview-live`
+  (periodic terminal capture). Both have a visible effect on slower hosts.
+  Keep status-line notifications for tmux without floating panes.
+- Ctrl-O offers seven destinations plus Worktrees when available. Navigation
+  stays on direct keys. Delegate sends prompts, Conversations tracks replies,
+  and Automation runs saved commands. Ctrl-B exposes selected-agent settings.
+  No mailbox, wake or runner policy changes.
+- Start at `hr doctor` for system health. Ctrl-P opens the Health overview.
+  `hr health`, `hr ops` and `hr capabilities` have one canonical help page
+  each. Earlier `hr agent` spellings remain accepted. Keep `hr list` for
+  tmux and `hr agent list` for headless Core access.
+- Retire the HTTP listener, mission supervisor and artifact store. Preserve
+  local cards, explicit delegation, mailbox history and the original schema.
+  See [migration and export](../teams.md#upgrade-guide). These are
+  intentional removals from the pre-1.0 API. The old CLI names stay reserved
+  so stale scripts never fall through to a program launch.
+- Require the v0.52 bridge capability set for live dashboards and view
+  requests. Keep graceful build handoff. Drop legacy snapshot negotiation,
+  process-tree guessing and the old picker long poll. Workspaces still
+  uses its independent cursor. Preserve direct launches when the bridge is
+  absent or the caller uses a different Core route.
+
+### Automation review
+
+Keep the four opt-in services. Schedules launch approved commands, triggers
+consume Core and forge events, watchers filter observations, and wakes send
+fixed notices. Their inputs and retry rules differ. Starting a combined
+daemon would couple their lifetimes and grant unrelated capabilities.
+Use one runner inventory for health and lock location. The shared lifecycle
+now owns trigger locking as well as periodic workers. Keep operator checks
+before opening the trigger ledger. JSON clients can invoke only advertised
+methods. Long-running CLI loops stay outside the dispatcher.
+
+Keep saved-command workflows for dependency ordering and explicit task
+reservations. Human delegation uses a pinned mailbox request and result.
+Neither needs a second supervisor. For durable shared documents send a
+repository, commit and path. Keep historical export separate from runtime
+permissions and data migrations.
+
+## Original audit
+
 **Recommendation, 26 December 2026.** Pause expansion until an operator
 can launch, find, connect and recover agents without losing configuration
 or guessing whether work happened. Keep the foreground tmux workflow.

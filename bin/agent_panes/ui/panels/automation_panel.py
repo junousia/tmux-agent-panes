@@ -75,7 +75,7 @@ class AutomationPanel(Panel):
         if self.notice:
             if self.task_id:
                 self.schedule = None
-                self.lines = ["Cannot open this task. Refresh or return to Operations."]
+                self.lines = ["Cannot open this task. Refresh or return to Health."]
                 self.count = 1
             return
         self.index = 0
@@ -107,7 +107,7 @@ class AutomationPanel(Panel):
                 self.open_task()
                 return
             self.schedule = None
-            self.lines = ["Task or schedule changed. Return to Operations and check the selection."]
+            self.lines = ["Task or schedule changed. Return to Health and check the selection."]
             self.count = 1
 
     def handle(self, key):
@@ -182,7 +182,7 @@ class AutomationPanel(Panel):
             if not self.lines:
                 body = []
                 hint = "Esc operations"
-        heading = ("Operations  /  Automation  /  " if self.task_id else "Automation  /  ") + tabs
+        heading = ("Health  /  Automation  /  " if self.task_id else "Automation  /  ") + tabs
         self.paint(screen, width, height, color, accent, reset, heading,
                    "Recorded details" if self.lines else sub, body,
                    "Loading…" if self.task else "Recorded states · Refresh on demand", hint)

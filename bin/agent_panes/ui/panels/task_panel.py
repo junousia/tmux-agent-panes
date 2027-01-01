@@ -32,7 +32,7 @@ class TaskPanel(Panel):
         self.notice = ""
 
     def home(self):
-        self.page_to("Tasks")
+        self.page_to("Delegate")
         self.options = [("new", "＋ Compose task")]
         for draft in reversed(self.state["drafts"]):
             self.options.append((draft["id"], f"Draft · {draft['origin']} · {draft['text']}"))
@@ -86,7 +86,7 @@ class TaskPanel(Panel):
         if self.task:
             return
         if key == "\033":
-            if self.page == "Tasks":
+            if self.page == "Delegate":
                 return "back"
             self.home()
         elif self.page == "Compose task":
@@ -127,12 +127,12 @@ class TaskPanel(Panel):
                 self.selected.remove(addr)
             elif len(self.selected) < 3:
                 self.selected.add(addr)
-        elif key == "\x05" and self.page == "Tasks" and 0 < self.index < len(self.options) - 1:
+        elif key == "\x05" and self.page == "Delegate" and 0 < self.index < len(self.options) - 1:
             self.edit_id = self.options[self.index][0]
             self.text = next(d["text"] for d in self.state["drafts"] if d["id"] == self.edit_id)
             self.cursor = len(self.text)
             self.page_to("Compose task", [""])
-        elif key == "\x18" and self.page == "Tasks" and 0 < self.index < len(self.options) - 1:
+        elif key == "\x18" and self.page == "Delegate" and 0 < self.index < len(self.options) - 1:
             self.ident = self.options[self.index][0]
             self.page_to("Discard draft", [self.options[self.index][1]])
         elif self.activate(key, pan=False):

@@ -1,5 +1,14 @@
 # Troubleshooting Agent Panes
 
+## Health checks
+
+Start with `hr doctor` from an operator shell. It checks tmux, Core and the
+bridge and summarizes optional runners and uncertain operations. An inactive
+runner is normal unless you expect unattended work. Use `hr health` for queue
+counts, `hr ops` for records and `hr setup check` for PATH and profile errors.
+Scripts can keep using `hr doctor --json` for the version 1 bridge report.
+Its legacy fzf field is informational.
+
 ## Checking an upgrade
 
 Run `hr --version` in your shell and `hr doctor` inside the affected tmux
@@ -16,9 +25,9 @@ an unknown release even when a build comparison is available.
 
 In the native Agents dashboard, check whether you enabled continuous preview
 with Ctrl-L. Turn it off to refresh on selection and agent events only.
-Ctrl-R forces a refresh. To compare with the classic picker, run
-`tmux set-option -g @agent-panes-ui fzf` and reopen Agents. Restore the
-default with `tmux set-option -gu @agent-panes-ui`.
+Ctrl-R forces a fresh preview. Remove any `@agent-panes-ui` override.
+Agents, Attention and the inbox always use the native views. Only the
+separate Workspaces plugin needs fzf for its picker.
 
 Run `hr doctor` inside the affected tmux server. Open **prefix + A** in a
 second client and run the command again while an agent works. You can also
@@ -27,8 +36,7 @@ compare counters before opening and after closing the picker in one client.
 ![Rendered tmux capture of hr doctor with the live Inbox open](screenshots/doctor.png)
 
 - **Subscribers** counts open live Agents and Attention pickers. Closing a
-  picker releases its subscription. Snapshot mode and older bridges do not
-  use subscriptions.
+  picker releases its subscription. Snapshot mode uses no subscription.
 - **Picker snapshots** counts full updates sent to all subscribers. With a
   stable list, this should stay flat even while waiting times advance locally.
 - **Inbox subscribers** counts open live Inbox and History popups separately.
@@ -131,8 +139,8 @@ tmux-agent-panes restart
 If the launcher is outside your shell's PATH and you installed via TPM, use
 `~/.tmux/plugins/tmux-agent-panes/bin/tmux-agent-panes restart`.
 
-If you are upgrading from an older watcher and the plugin cannot identify its
-control client, list the control-mode clients.
+If an older watcher cannot hand off through the shutdown protocol,
+list the control-mode clients. Only detach a client you can identify.
 
 ```sh
 tmux list-clients -f '#{client_control_mode}' -F '#{client_name} #{client_pid}'
@@ -192,7 +200,6 @@ command -v hr
 command -v hc
 tmux -V
 hc --version
-fzf --version
 tmux show-option -gqv @agent-panes-launcher
 ```
 
